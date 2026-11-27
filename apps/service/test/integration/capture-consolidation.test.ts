@@ -195,6 +195,14 @@ describe("Consolidation from a meeting capture", () => {
     await consolidated(svc, rel);
   });
 
+  it("a meeting capture the data folder's Source refresh read before the file watcher reported it is consolidated", async () => {
+    const rel = "evidence/captures/2026-11-11-granola-read-by-a-refresh.md";
+    writeIntoBrain(svc, rel, meetingCapture("Granola 2026-11-11: Read by a refresh", ["Nothing much."]));
+    // A scheduled Source refresh reads every file in the data folder; here it runs before the file watcher's quiet period ends.
+    await svc.app.connections.refresh("vault-data");
+    await consolidated(svc, rel);
+  });
+
   it("Slack, mail, Jira and calendar snapshots, and captures that are not meetings, never start Consolidation", async () => {
     const calls = consolidationCalls();
     const before = await jobIds(svc);

@@ -1,3 +1,4 @@
+import { sep } from "node:path";
 import { redact } from "../core/log.ts";
 import { splitFrontmatter } from "../memory/markdown.ts";
 import { brainRel } from "../memory/policy.ts";
@@ -25,10 +26,22 @@ export interface MeetingCapture {
   queries: readonly string[];
 }
 
+/** A path in the data folder with forward slashes, whatever the OS separator. */
+export const toPosix = (rel: string): string => rel.split(sep).join("/");
+
 /** Whether a path in the data folder is in the captures area, where meeting captures arrive. */
 export function inCapturesArea(relPath: string): boolean {
   const rel = brainRel(relPath);
   return rel.startsWith(`${CAPTURES_DIR}/`) && rel.endsWith(".md");
+}
+
+/**
+ * Whether a change the file watcher reported at this path, relative to the data folder, can bring a capture: the
+ * captures area itself, anything in it, or a folder above it (moved in whole).
+ */
+export function touchesCapturesArea(relPath: string): boolean {
+  const rel = toPosix(relPath);
+  return rel === CAPTURES_DIR || rel.startsWith(`${CAPTURES_DIR}/`) || CAPTURES_DIR.startsWith(`${rel}/`);
 }
 
 /** Whether a capture's frontmatter marks it as a meeting. */

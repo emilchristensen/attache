@@ -12,8 +12,19 @@ export interface WatcherOptions {
   rescanMs?: number;
   /** Delay before re-arming after the OS watcher fails (folder removed, too many watches). */
   retryMs?: number;
-  /** Called after a flush that added, changed or removed indexed documents. */
-  onChange?: () => void;
+  /** Called after every update of the index, whether or not it changed anything. */
+  onUpdate?: (update: FolderUpdate) => void;
+}
+
+/** One update of the index after file events. */
+export interface FolderUpdate {
+  /** The update added, changed or removed indexed documents. */
+  indexChanged: boolean;
+  /**
+   * The paths the OS reported changed, relative to the root, or `null` when the whole tree was scanned without the OS
+   * naming them: the catch-up after the watch starts, the periodic rescan, an event without a path.
+   */
+  paths: readonly string[] | null;
 }
 
 /**
@@ -30,7 +41,7 @@ export class FolderWatcher {
   private readonly maxWaitMs: number;
   private readonly rescanMs: number;
   private readonly retryMs: number;
-  private readonly onChange: () => void;
+  private readonly onUpdate: (update: FolderUpdate) => void;
   private fsWatcher: FolderTreeWatch | null = null;
   private pending = new Set<string>();
   private needsScan = false;
@@ -48,7 +59,7 @@ export class FolderWatcher {
     this.maxWaitMs = opts.maxWaitMs ?? 2_000;
     this.rescanMs = opts.rescanMs ?? 5 * 60_000;
     this.retryMs = opts.retryMs ?? 10_000;
-    this.onChange = opts.onChange ?? (() => {});
+    this.onUpdate = opts.onUpdate ?? (() => {});
   }
 
   get watching(): boolean {
@@ -82,7 +93,8 @@ export class FolderWatcher {
     this.firstEventAt = 0;
     const paths = [...this.pending];
     this.pending = new Set();
-    let scan = this.needsScan;
+    const noPathNamed = this.needsScan;
+    let scan = noPathNamed;
     this.needsScan = false;
     let changed = false;
     for (const rel of scan ? [] : paths) {
@@ -108,7 +120,7 @@ export class FolderWatcher {
       if (r.indexed || r.removed) changed = true;
       for (const e of r.errors.slice(0, 5)) this.log.warn("could not index file", { root: this.root.id, path: e.path, error: e.error });
     }
-    if (changed) this.onChange();
+    this.onUpdate({ indexChanged: changed, paths: noPathNamed ? null : paths });
   }
 
   private arm(): void {
