@@ -940,6 +940,11 @@ The background service keeps the values these had when you installed, so an Upda
   Reinstalling repairs the service without touching data.
   Logs: `logs` in the service state folder (`~/Library/Application Support/Attache/state/logs` on macOS, `~/.local/state/attache/logs` on Linux, `%LOCALAPPDATA%\Attache\state\logs` on Windows).
 - *Pairing code expired:* run `attache pair --open`.
+- *A Harness installed through a version manager is not found:* this is a known limitation.
+  Attache looks for Harness programs only in the usual install folders: `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin` on macOS, `~/.local/bin`, `/usr/local/bin` and `/usr/bin` on Linux, `~/.local/bin` and `%APPDATA%\npm` on Windows, and `~/.opencode/bin` for OpenCode.
+  It does not search a version manager's folders, such as mise's or asdf's shims, and the background service does not use your shell's `PATH`.
+  A Harness installed only through mise or asdf (Omarchy installs OpenCode, Copilot CLI and Pi through mise) can therefore show as not found, and Attache cannot check its version.
+  To have Attache find one, link the program it runs into `~/.local/bin`, for example `ln -s "$(mise which opencode)" ~/.local/bin/opencode`, and link it again after the version manager updates it.
 - *A connection says "Sign-in needed":* its sign-in was rejected or expired, so it moves to **Needs you** at the top of Connections, open, with a **Sign-in needed** box saying what to fix.
   For a claude.ai connector, reconnect it in claude.ai → Settings → Connectors, or run `claude` once and sign in if Claude Code itself is signed out, then press **Reconnect** in its row.
   Reconnect tests the connection again and says what is still wrong if it fails.
