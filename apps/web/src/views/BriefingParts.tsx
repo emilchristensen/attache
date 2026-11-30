@@ -1,6 +1,5 @@
 import { briefingLines } from "../briefing-text.ts";
-import type { BriefingRelatedNote, BriefingView } from "@attache/contracts";
-import { clockTime, spokenTime } from "../zoned-time.ts";
+import { clockTime, spokenTime, type BriefingRelatedNote, type BriefingView } from "@attache/contracts";
 import { useOpenEvidence } from "../components/Evidence.tsx";
 
 /** A briefing's summary, one point a line (caveats about coverage set apart), and its file in the Brain. */

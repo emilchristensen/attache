@@ -1,11 +1,10 @@
 import { useId, useState } from "react";
-import type { BriefingView } from "@attache/contracts";
+import { clockTime, dayKey, type BriefingView } from "@attache/contracts";
 import { areaState, BRIEFING_NAME, leadWords, requestedShown, settledKey, staleReadAt, staleReadText, todaysDaily } from "../briefing-area.ts";
 import type { HeadsUpClock } from "../heads-up-clock.ts";
 import { useSettledHeadsUps } from "../heads-up-memory.ts";
 import { paintingForDate } from "../paintings.ts";
 import { briefingHref } from "../routes.ts";
-import { clockTime, dayKey } from "../zoned-time.ts";
 import { Link, TurnOnInSettings, useAction } from "../components/ui.tsx";
 import { BriefingActions, PREPARING } from "./BriefingActions.tsx";
 import { BriefingPainting } from "./BriefingPainting.tsx";

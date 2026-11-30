@@ -1,12 +1,11 @@
 import { useEffect, useState } from "react";
-import type { JobEvent, JobView } from "@attache/contracts";
+import { spokenTime, type JobEvent, type JobView } from "@attache/contracts";
 import { post } from "../api.ts";
 import { useLiveEvent, useResource } from "../live.ts";
 import { ErrorState, Loading, Markdown, navigate, useAction } from "../components/ui.tsx";
 import { Tag } from "../components/Tag.tsx";
 import { useOpenEvidence } from "../components/Evidence.tsx";
 import { useHeadsUpClock } from "../heads-up-clock.ts";
-import { spokenTime } from "../zoned-time.ts";
 import { draftHref } from "../routes.ts";
 import { ACTIVE_STATUSES, cancelNote, describeEvent, eventTime, JOB_KIND_WORDS, jobSummary, reasonBeyondSummary, type JobSummary } from "../jobs.ts";
 
