@@ -1,9 +1,10 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { join, sep } from "node:path";
+import { join } from "node:path";
 import type { Db } from "../core/db.ts";
 import type { Logger } from "../core/log.ts";
 import type { Clock } from "../replication/clock.ts";
-import { CAPTURES_DIR, inCapturesArea, isMeeting } from "./capture-text.ts";
+import type { FolderUpdate } from "../memory/watcher.ts";
+import { CAPTURES_DIR, inCapturesArea, isMeeting, toPosix, touchesCapturesArea } from "./capture-text.ts";
 
 /**
  * How this Machine came to see a capture: it was in the folder when this
@@ -64,6 +65,18 @@ export class CaptureArrivals {
     for (const rel of paths) if (inCapturesArea(rel)) this.record(folder, toPosix(rel), "pulled", now);
   }
 
+  /**
+   * The file watcher updated the index. A capture is looked for whenever the update could have brought one, even when
+   * the index did not change: a Source refresh or a Replication pull may have indexed the capture before the watcher
+   * reported it.
+   */
+  watched(update: FolderUpdate): void {
+    const captures = update.paths?.filter(touchesCapturesArea) ?? [];
+    // Says which step a capture reached, should one ever go without Consolidation.
+    if (captures.length) this.deps.log.debug("file watcher reported a change to captures", { paths: captures.slice(0, 5), indexChanged: update.indexChanged });
+    if (update.indexChanged || update.paths === null || captures.length) this.check();
+  }
+
   /** Attache wrote a file in the data folder. */
   written(relPath: string): void {
     if (inCapturesArea(relPath)) this.check();
@@ -79,6 +92,7 @@ export class CaptureArrivals {
       // Handed on before it is recorded: after a crash in between, the job's own key keeps it from running twice.
       this.deps.arrived(rel);
       this.record(folder, rel, "arrived", this.now());
+      this.deps.log.info("meeting capture arrived; Consolidation queued", { path: rel });
     }
   }
 
@@ -100,8 +114,6 @@ export class CaptureArrivals {
     return this.deps.clock.now().toISOString();
   }
 }
-
-const toPosix = (rel: string) => rel.split(sep).join("/");
 
 /** Every Markdown file in the captures area, as paths in the data folder. */
 function listCaptures(folder: string): string[] {

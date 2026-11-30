@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { openDb } from "../src/core/db.ts";
 import { createLogger } from "../src/core/log.ts";
 import { Indexer, type IndexRoot } from "../src/memory/indexer.ts";
-import { FolderWatcher, type WatcherOptions } from "../src/memory/watcher.ts";
+import { FolderWatcher, type FolderUpdate, type WatcherOptions } from "../src/memory/watcher.ts";
 import { search } from "../src/memory/search.ts";
 import { tempDir } from "./helpers.ts";
 
@@ -29,6 +29,17 @@ function setup() {
 function note(path: string, rel: string, body = "The zebrafish migration starts in November.") {
   mkdirSync(join(path, rel, ".."), { recursive: true });
   writeFileSync(join(path, rel), `# Plan\n\n${body}\n`);
+}
+
+/** A watcher option that counts the updates that changed the index. */
+function changeCounter() {
+  const counter = {
+    changes: 0,
+    onUpdate: (u: FolderUpdate) => {
+      if (u.indexChanged) counter.changes++;
+    },
+  };
+  return counter;
 }
 
 async function until(check: () => boolean, timeoutMs = 5_000) {
@@ -107,11 +118,11 @@ describe("FolderWatcher", () => {
 
   it("indexes hand-made creates, edits, moves and deletes without a restart", async () => {
     const s = setup();
-    let changes = 0;
-    await watcher(s, { onChange: () => changes++ });
+    const counter = changeCounter();
+    await watcher(s, { onUpdate: counter.onUpdate });
     note(s.path, "memory/notes/z.md");
     await until(() => s.paths().join() === "memory/notes/z.md");
-    expect(changes).toBeGreaterThan(0);
+    expect(counter.changes).toBeGreaterThan(0);
 
     note(s.path, "memory/notes/z.md", "The zebrafish migration slipped to December.");
     await until(() => search(s.db, "December").length === 1);
@@ -155,14 +166,14 @@ describe("FolderWatcher", () => {
 
   it("debounces a burst of events into one update", async () => {
     const s = setup();
-    let changes = 0;
-    await watcher(s, { debounceMs: 300, maxWaitMs: 10_000, onChange: () => changes++ });
-    changes = 0;
+    const counter = changeCounter();
+    await watcher(s, { debounceMs: 300, maxWaitMs: 10_000, onUpdate: counter.onUpdate });
+    counter.changes = 0;
     for (let i = 0; i < 20; i++) note(s.path, `memory/notes/n${i}.md`);
-    await until(() => changes > 0);
+    await until(() => counter.changes > 0);
     expect(s.paths()).toHaveLength(20);
     await new Promise((r) => setTimeout(r, 400));
-    expect(changes).toBe(1);
+    expect(counter.changes).toBe(1);
   });
 
   it("keeps the index when the folder is missing, and keeps retrying the watch", async () => {

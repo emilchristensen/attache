@@ -430,8 +430,9 @@ export class App {
     this.captures.opened({ adopt: opts.adopt ?? false });
     this.dataWatcher?.stop();
     this.dataWatcher = new FolderWatcher(this.memory.indexer, root, this.log, {
-      onChange: () => {
-        this.captures.check();
+      onUpdate: (update) => {
+        this.captures.watched(update);
+        if (!update.indexChanged) return;
         this.replication.noteOutsideEdit();
         this.bus.emit("event", { type: "memory.changed" });
       },
