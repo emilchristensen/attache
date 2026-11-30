@@ -1,10 +1,9 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import type { AttentionItemView } from "@attache/contracts";
+import { clockTime, curateForYouNow, type AttentionItemView, type ForYouNowEntry, type ForYouNowResult } from "@attache/contracts";
 import { staleReadAt, staleReadText } from "../briefing-area.ts";
 import { useSignals } from "../nav-signals.ts";
-import { clockTime } from "../zoned-time.ts";
 import type { HeadsUpClock } from "../heads-up-clock.ts";
-import { curateForYouNow, holdEntries, type ForYouNowEntry, type ForYouNowResult } from "../for-you-now.ts";
+import { holdEntries } from "../for-you-now-hold.ts";
 import { useHold } from "../hold.ts";
 import { DecidedRow, InboxRow, type RowDecision } from "./InboxRow.tsx";
 import { orderMark } from "../live.ts";
@@ -90,7 +89,7 @@ function withDecided(entries: readonly ForYouNowEntry[], decided: readonly Decid
 }
 
 /**
- * For you now: the short list of Inbox items to act on now, each with its reason (`for-you-now.ts`), as Inbox rows in
+ * For you now: the short list of Inbox items to act on now, each with its reason (`curateForYouNow` in the shared contracts), as Inbox rows in
  * their narrow form with Start working, Snooze and Done, opening in place. Worked out again on Home's clock, when the
  * page becomes visible and when the Inbox changes; nothing moves or leaves while the pointer or focus is inside it.
  * `onShown` hears which items it shows, so their Inbox rows carry "Suggested now".

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { DEFAULT_MEETING_PREP_LEAD_MS } from "@attache/contracts";
 import { useSignals } from "./nav-signals.ts";
-import { HEADS_UP_TICK_MS, MEETING_LEAD_MS } from "./heads-up-rules.ts";
+import { HEADS_UP_TICK_MS, JOIN_WINDOW_MS } from "./heads-up-rules.ts";
 
 export interface HeadsUpClock {
   now: number;
@@ -11,9 +12,16 @@ function read(at = Date.now()): HeadsUpClock {
   return { now: at, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
 }
 
-/** The instants a meeting prep item changes on Home: its Heads-up comes, its meeting starts, and it ends. */
+/**
+ * The instants a meeting prep item changes on Home: its Heads-up comes (at the default lead time the Dashboard draws
+ * For you now with), Join shows, its meeting starts, and it ends.
+ */
 export function meetingBoundaries(items: readonly { meeting?: { start: string; end: string } | null }[] | null): number[] {
-  return (items ?? []).flatMap((i) => (i.meeting ? [Date.parse(i.meeting.start) - MEETING_LEAD_MS, Date.parse(i.meeting.start), Date.parse(i.meeting.end)] : []));
+  return (items ?? []).flatMap((i) => {
+    if (!i.meeting) return [];
+    const start = Date.parse(i.meeting.start);
+    return [start - DEFAULT_MEETING_PREP_LEAD_MS, start - JOIN_WINDOW_MS, start, Date.parse(i.meeting.end)];
+  });
 }
 
 /**

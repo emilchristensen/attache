@@ -1,19 +1,23 @@
 /**
  * For you now: the short list of open Inbox items the owner should act on now, each with its reason (its Heads-up).
- * One registry of reasons (`REASONS`), most urgent first, says for each when it applies to an item, what it says, and
- * so when it ends: an item leaves once no reason applies. Meeting prep is listed only for its meeting, so opening the
- * prep takes it off. An item with several reasons appears once, under its most
- * urgent one; within a reason, items keep the Inbox's service order.
+ * One registry of reasons (`REASONS`), most urgent first, says for each when it applies to an item, what it says,
+ * what instant it is about and when it ends: an item leaves once no reason applies. Meeting prep is listed only for
+ * its meeting, so opening the prep takes it off. An item with several reasons appears once, under its most urgent
+ * one; within a reason, items keep the Inbox's service order.
  *
- * Pure: the clock, the time zone and the latest Daily Briefing come in as input, so every rule is a table test
- * against a fixed clock (`apps/web/test/for-you-now.test.ts`).
+ * Shared, so the service and the Dashboard can never disagree: the Dashboard runs it on what it has read, and the
+ * service can run the same rules for any client. Pure: the clock, the time zone, the latest Daily Briefing and the
+ * meeting prep lead time come in as input, so every rule is a table test against a fixed clock
+ * (`packages/contracts/test/for-you-now.test.ts`).
  */
-import { plural, type AttentionItemView, type BriefingView } from "@attache/contracts";
-import { HOUR_MS, MEETING_LEAD_MS, MINUTE_MS } from "./heads-up-rules.ts";
-import { rowContext, rowText } from "./inbox-rows.ts";
-import { clockTime, dayKey, dueDayKey, isDateOnly, isWeekend, startOfDay } from "./zoned-time.ts";
+import type { AttentionItemView, BriefingView } from "./attention.ts";
+import { headsUpOccurrenceId } from "./heads-up-occurrence.ts";
+import { rowContext, rowText } from "./inbox-row-text.ts";
+import { plural } from "./wording.ts";
+import { clockTime, dayKey, dueDayKey, HOUR_MS, isDateOnly, isWeekend, MINUTE_MS, startOfDay } from "./zoned-time.ts";
 
-export { MEETING_LEAD_MS } from "./heads-up-rules.ts";
+/** Meeting prep is in For you now from this long before its meeting starts, unless the input names another lead time. */
+export const DEFAULT_MEETING_PREP_LEAD_MS = 15 * MINUTE_MS;
 /** A reply is nearly late once the other person has waited this much working time (Saturday and Sunday not counted). */
 export const REPLY_WORKING_DAY_MS = 24 * HOUR_MS;
 /** Any item is nearly late from this long before its due time. */
@@ -28,6 +32,10 @@ export interface ForYouNowEntry {
   reason: ForYouNowReason;
   /** What the reason says, in place of the row's source line; null for an entry held after its reason ended. */
   reasonText: string | null;
+  /** The Heads-up occurrence (`headsUpOccurrenceId`): the same for this item, reason and instant on every Machine. */
+  occurrenceId: string;
+  /** When the reason ends by itself (ISO 8601 in UTC), or null when only a decision ends it. */
+  endsAt: string | null;
 }
 
 export interface ForYouNowInput {
@@ -36,6 +44,8 @@ export interface ForYouNowInput {
   briefing: BriefingView | null;
   now: number;
   timeZone: string;
+  /** How long before its meeting meeting prep comes in, in milliseconds; `DEFAULT_MEETING_PREP_LEAD_MS` when left out. */
+  meetingPrepLeadMs?: number;
 }
 
 export interface ForYouNowResult {
@@ -49,17 +59,25 @@ interface Context {
   briefing: BriefingView | null;
   now: number;
   timeZone: string;
+  meetingPrepLeadMs: number;
 }
 
 interface Reason {
   id: ForYouNowReason;
   applies: (item: AttentionItemView, ctx: Context) => boolean;
   text: (item: AttentionItemView, ctx: Context) => string;
+  /** The instant the reason is about, for its occurrence id: an ISO instant in UTC, or a bare date for a day. */
+  about: (item: AttentionItemView, ctx: Context) => string;
+  /** When the reason ends by itself, as an instant; null when only a decision ends it. */
+  endsAt: (item: AttentionItemView, ctx: Context) => number | null;
 }
 
 const REPLY_KINDS: ReadonlySet<string> = new Set(["pending_reply", "mention"]);
 /** Any four calendar days hold at least one working day, so a wait that long needs no counting. */
 const DAYS_HOLDING_A_WORKING_DAY = 4;
+
+/** An instant as one spelling ("2026-11-18T09:12:00.000Z"), so "+00:00" and "Z" give the same occurrence. */
+const utc = (value: string) => new Date(Date.parse(value)).toISOString();
 
 /** Whether the working time (Monday to Friday, in `timeZone`) between two instants reaches one working day. */
 function waitedWorkingDay(from: number, to: number, timeZone: string): boolean {
@@ -81,15 +99,23 @@ function dueInText(due: number, now: number): string {
   return minutes < HOUR_MS / MINUTE_MS ? `Due in ${minutes} min` : `Due in ${plural(Math.round((due - now) / HOUR_MS), "hour")}`;
 }
 
+/** Whether meeting prep's lead time has begun for an item. */
+const prepLeadBegun = (item: AttentionItemView, { now, meetingPrepLeadMs }: Context) => now >= Date.parse(item.meeting!.start) - meetingPrepLeadMs;
+
+/** Midnight after the day `now` falls on, where a day-long reason ends. */
+const endOfToday = (_: AttentionItemView, { now, timeZone }: Context) => startOfDay(now, timeZone, 1);
+
 /** The registry, most urgent first. */
 export const REASONS: readonly Reason[] = [
   {
     id: "meeting-prep",
-    applies: (item, { now }) => item.kind === "meeting_prep" && !!item.meeting && !item.startedAt && now >= Date.parse(item.meeting.start) - MEETING_LEAD_MS && now < Date.parse(item.meeting.end),
+    applies: (item, ctx) => item.kind === "meeting_prep" && !!item.meeting && !item.startedAt && prepLeadBegun(item, ctx) && ctx.now < Date.parse(item.meeting.end),
     text: (item, { now }) => {
       const minutes = Math.ceil((Date.parse(item.meeting!.start) - now) / MINUTE_MS);
       return minutes > 0 ? `Starts in ${minutes} min, prep not read` : "Meeting started, prep not read";
     },
+    about: (item) => utc(item.meeting!.start),
+    endsAt: (item) => Date.parse(item.meeting!.end),
   },
   {
     id: "reply-nearly-late",
@@ -100,29 +126,46 @@ export const REASONS: readonly Reason[] = [
       const who = rowContext(item);
       return who ? `${who} has waited since ${since}` : `Waiting since ${since}`;
     },
+    // Nearly late by its due time is about that time; nearly late by waiting is about when the wait began.
+    about: (item, { now }) => utc(dueSoon(item, now) ? item.dueAt! : item.firstSeenAt),
+    endsAt: (item, { now }) => (dueSoon(item, now) ? Date.parse(item.dueAt!) : null),
   },
   {
     id: "due-today",
     applies: (item, { now, timeZone }) => item.kind !== "meeting_prep" && !!item.dueAt && dueDayKey(item.dueAt, timeZone) === dayKey(now, timeZone),
     text: () => "Due today",
+    about: (item) => (isDateOnly(item.dueAt!) ? item.dueAt! : utc(item.dueAt!)),
+    endsAt: endOfToday,
   },
   {
     id: "picked-this-morning",
     applies: (item, { briefing, now, timeZone }) => item.kind !== "meeting_prep" && briefing?.kind === "daily" && dayKey(Date.parse(briefing.createdAt), timeZone) === dayKey(now, timeZone) && briefing.topPicks.includes(item.id),
     text: () => "Picked in today’s Daily Briefing",
+    // The briefing's date, so a briefing written again the same day, or on another Machine, is the same occurrence.
+    about: (_, { briefing, timeZone }) => dayKey(Date.parse(briefing!.createdAt), timeZone),
+    endsAt: endOfToday,
   },
 ];
 
 function entryFor(item: AttentionItemView, ctx: Context): ForYouNowEntry | null {
   if (item.state !== "open") return null;
   const reason = REASONS.find((r) => r.applies(item, ctx));
-  return reason ? { item, reason: reason.id, reasonText: reason.text(item, ctx) } : null;
+  if (!reason) return null;
+  const endsAt = reason.endsAt(item, ctx);
+  return {
+    item,
+    reason: reason.id,
+    reasonText: reason.text(item, ctx),
+    occurrenceId: headsUpOccurrenceId({ itemKey: item.key, reason: reason.id, about: reason.about(item, ctx) }),
+    endsAt: endsAt === null ? null : new Date(endsAt).toISOString(),
+  };
 }
 
 /** "Next: prep for Pilot handover at 13:45", or "tomorrow at 09:00"; null when no meeting prep is ahead. */
-function nextPrep(items: readonly AttentionItemView[], { now, timeZone }: Context): string | null {
+function nextPrep(items: readonly AttentionItemView[], ctx: Context): string | null {
+  const { now, timeZone } = ctx;
   const next = items
-    .filter((item) => item.state === "open" && item.kind === "meeting_prep" && item.meeting && !item.startedAt && Date.parse(item.meeting.start) - MEETING_LEAD_MS > now)
+    .filter((item) => item.state === "open" && item.kind === "meeting_prep" && item.meeting && !item.startedAt && !prepLeadBegun(item, ctx))
     .map((item) => ({ item, at: Date.parse(item.meeting!.start) }))
     .toSorted((a, b) => a.at - b.at)[0];
   if (!next) return null;
@@ -130,25 +173,9 @@ function nextPrep(items: readonly AttentionItemView[], { now, timeZone }: Contex
   return `Next: prep for ${rowText(next.item).subject} ${day}at ${clockTime(next.at, timeZone)}`;
 }
 
-/**
- * What shows while the pointer or focus is inside the list: the entries and order of `held` (the list when the hold
- * began), each with its item's current data, so a decision or a replicated change shows at once while nothing moves
- * or leaves. An entry still listed takes its current reason too; one whose reason has ended keeps its place without
- * the reason's words, so its row's own source line shows; one whose item left the Inbox keeps its last data until the
- * hold ends.
- */
-export function holdEntries(held: ForYouNowResult, live: ForYouNowResult, items: readonly AttentionItemView[]): ForYouNowResult {
-  const listed = new Map(live.entries.map((e) => [e.item.id, e]));
-  const current = new Map(items.map((i) => [i.id, i]));
-  const entries = held.entries.map((e): ForYouNowEntry => {
-    const now = current.get(e.item.id);
-    return listed.get(e.item.id) ?? (now ? { ...e, item: now, reasonText: null } : e);
-  });
-  return { ...held, entries };
-}
-
-export function curateForYouNow({ items, briefing, now, timeZone }: ForYouNowInput): ForYouNowResult {
-  const ctx: Context = { briefing, now, timeZone };
+export function curateForYouNow({ items, briefing, now, timeZone, meetingPrepLeadMs = DEFAULT_MEETING_PREP_LEAD_MS }: ForYouNowInput): ForYouNowResult {
+  if (!Number.isFinite(meetingPrepLeadMs) || meetingPrepLeadMs < 0) throw new RangeError(`The meeting prep lead time must be a finite number of milliseconds, 0 or more; got ${meetingPrepLeadMs}.`);
+  const ctx: Context = { briefing, now, timeZone, meetingPrepLeadMs };
   const rank = (e: ForYouNowEntry) => REASONS.findIndex((r) => r.id === e.reason);
   // `toSorted` is stable, so within a reason the Inbox's service order stands.
   const all = items.flatMap((item) => entryFor(item, ctx) ?? []).toSorted((a, b) => rank(a) - rank(b));

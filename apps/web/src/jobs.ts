@@ -1,5 +1,4 @@
-import { plural, type JobEvent, type JobKind, type JobView } from "@attache/contracts";
-import { clockTime, sameDay, spokenTime, startOfDay } from "./zoned-time.ts";
+import { clockTime, plural, sameDay, spokenTime, startOfDay, type JobEvent, type JobKind, type JobView } from "@attache/contracts";
 
 /**
  * Jobs' rules, pure so they can be table-tested (`apps/web/test/jobs.test.ts`).

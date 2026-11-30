@@ -1,8 +1,7 @@
 import { useId } from "react";
-import type { AttentionItemView } from "@attache/contracts";
-import { MEETING_LEAD_MS } from "../heads-up-rules.ts";
+import { spokenTime, type AttentionItemView } from "@attache/contracts";
+import { joinOpen } from "../heads-up-rules.ts";
 import { meetingPrep, type MeetingPrep } from "../meeting-prep.ts";
-import { spokenTime } from "../zoned-time.ts";
 import { RelatedNoteChips } from "./BriefingParts.tsx";
 import { useBriefings } from "./briefings.ts";
 
@@ -52,7 +51,7 @@ export function MeetingPrepDetail({ item, clock }: { item: AttentionItemView; cl
         {prep.attendees.length ? ` · With ${prep.attendees.join(", ")}` : " · No one else is listed"}
       </p>
       <Notes notes={prep.notes} clock={clock} />
-      {item.meeting?.meetLink && clock.now >= Date.parse(item.meeting.start) - MEETING_LEAD_MS && clock.now < Date.parse(item.meeting.end) && (
+      {item.meeting?.meetLink && joinOpen(Date.parse(item.meeting.start), Date.parse(item.meeting.end), clock.now) && (
         <a className="btn small" href={item.meeting.meetLink} target="_blank" rel="noopener noreferrer">
           Join
         </a>

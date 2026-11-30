@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { atTimeOfDay, dayKey, isWeekend, spokenTime, startOfDay } from "../src/zoned-time.ts";
+import { atTimeOfDay, dayKey, isWeekend, spokenTime, startOfDay } from "@attache/contracts";
 
 describe("zoned time", () => {
   it("finds the start of a day whose midnight a daylight-saving jump skips", () => {

@@ -1,63 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { AttentionItemView, BriefingView } from "@attache/contracts";
-import { curateForYouNow, FOR_YOU_NOW_LIMIT, holdEntries, MEETING_LEAD_MS, REPLY_DUE_SOON_MS, REPLY_WORKING_DAY_MS } from "../src/for-you-now.ts";
-
-const CPH = "Europe/Copenhagen";
-const NOW = "2026-11-18T09:00:00Z";
-
-function item(id: string, over: Partial<AttentionItemView> = {}): AttentionItemView {
-  return {
-    id,
-    key: `key:${id}`,
-    kind: "pending_reply",
-    title: `Reply to ${id}`,
-    summary: "",
-    why: null,
-    sourceKind: "gmail",
-    connectionId: "gmail",
-    url: null,
-    dueAt: null,
-    priority: 50,
-    state: "open",
-    snoozeUntil: null,
-    startedAt: null,
-    evidence: [],
-    firstSeenAt: "2026-11-18T08:00:00Z",
-    updatedAt: "2026-11-18T08:00:00Z",
-    actionId: null,
-    actionStatus: null,
-    changedSinceDecision: false,
-    draftable: null,
-    meeting: null,
-    ...over,
-  };
-}
-
-function prep(id: string, start = "2026-11-18T09:12:00Z", over: Partial<AttentionItemView> = {}): AttentionItemView {
-  return item(id, {
-    kind: "meeting_prep",
-    title: `Prepare for ${id}`,
-    sourceKind: "gcal",
-    connectionId: "gcal",
-    dueAt: start,
-    meeting: { start, end: "2026-11-18T10:00:00Z", meetLink: null, attendees: [] },
-    ...over,
-  });
-}
-
-function briefing(topPicks: string[] = [], over: Partial<BriefingView> = {}): BriefingView {
-  return { ...dailyBriefing(topPicks), ...over };
-}
-
-function dailyBriefing(topPicks: string[]): BriefingView {
-  return { id: "b1", kind: "daily", createdAt: "2026-11-18T07:00:00Z", since: null, summary: "", sections: [], lead: null, topPicks, updates: [], coverage: [], counts: { open: 0, new: 0, changed: 0, drafts: 0, proposals: 0, failedSources: 0 }, deliverablePath: null };
-}
-
-const decide = (items: AttentionItemView[], over: Partial<Parameters<typeof curateForYouNow>[0]> = {}) => curateForYouNow({ items, briefing: null, now: Date.parse(NOW), timeZone: CPH, ...over });
+import { DEFAULT_MEETING_PREP_LEAD_MS, headsUpOccurrenceId, FOR_YOU_NOW_LIMIT, REPLY_DUE_SOON_MS, REPLY_WORKING_DAY_MS, type AttentionItemView, type BriefingView } from "@attache/contracts";
+import { briefing, CPH, decide, item, prep } from "./fixtures/for-you-now.ts";
 
 describe("For you now reasons", () => {
   it("applies and ends meeting prep at the named 15-minute window, unless prep was started", () => {
-    expect(MEETING_LEAD_MS).toBe(15 * 60_000);
+    expect(DEFAULT_MEETING_PREP_LEAD_MS).toBe(15 * 60_000);
     expect(decide([prep("near")]).entries.map((e) => [e.item.id, e.reason])).toEqual([["near", "meeting-prep"]]);
     expect(decide([prep("far", "2026-11-18T09:16:00Z")]).entries).toEqual([]);
     expect(decide([prep("started", undefined, { startedAt: "2026-11-18T08:50:00Z" })], { briefing: briefing(["started"]) }).entries).toEqual([]);
@@ -173,34 +120,103 @@ describe("For you now curation", () => {
     expect(decide([prep("next", "2026-11-18T09:20:00Z")], { now: Date.parse("2026-11-18T09:00:00Z") }).quiet).toBe("Nothing right now. Next: prep for next at 10:20");
   });
 
-  it("holds membership and order while held, with each entry's current item and reason, and no words for a reason that ended", () => {
-    const reply = item("reply", { dueAt: "2026-11-18T10:30:00Z" });
-    const meeting = prep("meeting");
-    const held = decide([reply, meeting]);
-    expect(held.entries.map((e) => e.item.id)).toEqual(["meeting", "reply"]);
-    // Prep started (its reason has ended), the reply's due time moved closer, and a new item became timely.
-    const started = { ...meeting, startedAt: "2026-11-18T09:00:00Z" };
-    const sooner = { ...reply, dueAt: "2026-11-18T09:45:00Z" };
-    const arrived = item("arrived", { dueAt: "2026-11-18T09:30:00Z" });
-    const items = [arrived, sooner, started];
-    const shown = holdEntries(held, decide(items), items);
-    // The started prep keeps its place, but not "prep not read" beside its In progress: its row's own source line shows.
-    expect(shown.entries.map((e) => [e.item.id, e.reasonText])).toEqual([
-      ["meeting", null],
-      ["reply", "Due in 45 min"],
-    ]);
-    expect(shown.entries[0]!.item.startedAt).toBe("2026-11-18T09:00:00Z");
-    expect(shown.moreInInbox).toBe(held.moreInInbox);
-  });
-
-  it("keeps an item's last data while held once it has left the Inbox", () => {
-    const reply = item("reply", { dueAt: "2026-11-18T10:30:00Z" });
-    const held = decide([reply]);
-    expect(holdEntries(held, decide([]), []).entries).toEqual(held.entries);
-  });
-
   it("says tomorrow when the next prep is not today", () => {
     const tomorrow = prep("standup", "2026-11-19T08:00:00Z", { meeting: { start: "2026-11-19T08:00:00Z", end: "2026-11-19T08:30:00Z", meetLink: null, attendees: [] } });
     expect(decide([tomorrow]).quiet).toBe("Nothing right now. Next: prep for standup tomorrow at 09:00");
+  });
+});
+
+describe("the meeting prep lead time", () => {
+  // A meeting at 09:40 UTC; the clock moves, the item stays.
+  const meeting = prep("handover", "2026-11-18T09:40:00Z");
+  const at = (now: string, meetingPrepLeadMs?: number) => decide([meeting], { now: Date.parse(now), meetingPrepLeadMs }).entries.map((e) => e.reason);
+
+  it.each<[string, number | undefined, string, string]>([
+    ["the default of 15 minutes", undefined, "2026-11-18T09:25:00Z", "2026-11-18T09:24:59.999Z"],
+    ["a shorter 5 minutes", 5 * 60_000, "2026-11-18T09:35:00Z", "2026-11-18T09:34:59.999Z"],
+    ["a longer 30 minutes", 30 * 60_000, "2026-11-18T09:10:00Z", "2026-11-18T09:09:59.999Z"],
+  ])("lists meeting prep from %s before the start", (_, lead, from, justBefore) => {
+    expect(at(justBefore, lead)).toEqual([]);
+    expect(at(from, lead)).toEqual(["meeting-prep"]);
+    expect(at("2026-11-18T09:59:59.999Z", lead)).toEqual(["meeting-prep"]);
+  });
+
+  it("says the next prep comes when its lead time has not begun", () => {
+    const quiet = (meetingPrepLeadMs?: number) => decide([meeting], { now: Date.parse("2026-11-18T09:05:00Z"), meetingPrepLeadMs }).quiet;
+    expect(quiet()).toBe("Nothing right now. Next: prep for handover at 10:40");
+    expect(quiet(30 * 60_000)).toBe("Nothing right now. Next: prep for handover at 10:40");
+    expect(quiet(40 * 60_000)).toBeNull();
+  });
+
+  it.each([-1, Number.NaN, Number.POSITIVE_INFINITY])("refuses a lead time of %s", (lead) => {
+    expect(() => decide([meeting], { meetingPrepLeadMs: lead })).toThrow(RangeError);
+  });
+});
+
+describe("when a Heads-up ends", () => {
+  it.each<[string, AttentionItemView, BriefingView | null, string, string | null]>([
+    ["meeting prep, at the meeting's end", prep("handover"), null, "meeting-prep", "2026-11-18T10:00:00.000Z"],
+    ["a reply nearly late by its due time, at that time", item("due", { dueAt: "2026-11-18T10:30:00Z" }), null, "reply-nearly-late", "2026-11-18T10:30:00.000Z"],
+    ["a reply that has waited a working day, never by itself", item("waited", { firstSeenAt: "2026-11-17T08:00:00Z" }), null, "reply-nearly-late", null],
+    ["an item due today, at local midnight", item("today", { kind: "deadline", dueAt: "2026-11-18T16:00:00Z" }), null, "due-today", "2026-11-18T23:00:00.000Z"],
+    ["an item due on today's date, at local midnight", item("dated", { kind: "deadline", dueAt: "2026-11-18" }), null, "due-today", "2026-11-18T23:00:00.000Z"],
+    ["a pick from today's Daily Briefing, at local midnight", item("picked"), briefing(["picked"]), "picked-this-morning", "2026-11-18T23:00:00.000Z"],
+  ])("ends %s", (_, it, daily, reason, endsAt) => {
+    const entry = decide([it], { briefing: daily }).entries[0];
+    expect([entry?.reason, entry?.endsAt]).toEqual([reason, endsAt]);
+  });
+});
+
+describe("Heads-up occurrence ids", () => {
+  const idOf = (items: AttentionItemView[], over: Parameters<typeof decide>[1] = {}) => decide(items, over).entries.map((e) => e.occurrenceId);
+
+  it("gives the same id for the same inputs", () => {
+    expect(idOf([prep("handover")])).toEqual(idOf([prep("handover")]));
+    expect(idOf([prep("handover")])[0]).toMatch(/^[0-9a-f]{32}$/);
+  });
+
+  it("gives the same id on a reload a minute later, in another zone, and with other item data", () => {
+    const first = idOf([prep("handover")]);
+    expect(idOf([prep("handover", undefined, { id: "other-machine-id", updatedAt: "2026-11-18T09:01:00Z", title: "Prepare for Handover (moved room)" })], { now: Date.parse("2026-11-18T09:01:00Z"), timeZone: "America/New_York" })).toEqual(first);
+  });
+
+  it("gives a new id when the meeting moves", () => {
+    expect(idOf([prep("handover", "2026-11-18T09:12:00Z")])).not.toEqual(idOf([prep("handover", "2026-11-18T09:14:00Z")]));
+  });
+
+  it("gives different ids for different reasons for one item", () => {
+    // Due today in the morning, nearly late within two hours of its due time.
+    const deadline = item("deadline", { kind: "deadline", dueAt: "2026-11-18T13:00:00Z" });
+    const morning = decide([deadline]).entries[0]!;
+    const later = decide([deadline], { now: Date.parse("2026-11-18T11:30:00Z") }).entries[0]!;
+    expect([morning.reason, later.reason]).toEqual(["due-today", "reply-nearly-late"]);
+    expect(morning.occurrenceId).not.toBe(later.occurrenceId);
+  });
+
+  it("gives different ids for different items with the same reason", () => {
+    const [a, b] = idOf([prep("a"), prep("b")]);
+    expect(a).not.toBe(b);
+  });
+
+  it("gives a new id for the next day's Daily Briefing pick", () => {
+    const picked = item("picked");
+    const today = idOf([picked], { briefing: briefing(["picked"]) });
+    const tomorrow = idOf([picked], { briefing: briefing(["picked"], { id: "b2", createdAt: "2026-11-19T07:00:00Z" }), now: Date.parse("2026-11-19T09:00:00Z") });
+    expect(today).toHaveLength(1);
+    expect(tomorrow).toHaveLength(1);
+    expect(tomorrow).not.toEqual(today);
+  });
+
+  it("is what headsUpOccurrenceId gives for the item's key, the reason and the instant it is about", () => {
+    expect(idOf([prep("handover")])).toEqual([headsUpOccurrenceId({ itemKey: "key:handover", reason: "meeting-prep", about: "2026-11-18T09:12:00.000Z" })]);
+  });
+
+  // The expected ids are FNV-1a 128 over the UTF-8 JSON of the parts, worked out by a separate implementation, so a
+  // change to the hash or its input (which would orphan stored interaction history) fails here.
+  it.each<[string, string, string, string]>([
+    ["gcal:event:abc", "meeting-prep", "2026-11-18T09:12:00.000Z", "2649098dd09fc1fe9ec7611910eb49c2"],
+    ["k:ø✓😀", "r", "2026-11-18", "4a3c2bbd4e51d8127ff7977c86d0c688"],
+  ])("keeps the id of a known occurrence (%s, %s, %s) across versions", (itemKey, reason, about, id) => {
+    expect(headsUpOccurrenceId({ itemKey, reason, about })).toBe(id);
   });
 });

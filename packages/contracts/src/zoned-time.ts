@@ -1,8 +1,11 @@
 /**
- * Wall-clock arithmetic in a named time zone, from instants. The Dashboard stores and compares instants only; these
- * helpers find "noon on that day" or "midnight after it" in whatever zone the browser is in now, daylight saving
+ * Wall-clock arithmetic in a named time zone, from instants. Attache stores and compares instants only; these helpers
+ * find "noon on that day" or "midnight after it" in whatever zone the owner's browser is in now, daylight saving
  * included, so a laptop that travels or wakes in another zone gets the right answer.
  */
+
+export const MINUTE_MS = 60_000;
+export const HOUR_MS = 60 * MINUTE_MS;
 
 export interface WallTime {
   year: number;
