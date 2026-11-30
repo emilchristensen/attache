@@ -55,6 +55,8 @@ export class MeaningSearch {
       embedder: () => this.embedder(),
       onProgress: () => this.notify(this.state() === "ready"),
       onError: (e) => this.fail("could not build search vectors", e),
+      onPassageFailed: (document, e) =>
+        this.deps.log.error("could not build a search vector for a passage; search finds it by keywords only", { model: this.model.id, document, error: e.message }),
     });
   }
 

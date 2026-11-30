@@ -9,13 +9,15 @@ import { type Db, tx } from "../core/db.ts";
 export interface PendingText {
   hash: string;
   text: string;
+  /** A file holding this text, relative to its root, to name in a failure. */
+  document: string;
 }
 
 /** Up to `limit` distinct chunk texts that have no vector from this model yet. */
 export function pendingTexts(db: Db, modelId: string, limit: number): PendingText[] {
   return db
     .prepare(
-      `select c.embed_hash as hash, min(c.embed_text) as text from chunks c
+      `select c.embed_hash as hash, min(c.embed_text) as text, min(d.rel_path) as document from chunks c join documents d on d.id = c.doc_id
        where c.embed_hash is not null and not exists (select 1 from chunk_vectors v where v.model = ? and v.hash = c.embed_hash)
        group by c.embed_hash limit ?`,
     )

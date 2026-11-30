@@ -55,6 +55,19 @@ describe.skipIf(!SOURCE)("the real meaning model", () => {
     expect(status.vectors.embedded).toBe(status.vectors.chunks);
   }, 300_000);
 
+  it("embeds a passage of over 1 MB on one line, which the tokenizer cannot take whole", async () => {
+    const embedder = await loadOnnxEmbedder(modelDir(svc.app.paths.modelsDir, model), model);
+    try {
+      const blob = '{"type":"tool_result","content":"build log line 1234"} '.repeat(25_000);
+      const [long, short] = await embedder.embedPassages([blob, "Mia Jensen works from the Aarhus office."]);
+      expect(long).toHaveLength(384);
+      expect(short).toHaveLength(384);
+      expect(Math.hypot(...long!)).toBeCloseTo(1, 5);
+    } finally {
+      await embedder.close();
+    }
+  }, 60_000);
+
   it("puts a Danish question nearest the English passage that answers it", async () => {
     const embedder = await loadOnnxEmbedder(modelDir(svc.app.paths.modelsDir, model), model);
     try {

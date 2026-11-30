@@ -8,6 +8,11 @@
  * Danish, and any other word is the unknown token with a zero vector. So
  * "arbejder" and "works" point the same way, which is enough for tests to tell
  * a meaning match from a keyword match.
+ *
+ * The `unigram` variant tokenizes the way multilingual-e5-small does: a
+ * Metaspace pre-tokenizer that keeps a passage whole and a Unigram model with a
+ * piece for every printable ASCII character. Like the real tokenizer, it
+ * overflows the stack on a passage of a few hundred thousand tokens.
  */
 import { createHash } from "node:crypto";
 import type { FixtureServer } from "./fixture-server.ts";
@@ -32,16 +37,37 @@ const UNKNOWN = "[UNK]";
 export const FIXTURE_MODEL_FILES = ["model.onnx", "tokenizer.json", "tokenizer_config.json"] as const;
 export type FixtureModelFile = (typeof FIXTURE_MODEL_FILES)[number];
 
-function buildFiles(): Record<FixtureModelFile, Buffer> {
-  const vocab: Record<string, number> = { [UNKNOWN]: 0 };
+export type FixtureTokenizer = "wordpiece" | "unigram";
+
+/** Every concept word, in token-id order after the unknown token, with its row of the embedding table. */
+function conceptRows(): { words: string[]; table: number[][] } {
+  const words: string[] = [];
   const table: number[][] = [CONCEPTS.map(() => 0)];
-  CONCEPTS.forEach((words, concept) => {
-    for (const word of words) {
-      vocab[word] = table.length;
+  CONCEPTS.forEach((group, concept) => {
+    for (const word of group) {
+      words.push(word);
       table.push(CONCEPTS.map((_, d) => (d === concept ? 1 : 0)));
     }
   });
-  const tokenizer = {
+  return { words, table };
+}
+
+function buildFiles(kind: FixtureTokenizer): Record<FixtureModelFile, Buffer> {
+  const { words, table } = conceptRows();
+  const tokenizer = kind === "wordpiece" ? wordPieceTokenizer(words) : unigramTokenizer(words);
+  // A Unigram piece that is not a concept word (a single character) has a zero vector, like the unknown token.
+  while (table.length < tokenizer.size) table.push(CONCEPTS.map(() => 0));
+  return {
+    "model.onnx": Buffer.from(gatherEmbeddingModel(table)),
+    "tokenizer.json": Buffer.from(JSON.stringify(tokenizer.json)),
+    "tokenizer_config.json": Buffer.from(JSON.stringify({ model_max_length: 64, unk_token: UNKNOWN })),
+  };
+}
+
+function wordPieceTokenizer(words: readonly string[]) {
+  const vocab: Record<string, number> = { [UNKNOWN]: 0 };
+  words.forEach((word, i) => (vocab[word] = i + 1));
+  const json = {
     version: "1.0",
     truncation: null,
     padding: null,
@@ -53,20 +79,38 @@ function buildFiles(): Record<FixtureModelFile, Buffer> {
     decoder: null,
     model: { type: "WordPiece", unk_token: UNKNOWN, continuing_subword_prefix: "##", max_input_chars_per_word: 100, vocab },
   };
-  return {
-    "model.onnx": Buffer.from(gatherEmbeddingModel(table)),
-    "tokenizer.json": Buffer.from(JSON.stringify(tokenizer)),
-    "tokenizer_config.json": Buffer.from(JSON.stringify({ model_max_length: 64, unk_token: UNKNOWN })),
-  };
+  return { json, size: words.length + 1 };
 }
 
-export const fixtureModelFiles: Readonly<Record<FixtureModelFile, Buffer>> = buildFiles();
+const SPACE = "\u2581";
+
+function unigramTokenizer(words: readonly string[]) {
+  const characters = Array.from({ length: 0x7f - 0x21 }, (_, i) => String.fromCharCode(0x21 + i));
+  const vocab: Array<[string, number]> = [[UNKNOWN, 0], ...words.map((w): [string, number] => [SPACE + w, -1]), [SPACE, -5], ...characters.map((c): [string, number] => [c, -10])];
+  const json = {
+    version: "1.0",
+    truncation: null,
+    padding: null,
+    added_tokens: [{ id: 0, content: UNKNOWN, single_word: false, lstrip: false, rstrip: false, normalized: false, special: true }],
+    normalizer: { type: "Lowercase" },
+    pre_tokenizer: { type: "Metaspace", replacement: SPACE, add_prefix_space: true },
+    post_processor: null,
+    decoder: null,
+    model: { type: "Unigram", unk_id: 0, vocab },
+  };
+  return { json, size: vocab.length };
+}
+
+const FILES: Readonly<Record<FixtureTokenizer, Readonly<Record<FixtureModelFile, Buffer>>>> = { wordpiece: buildFiles("wordpiece"), unigram: buildFiles("unigram") };
+
+export const fixtureModelFiles: Readonly<Record<FixtureModelFile, Buffer>> = FILES.wordpiece;
 
 /** The model description Attache reads from `ATTACHE_MEANING_MODEL`, pointing at files under `baseUrl`. */
-export function fixtureModelDescription(baseUrl: string) {
-  const file = (name: FixtureModelFile) => ({ url: `${baseUrl}/${name}`, sha256: createHash("sha256").update(fixtureModelFiles[name]).digest("hex"), bytes: fixtureModelFiles[name].length });
+export function fixtureModelDescription(baseUrl: string, kind: FixtureTokenizer = "wordpiece") {
+  const files = FILES[kind];
+  const file = (name: FixtureModelFile) => ({ url: `${baseUrl}/${name}`, sha256: createHash("sha256").update(files[name]).digest("hex"), bytes: files[name].length });
   return {
-    id: "fixture-meaning-model-1",
+    id: kind === "wordpiece" ? "fixture-meaning-model-1" : "fixture-meaning-model-unigram-1",
     name: "Fixture meaning model",
     dimensions: CONCEPTS.length,
     maxTokens: 64,
@@ -88,7 +132,7 @@ export interface FixtureModelServer {
   requests(): number;
 }
 
-export function installFixtureMeaningModel(fx: FixtureServer, prefix = "/meaning-model"): FixtureModelServer {
+export function installFixtureMeaningModel(fx: FixtureServer, prefix = "/meaning-model", kind: FixtureTokenizer = "wordpiece"): FixtureModelServer {
   let gate: { promise: Promise<void>; open: () => void } | null = null;
   const replaced = new Map<FixtureModelFile, Buffer>();
   let served = 0;
@@ -96,11 +140,11 @@ export function installFixtureMeaningModel(fx: FixtureServer, prefix = "/meaning
     fx.route("GET", `${prefix}/${name}`, async () => {
       served++;
       if (gate) await gate.promise;
-      return { body: replaced.get(name) ?? fixtureModelFiles[name] };
+      return { body: replaced.get(name) ?? FILES[kind][name] };
     });
   }
   return {
-    description: () => fixtureModelDescription(`${fx.url}${prefix}`),
+    description: () => fixtureModelDescription(`${fx.url}${prefix}`, kind),
     hold() {
       if (gate) return;
       let open = () => {};

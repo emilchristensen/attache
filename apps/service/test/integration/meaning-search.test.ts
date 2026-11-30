@@ -15,11 +15,14 @@ const MAIN = join(import.meta.dirname, "../../src/main.ts");
 
 let fx: FixtureServer;
 let model: FixtureModelServer;
+/** The fixture model with a tokenizer built like multilingual-e5-small's, which overflows the stack on a very long passage. */
+let unigram: FixtureModelServer;
 const running: TestService[] = [];
 
 beforeAll(async () => {
   fx = await startFixtureServer();
   model = installFixtureMeaningModel(fx);
+  unigram = installFixtureMeaningModel(fx, "/meaning-model-unigram", "unigram");
 });
 afterAll(async () => {
   await fx.close();
@@ -31,13 +34,21 @@ afterEach(async () => {
 });
 
 /** A service on a copy of the synthetic Brain, whose meaning model comes from the fixture server. */
-async function start(opts: { stateDir?: string; dataDir?: string; loadEmbedder?: LoadEmbedder } = {}): Promise<TestService> {
+async function start(opts: { stateDir?: string; dataDir?: string; loadEmbedder?: LoadEmbedder; model?: FixtureModelServer } = {}): Promise<TestService> {
   const dataDir = opts.dataDir ?? join(mkdtempSync(join(tmpdir(), "attache-meaning-")), "brain");
   if (!opts.dataDir) cpSync(SYNTHETIC_BRAIN, dataDir, { recursive: true });
-  const meaning = { model: model.description(), ...(opts.loadEmbedder ? { loadEmbedder: opts.loadEmbedder } : {}) };
+  const meaning = { model: (opts.model ?? model).description(), ...(opts.loadEmbedder ? { loadEmbedder: opts.loadEmbedder } : {}) };
   const svc = await startTestService({ ...(opts.stateDir ? { stateDir: opts.stateDir } : {}), dataDir, meaning });
   running.push(svc);
   return svc;
+}
+
+/** A copy of the synthetic Brain with these files added. */
+function brainWith(files: Record<string, string>): string {
+  const dataDir = join(mkdtempSync(join(tmpdir(), "attache-meaning-")), "brain");
+  cpSync(SYNTHETIC_BRAIN, dataDir, { recursive: true });
+  for (const [rel, text] of Object.entries(files)) writeFileSync(join(dataDir, rel), text);
+  return dataDir;
 }
 
 async function meaningState(svc: TestService, state: string, timeoutMs = 15_000) {
@@ -45,7 +56,8 @@ async function meaningState(svc: TestService, state: string, timeoutMs = 15_000)
   for (;;) {
     const status = await svc.get("/memory/meaning");
     if (status.state === state) return status;
-    if (Date.now() > end) throw new Error(`meaning-based search stayed ${status.state} (${JSON.stringify(status)}), expected ${state}`);
+    // Failed stays failed until the owner downloads again: no need to wait out the timeout.
+    if (status.state === "failed" || Date.now() > end) throw new Error(`meaning-based search stayed ${status.state} (${JSON.stringify(status)}), expected ${state}`);
     await new Promise((r) => setTimeout(r, 25));
   }
 }
@@ -191,6 +203,66 @@ describe("after the download", () => {
     const status = await eventually(second, (s) => s.state === "ready" && s.vectors.chunks > 0);
     expect(status.vectors.embedded).toBe(status.vectors.chunks);
     expect((await second.get("/memory/search?q=Skagen")).hits[0].relPath).toBe("memory/notes/offsite.md");
+  });
+});
+
+/** One line of about 1.2 MB, like a blob pasted into an agent session: the chunker cannot split it. */
+const PASTED_BLOB = '{"type":"tool_result","content":"build log line 1234"} '.repeat(25_000);
+
+describe("a passage far longer than the model reads", () => {
+  it("gets a vector like every other passage, and search ranks by meaning", async () => {
+    const dataDir = brainWith({ "memory/notes/pasted-build-log.md": `# Pasted build log\n\n${PASTED_BLOB}\n` });
+    const svc = await start({ dataDir, model: unigram });
+    expect((await svc.get("/memory/search?q=tool_result")).hits.map((h: { relPath: string }) => h.relPath)).toContain("memory/notes/pasted-build-log.md");
+
+    await svc.post("/memory/meaning/download");
+    const ready = await meaningState(svc, "ready");
+    expect(ready.error).toBeNull();
+    expect(ready.vectors.embedded).toBe(ready.vectors.chunks);
+    const result = await svc.get(`/memory/search?q=${encodeURIComponent("Hvornår holder vi morgenmøde?")}`);
+    expect(result.meaning.ranking).toBe("meaning");
+    expect(result.hits[0].relPath).toBe("memory/notes/team-rituals.md");
+  });
+});
+
+/** The real model loader, except that it throws for any batch holding a passage with `word` in it. */
+function loaderFailingOn(word: string): LoadEmbedder {
+  return async (dir, m) => {
+    const real = await loadOnnxEmbedder(dir, m);
+    return {
+      ...real,
+      embedPassages: (texts) => (texts.some((t) => t.includes(word)) ? Promise.reject(new Error(`cannot read ${word}`)) : real.embedPassages(texts)),
+    };
+  };
+}
+
+const serviceLog = (svc: TestService) => readFileSync(join(svc.stateDir, "logs/service.log"), "utf8");
+
+describe("a passage the model cannot embed", () => {
+  it("is logged with its document, and every other passage gets a vector so search ranks by meaning", async () => {
+    const dataDir = brainWith({ "memory/notes/garbled-export.md": "# Garbled export\n\nUnembeddable bytes from a broken export.\n" });
+    const svc = await start({ dataDir, loadEmbedder: loaderFailingOn("Unembeddable") });
+    await svc.post("/memory/meaning/download");
+    const ready = await meaningState(svc, "ready");
+    expect(ready.error).toBeNull();
+    expect(ready.vectors.embedded).toBe(ready.vectors.chunks);
+
+    const result = await svc.get(`/memory/search?q=${encodeURIComponent("Hvornår holder vi morgenmøde?")}`);
+    expect(result.meaning.ranking).toBe("meaning");
+    expect(result.hits[0].relPath).toBe("memory/notes/team-rituals.md");
+    expect((await svc.get("/memory/search?q=garbled%20export")).hits[0].relPath).toBe("memory/notes/garbled-export.md");
+    const failure = serviceLog(svc)
+      .split("\n")
+      .filter((line) => line.includes("garbled-export.md"));
+    expect(failure).toHaveLength(1);
+    expect(JSON.parse(failure[0]!)).toMatchObject({ level: "error", data: { document: "memory/notes/garbled-export.md", error: "cannot read Unembeddable" } });
+  });
+
+  it("when the model cannot embed any passage, meaning-based search is reported as failed", async () => {
+    const svc = await start({ loadEmbedder: loaderFailingOn("") });
+    await svc.post("/memory/meaning/download");
+    const failed = await meaningState(svc, "failed");
+    expect(failed).toMatchObject({ ranking: "keywords", error: "cannot read ", vectors: { embedded: 0 } });
   });
 });
 
