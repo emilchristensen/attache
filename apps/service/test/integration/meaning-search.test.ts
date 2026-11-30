@@ -6,7 +6,7 @@ import { join, relative } from "node:path";
 import { startTestService, type TestService } from "./harness.ts";
 import { callTool, mcpClients } from "./mcp-client.ts";
 import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-server.ts";
-import { installFixtureMeaningModel, type FixtureModelServer } from "../fixtures/fixture-meaning-model.ts";
+import { installFixtureMeaningModel, OVERSIZED_PASSAGE, type FixtureModelServer } from "../fixtures/fixture-meaning-model.ts";
 import type { LoadEmbedder } from "../../src/meaning/embedder.ts";
 import { loadOnnxEmbedder } from "../../src/meaning/onnx-embedder.ts";
 
@@ -22,7 +22,7 @@ const running: TestService[] = [];
 beforeAll(async () => {
   fx = await startFixtureServer();
   model = installFixtureMeaningModel(fx);
-  unigram = installFixtureMeaningModel(fx, "/meaning-model-unigram", "unigram");
+  unigram = installFixtureMeaningModel(fx, "unigram");
 });
 afterAll(async () => {
   await fx.close();
@@ -35,13 +35,14 @@ afterEach(async () => {
 
 /** A service on a copy of the synthetic Brain, whose meaning model comes from the fixture server. */
 async function start(opts: { stateDir?: string; dataDir?: string; loadEmbedder?: LoadEmbedder; model?: FixtureModelServer } = {}): Promise<TestService> {
-  const dataDir = opts.dataDir ?? join(mkdtempSync(join(tmpdir(), "attache-meaning-")), "brain");
-  if (!opts.dataDir) cpSync(SYNTHETIC_BRAIN, dataDir, { recursive: true });
+  const dataDir = opts.dataDir ?? brainWith({});
   const meaning = { model: (opts.model ?? model).description(), ...(opts.loadEmbedder ? { loadEmbedder: opts.loadEmbedder } : {}) };
   const svc = await startTestService({ ...(opts.stateDir ? { stateDir: opts.stateDir } : {}), dataDir, meaning });
   running.push(svc);
   return svc;
 }
+
+const serviceLog = (svc: TestService) => readFileSync(join(svc.stateDir, "logs/service.log"), "utf8");
 
 /** A copy of the synthetic Brain with these files added. */
 function brainWith(files: Record<string, string>): string {
@@ -206,12 +207,9 @@ describe("after the download", () => {
   });
 });
 
-/** One line of about 1.2 MB, like a blob pasted into an agent session: the chunker cannot split it. */
-const PASTED_BLOB = '{"type":"tool_result","content":"build log line 1234"} '.repeat(25_000);
-
 describe("a passage far longer than the model reads", () => {
   it("gets a vector like every other passage, and search ranks by meaning", async () => {
-    const dataDir = brainWith({ "memory/notes/pasted-build-log.md": `# Pasted build log\n\n${PASTED_BLOB}\n` });
+    const dataDir = brainWith({ "memory/notes/pasted-build-log.md": `# Pasted build log\n\n${OVERSIZED_PASSAGE}\n` });
     const svc = await start({ dataDir, model: unigram });
     expect((await svc.get("/memory/search?q=tool_result")).hits.map((h: { relPath: string }) => h.relPath)).toContain("memory/notes/pasted-build-log.md");
 
@@ -222,6 +220,9 @@ describe("a passage far longer than the model reads", () => {
     const result = await svc.get(`/memory/search?q=${encodeURIComponent("Hvornår holder vi morgenmøde?")}`);
     expect(result.meaning.ranking).toBe("meaning");
     expect(result.hits[0].relPath).toBe("memory/notes/team-rituals.md");
+    // The passage's own vector, not the zero vector of one the model could not read: it says "build", and so is near "pipeline".
+    expect((await svc.get("/memory/search?q=pipeline")).hits.map((h: { relPath: string }) => h.relPath)).toContain("memory/notes/pasted-build-log.md");
+    expect(serviceLog(svc)).not.toContain("could not build");
   });
 });
 
@@ -236,11 +237,12 @@ function loaderFailingOn(word: string): LoadEmbedder {
   };
 }
 
-const serviceLog = (svc: TestService) => readFileSync(join(svc.stateDir, "logs/service.log"), "utf8");
+/** A note the `loaderFailingOn("Unembeddable")` model cannot read; its coffee is near "kaffe" by meaning only. */
+const GARBLED = "# Garbled export\n\nUnembeddable coffee order from a broken export.\n";
 
 describe("a passage the model cannot embed", () => {
   it("is logged with its document, and every other passage gets a vector so search ranks by meaning", async () => {
-    const dataDir = brainWith({ "memory/notes/garbled-export.md": "# Garbled export\n\nUnembeddable bytes from a broken export.\n" });
+    const dataDir = brainWith({ "memory/notes/garbled-export.md": GARBLED });
     const svc = await start({ dataDir, loadEmbedder: loaderFailingOn("Unembeddable") });
     await svc.post("/memory/meaning/download");
     const ready = await meaningState(svc, "ready");
@@ -255,7 +257,23 @@ describe("a passage the model cannot embed", () => {
       .split("\n")
       .filter((line) => line.includes("garbled-export.md"));
     expect(failure).toHaveLength(1);
-    expect(JSON.parse(failure[0]!)).toMatchObject({ level: "error", data: { document: "memory/notes/garbled-export.md", error: "cannot read Unembeddable" } });
+    expect(JSON.parse(failure[0]!)).toMatchObject({ level: "error", data: { root: "data", path: "memory/notes/garbled-export.md", error: "cannot read Unembeddable" } });
+  });
+
+  it("is tried again when the service starts, and gets its vector once the model can read it", async () => {
+    const stateDir = mkdtempSync(join(tmpdir(), "attache-meaning-state-"));
+    const dataDir = brainWith({ "memory/notes/garbled-export.md": GARBLED });
+    const first = await start({ stateDir, dataDir, loadEmbedder: loaderFailingOn("Unembeddable") });
+    await first.post("/memory/meaning/download");
+    await meaningState(first, "ready");
+    const nearKaffe = async (svc: TestService) => (await svc.get("/memory/search?q=kaffe")).hits.map((h: { relPath: string }) => h.relPath);
+    expect(await nearKaffe(first)).not.toContain("memory/notes/garbled-export.md");
+    await first.stop();
+    running.splice(running.indexOf(first), 1);
+
+    const second = await start({ stateDir, dataDir });
+    await eventually(second, (s) => s.state === "ready" && s.vectors.chunks > 0);
+    expect(await nearKaffe(second)).toContain("memory/notes/garbled-export.md");
   });
 
   it("when the model cannot embed any passage, meaning-based search is reported as failed", async () => {

@@ -54,56 +54,58 @@ function conceptRows(): { words: string[]; table: number[][] } {
 
 function buildFiles(kind: FixtureTokenizer): Record<FixtureModelFile, Buffer> {
   const { words, table } = conceptRows();
-  const tokenizer = kind === "wordpiece" ? wordPieceTokenizer(words) : unigramTokenizer(words);
+  const { pre_tokenizer, model, size } = kind === "wordpiece" ? wordPiece(words) : unigram(words);
   // A Unigram piece that is not a concept word (a single character) has a zero vector, like the unknown token.
-  while (table.length < tokenizer.size) table.push(CONCEPTS.map(() => 0));
+  while (table.length < size) table.push(CONCEPTS.map(() => 0));
+  const tokenizer = {
+    version: "1.0",
+    truncation: null,
+    padding: null,
+    added_tokens: [{ id: 0, content: UNKNOWN, single_word: false, lstrip: false, rstrip: false, normalized: false, special: true }],
+    normalizer: { type: "Lowercase" },
+    pre_tokenizer,
+    post_processor: null,
+    decoder: null,
+    model,
+  };
   return {
     "model.onnx": Buffer.from(gatherEmbeddingModel(table)),
-    "tokenizer.json": Buffer.from(JSON.stringify(tokenizer.json)),
+    "tokenizer.json": Buffer.from(JSON.stringify(tokenizer)),
     "tokenizer_config.json": Buffer.from(JSON.stringify({ model_max_length: 64, unk_token: UNKNOWN })),
   };
 }
 
-function wordPieceTokenizer(words: readonly string[]) {
+function wordPiece(words: readonly string[]) {
   const vocab: Record<string, number> = { [UNKNOWN]: 0 };
   words.forEach((word, i) => (vocab[word] = i + 1));
-  const json = {
-    version: "1.0",
-    truncation: null,
-    padding: null,
-    added_tokens: [{ id: 0, content: UNKNOWN, single_word: false, lstrip: false, rstrip: false, normalized: false, special: true }],
-    normalizer: { type: "Lowercase" },
+  return {
     // Split on spaces and punctuation, not on letters outside ASCII, so Danish words such as "møde" stay whole.
     pre_tokenizer: { type: "Sequence", pretokenizers: [{ type: "WhitespaceSplit" }, { type: "Punctuation", behavior: "Isolated" }] },
-    post_processor: null,
-    decoder: null,
     model: { type: "WordPiece", unk_token: UNKNOWN, continuing_subword_prefix: "##", max_input_chars_per_word: 100, vocab },
+    size: words.length + 1,
   };
-  return { json, size: words.length + 1 };
 }
 
 const SPACE = "\u2581";
 
-function unigramTokenizer(words: readonly string[]) {
+function unigram(words: readonly string[]) {
   const characters = Array.from({ length: 0x7f - 0x21 }, (_, i) => String.fromCharCode(0x21 + i));
   const vocab: Array<[string, number]> = [[UNKNOWN, 0], ...words.map((w): [string, number] => [SPACE + w, -1]), [SPACE, -5], ...characters.map((c): [string, number] => [c, -10])];
-  const json = {
-    version: "1.0",
-    truncation: null,
-    padding: null,
-    added_tokens: [{ id: 0, content: UNKNOWN, single_word: false, lstrip: false, rstrip: false, normalized: false, special: true }],
-    normalizer: { type: "Lowercase" },
+  return {
     pre_tokenizer: { type: "Metaspace", replacement: SPACE, add_prefix_space: true },
-    post_processor: null,
-    decoder: null,
     model: { type: "Unigram", unk_id: 0, vocab },
+    size: vocab.length,
   };
-  return { json, size: vocab.length };
 }
 
 const FILES: Readonly<Record<FixtureTokenizer, Readonly<Record<FixtureModelFile, Buffer>>>> = { wordpiece: buildFiles("wordpiece"), unigram: buildFiles("unigram") };
 
-export const fixtureModelFiles: Readonly<Record<FixtureModelFile, Buffer>> = FILES.wordpiece;
+/**
+ * One line of about 1.2 MB, like a blob pasted into an agent session: the
+ * chunker cannot split it, and a tokenizer built like multilingual-e5-small's
+ * overflows the stack on it.
+ */
+export const OVERSIZED_PASSAGE = '{"type":"tool_result","content":"build log line 1234"} '.repeat(25_000);
 
 /** The model description Attache reads from `ATTACHE_MEANING_MODEL`, pointing at files under `baseUrl`. */
 export function fixtureModelDescription(baseUrl: string, kind: FixtureTokenizer = "wordpiece") {
@@ -132,7 +134,9 @@ export interface FixtureModelServer {
   requests(): number;
 }
 
-export function installFixtureMeaningModel(fx: FixtureServer, prefix = "/meaning-model", kind: FixtureTokenizer = "wordpiece"): FixtureModelServer {
+/** Serve the fixture model's files: the `wordpiece` tokenizer under `/meaning-model`, the `unigram` one under `/meaning-model-unigram`. */
+export function installFixtureMeaningModel(fx: FixtureServer, kind: FixtureTokenizer = "wordpiece"): FixtureModelServer {
+  const prefix = kind === "wordpiece" ? "/meaning-model" : "/meaning-model-unigram";
   let gate: { promise: Promise<void>; open: () => void } | null = null;
   const replaced = new Map<FixtureModelFile, Buffer>();
   let served = 0;
