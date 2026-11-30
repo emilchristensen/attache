@@ -4,6 +4,28 @@ What changed in each version of Attache, newest first.
 Each section is that release's notes: the release workflow copies it into the GitHub release and into the signed manifest, which the Dashboard shows under What changed.
 Write it for owners, in the words of `GLOSSARY.md`.
 
+## 0.7.0-beta.2
+
+A Machine on 0.7.0-beta.1 that follows the Beta channel installs this release as an Update, with no installer to run.
+On an earlier version, run the installer for your platform over your existing install.
+
+### Fixed
+
+**Every meeting capture is consolidated.**
+A meeting capture that a Source refresh, a Replication pull or a Rebuild indexed first could wait until the next edit in the data folder before Consolidation picked it up.
+Attache now notices it however it was indexed.
+
+### Installing
+
+| Platform | File |
+| --- | --- |
+| macOS (Apple silicon) | `Attache-Installer-0.7.0-beta.2-macos-arm64.command`: double-click it |
+| Linux (x86_64 with systemd) | `Attache-Installer-0.7.0-beta.2-linux-x64.sh`: run it with `sh` |
+| Windows 10 or 11 (x86_64) | `Attache-Installer-0.7.0-beta.2-windows-x64.cmd`: double-click it |
+
+The installers are not code-signed by Apple or Microsoft, so macOS may ask you to right-click the installer and choose **Open** the first time, and Windows SmartScreen may ask you to confirm.
+`SHA256SUMS` lists the checksum of every file.
+
 ## 0.7.0-beta.1
 
 **Install this release by hand once.**
