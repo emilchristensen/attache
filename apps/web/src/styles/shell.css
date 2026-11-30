@@ -463,12 +463,23 @@
   color: inherit;
   border-color: currentColor;
 }
+/* The action, then Dismiss, at the column's edge. */
+.update-line-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+/* Dismiss is the quiet one: a ghost without the action's outline. */
+.update-line button.update-line-dismiss {
+  border-color: transparent;
+}
 @media (max-width: 720px) {
   .update-line {
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
   }
-  .update-line > :is(button, .btn) {
+  .update-line > .update-line-actions {
     grid-column: 2;
     justify-self: start;
   }
