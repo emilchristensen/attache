@@ -95,7 +95,7 @@ test("upcoming: 15 minutes before the start its prep is in For you now and stays
   await expect(page.locator("#inbox .count-line", { hasText: "above" })).toHaveCount(0);
   // Open prep: the interval, the attendees, and no related notes yet, said in words rather than an empty row.
   const [from, to] = [await clock(page, times.handover!.start), await clock(page, times.handover!.end)];
-  await (await rowAction(entry, "Start working")).click();
+  await rowAction(entry, "Start working").click();
   const detail = entry.locator("[data-meeting-detail]");
   await expect(detail.locator(".meeting-prep-who")).toHaveText(`${from} to ${to} · With Nora Lind, Sam Berg`);
   await expect(detail.locator("[data-meeting-notes]")).toHaveText("No briefing has looked at this meeting yet, so there are no related notes. Prepare a briefing to find some.");
@@ -251,7 +251,7 @@ test("Done from the Inbox row decides the item everywhere: it leaves For you now
   const count = async () => Number((await needYou(page).textContent())!.match(/\d+/)![0]);
   const before = await count();
   const row = rowFor(page, "handover");
-  await (await rowAction(row, "Done")).click();
+  await rowAction(row, "Done").click();
   await expect(row).toHaveAttribute("data-decided", "done");
   await expect(entry).toHaveCount(0);
   await expect.poll(count).toBe(before - 1);

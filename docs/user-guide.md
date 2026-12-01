@@ -244,16 +244,20 @@ Each area responds to the space it is given, so an area in a narrow column looks
   Each row says what it is with a coloured stamp, a glyph and a word, such as **Review request** (blue, a branch fork), **Pending reply** (rust, an envelope), **Slack DM** (plum, a speech bubble), **Deadline** (rust, a clock), **Jira work item** (blue, a ticket) or **Fact to check** (green, a dated page), so two kinds never look alike even without colour.
   A kind Attache does not know yet still shows, under its own readable word with a plain document glyph.
   Beside the type is the subject, with where it comes from on the line below (for example "GitHub · acme/web #42" or "Gmail · Nora Lind"), and on the right when it is due or when it arrived.
-  The actions end the row's line: **Start working** outlined, **Snooze** with a caret and **Done** with a green check.
+  The actions end the row's line as icons: a play triangle for **Start working**, an alarm clock for **Snooze** and a green check for **Done**.
+  With a mouse, hover an icon to see its word after a moment; with the keyboard, the word shows as soon as the icon has focus, and `Esc` hides it.
+  On a touch screen every action shows its icon and its word, in one row of large targets under the subject that wraps when it runs out of room.
   On a narrow window the type comes first, then the whole subject, then the source and time.
   Every row offers **Start working**, **Snooze** and **Done** without opening it.
   **Start working** takes the item's first step: prepare a Draft for a reply, open a review or work item at its source, open meeting prep or the calendar event, or open other items in place, except that any of those others Attache can draft a reply to gets a prepared Draft.
   It keeps the item open and marks it **In progress** on every Machine; the button then reads **Continue**.
-  Opening the row shows **Not started** to clear the mark.
+  Opening the row offers **Not started** to clear the mark.
   A row with a waiting Draft keeps **Draft waiting · View draft**, and **Start working** opens that Draft.
   **Snooze** opens the same return times as an opened row.
-  In a two-thirds space, as the Inbox has beside For you now on a desktop window, Snooze and Done become a clock and a check with their full names for a screen reader and on hover, and the time moves under them; in a half or narrower space, all three sit behind **Actions** and remain in the opened row.
+  In a two-thirds space, as the Inbox has beside For you now on a desktop window, the time moves under the actions; at every width each action stays one click or tap away.
   Select a row to open it in place for the summary, why it is here, evidence, the main action and every decision, including **Dismiss**.
+  The main action keeps its word beside its icon: **View draft** when a Draft waits, **Prepare draft** when Attache can draft a reply, otherwise **Start working**.
+  The others are icons with their word on hover and focus: **Open in** the source (an arrow out of a box), **Not started** while the item is in progress, **Done**, **Snooze**, **Dismiss** (a cross), and **Reopen** (a turning arrow) for an item already decided.
   **Dismiss** hides an item until its evidence changes; **Snooze** hides it until a time; **Done** closes it.
   A decided row stays where it was as one line with **Undo**, so nothing below it moves.
   The list does not reorder itself while you read: new items wait behind **Show 1 new item** in the Inbox heading until you press it, and the page does not scroll or close the row you have open.

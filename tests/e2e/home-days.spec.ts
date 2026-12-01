@@ -396,7 +396,7 @@ test("the masthead, the Home heading, Search the Brain and the Inbox heading fol
   await expect(views.filter({ hasText: "Priority order" })).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
 
-  // A row in the Inbox's two thirds: one line with Start working and Snooze and Done as icons with their full names.
+  // A row in the Inbox's two thirds: one line with Start working, Snooze and Done as icons with their full names.
   const row = page.locator("#inbox [data-inbox-row]").first();
   const subject = (await row.locator("[data-row-toggle]").textContent())!;
   const line = await row.locator(".inbox-line").boundingBox();
@@ -404,7 +404,7 @@ test("the masthead, the Home heading, Search the Brain and the Inbox heading fol
   const subjectBox = await row.locator("[data-row-toggle]").boundingBox();
   expect(start!.x, "the actions on the subject's line, at its right").toBeGreaterThan(subjectBox!.x + subjectBox!.width);
   expect(start!.y).toBeLessThan(subjectBox!.y + subjectBox!.height);
-  for (const name of ["Snooze", "Done"]) {
+  for (const name of ["Start working", "Snooze", "Done"]) {
     const button = row.getByRole("button", { name: `${name}: ${subject}` });
     await expect(button).toBeVisible();
     await expect(button, `${name} is an icon`).toHaveText("", { useInnerText: true });
@@ -413,10 +413,10 @@ test("the masthead, the Home heading, Search the Brain and the Inbox heading fol
   await expect(row.getByRole("button", { name: `Done: ${subject}` })).not.toHaveClass(/primary/);
   expect(line!.height, "a row is one line of subject and source").toBeLessThanOrEqual(70);
 
-  // A half: the three behind one Actions button.
+  // A half: the same three icons, never behind an Actions button (the pointer decides, not the width).
   await page.setViewportSize(TABLET);
-  await expect(row.getByRole("button", { name: `Actions: ${subject}` })).toBeVisible();
-  await expect(row.getByRole("button", { name: `Snooze: ${subject}` })).toBeHidden();
+  await expect(row.getByRole("button", { name: `Snooze: ${subject}` })).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
   await page.setViewportSize(DESKTOP);
 });
 
