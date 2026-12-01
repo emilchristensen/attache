@@ -32,7 +32,7 @@
   font-size: var(--fs-control);
   color: var(--ink-2);
 }
-.count-line {
+.inbox-hidden-note {
   margin: var(--s-1) 0 0;
   font-size: var(--fs-meta);
   line-height: var(--lh-meta);
@@ -44,21 +44,21 @@
   gap: var(--s-2);
   margin-left: auto;
 }
-/* Show new items and the two menus are small buttons, as tall as the heading's line. */
-.inbox-tools > button,
+/* The View menu is a small button, as tall as the heading's line. */
 .inbox-tools .choice-menu-trigger {
   min-height: 32px;
   padding: 5px 12px;
   font-size: var(--fs-meta);
   line-height: 20px;
 }
-/* Show new items keeps its place while nothing waits, so its arrival never moves the list. */
-.inbox-show-new:not([data-waiting]) {
-  visibility: hidden;
-}
-/* On a wide window the range sits under the list only; on a narrow one it also fills Show new items' place. */
-.inbox-tools-range {
-  display: none;
+/* Show new items: a full-width line under the heading, there only while new items wait. */
+.inbox-show-new {
+  display: flex;
+  justify-content: center;
+  width: 100%;
+  min-height: 36px;
+  margin-top: var(--s-2);
+  font-size: var(--fs-meta);
 }
 
 /* ---- the rows ------------------------------------------------------------------------------------ */
@@ -434,35 +434,6 @@ a.source-chip {
 /* ---- narrow: stamp and kind first, the whole subject next, then source and time ------------------------- */
 
 @container (max-width: 600px) {
-  .inbox-tools {
-    margin-left: 0;
-    flex: 1 1 100%;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  /* Show new items, or the range while nothing waits, in a row of its own that keeps its height either way. */
-  .inbox-show-new,
-  .inbox-tools-range {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    min-height: 36px;
-  }
-  .inbox-show-new {
-    justify-content: center;
-  }
-  .inbox-show-new:not([data-waiting]) {
-    display: none;
-  }
-  .inbox-tools-range {
-    display: flex;
-    align-items: center;
-    font-size: var(--fs-meta);
-    color: var(--ink-2);
-  }
-  .inbox-tools .choice-menu-trigger {
-    width: 100%;
-    justify-content: space-between;
-  }
   .inbox-line {
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-areas:

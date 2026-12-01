@@ -1,6 +1,6 @@
 /*
- * Brain: the full-width search field, then Library (collections, a collection's notes and the note reader side by
- * side) or Recent saves. Lists are ruled rows on the canvas under a 2 px ink rule; the reader is a paper sheet with a
+ * Brain: the full-width search field, then Library (Recently added over the collections, a collection's notes and the
+ * note reader side by side) or Recent saves. Lists are ruled rows on the canvas under a 2 px ink rule; the reader is a paper sheet with a
  * broad text column and ruled section titles. Narrow: the collections become a row of chips and the reader goes below
  * the list.
  */
@@ -46,6 +46,28 @@
 }
 .library.searching .library-split {
   grid-template-columns: minmax(260px, 380px) minmax(0, 1fr);
+}
+
+/* Recently added: one ruled line over the Library that opens in place (`views/RecentlyAdded.tsx`). */
+.recently-added {
+  margin-bottom: var(--s-5);
+}
+.recently-added > .disclosure {
+  border-bottom: 1px solid var(--rule);
+}
+/* Nothing to open: the same ruled line as a closed disclosure, without the chevron, flush with the column. */
+.recently-added-line {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  margin: 0;
+  padding: 14px 0;
+  border-block: 1px solid var(--rule);
+}
+.recently-added-line .disclosure-meta {
+  grid-column: 1;
+}
+.recently-added .collapse-toggle {
+  align-self: flex-start;
 }
 
 /*

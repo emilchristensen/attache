@@ -75,9 +75,18 @@
 .briefing-folded {
   justify-content: space-between;
 }
-.briefing-folded span {
-  color: var(--ink-2);
-  font-size: var(--fs-meta);
+/* The headline on one line, cut with an ellipsis, so the fold never grows past one line. */
+.briefing-folded-headline {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin: 0;
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.briefing-folded .btn {
+  flex: none;
 }
 .briefing-failed {
   margin: 0;

@@ -13,6 +13,7 @@ import { RankingNote, SearchResultRow } from "../components/SearchField.tsx";
 import { brainHref, brainPlace, collection, COLLECTIONS, type BrainPlace } from "../brain.ts";
 import { NoteReader } from "./NoteReader.tsx";
 import { RecentSaves } from "./RecentSaves.tsx";
+import { RecentlyAdded } from "./RecentlyAdded.tsx";
 import { useRebuildIndex } from "./RebuildIndex.tsx";
 
 interface DocListItem {
@@ -175,11 +176,11 @@ function Results({ place, onPick, onClear }: { place: LibraryPlace; onPick: () =
 }
 
 /**
- * The Library: collections, a collection's notes and the note reader side by side; with a query, every result
- * replaces the collections and the list. On a narrow screen the collections are a row of chips and the reader goes
- * below the list.
+ * The Library: Recently added over it (while Saving to memory is on, `recentlyAdded`), then collections, a
+ * collection's notes and the note reader side by side; with a query, every result replaces Recently added, the
+ * collections and the list. On a narrow screen the collections are a row of chips and the reader goes below the list.
  */
-function Library({ place, onClear }: { place: LibraryPlace; onClear: () => void }) {
+function Library({ place, onClear, recentlyAdded }: { place: LibraryPlace; onClear: () => void; recentlyAdded: boolean }) {
   const { detailRef, revealDetail } = useRevealDetail();
   // A note opened from elsewhere (Home's search, Approvals) shows in view on a phone too, as a note picked here does.
   const arrivedWithNote = useRef(place.path !== null);
@@ -193,24 +194,28 @@ function Library({ place, onClear }: { place: LibraryPlace; onClear: () => void 
   }, [detailRef, place.root, place.path]);
   usePageRoom(detailRef);
   return (
-    <div className={`library${searching ? " searching" : ""}`}>
-      {!searching && <Collections place={place} />}
-      <div className="split library-split">
-        <div className="library-list">{searching ? <Results place={place} onPick={revealDetail} onClear={onClear} /> : <NoteList place={place} onPick={revealDetail} />}</div>
-        <div ref={detailRef} className="split-detail library-reader sticky-detail">
-          {place.path ? (
-            <NoteReader key={`${place.root}:${place.path}`} root={place.root} relPath={place.path} />
-          ) : (
-            <p className="reader-placeholder">{searching ? "Pick a result to read its note here." : "Pick a note to read it here: its current state, sources, History and Change log."}</p>
-          )}
+    <>
+      {recentlyAdded && !searching && <RecentlyAdded />}
+      <div className={`library${searching ? " searching" : ""}`}>
+        {!searching && <Collections place={place} />}
+        <div className="split library-split">
+          <div className="library-list">{searching ? <Results place={place} onPick={revealDetail} onClear={onClear} /> : <NoteList place={place} onPick={revealDetail} />}</div>
+          <div ref={detailRef} className="split-detail library-reader sticky-detail">
+            {place.path ? (
+              <NoteReader key={`${place.root}:${place.path}`} root={place.root} relPath={place.path} />
+            ) : (
+              <p className="reader-placeholder">{searching ? "Pick a result to read its note here." : "Pick a note to read it here: its current state, sources, History and Change log."}</p>
+            )}
+          </div>
         </div>
       </div>
-    </div>
+    </>
   );
 }
 
 export function BrainView() {
   const loc = useLocation();
+  const cfg = useResource<{ features: Record<string, boolean> }>("/config", ["config.changed"]);
   useMoveKeys(".note-list .note-list-item");
   const place = brainPlace(loc.path, loc.search);
   // The query lives in the address (`/brain?q=`), so "All results in Brain" and the back button carry it.
@@ -257,7 +262,7 @@ export function BrainView() {
       <BrainSearch q={q} onChange={setQ} />
       <Tabs label="Brain views" tabs={VIEWS} selected={place.view} onSelect={selectView} panelId={VIEW_PANEL} />
       <div id={VIEW_PANEL} role="tabpanel" aria-labelledby={tabId(VIEW_PANEL, place.view)} className="brain-view">
-        {place.view === "recent" ? <RecentSaves show={place.show} /> : <Library place={place} onClear={clear} />}
+        {place.view === "recent" ? <RecentSaves show={place.show} /> : <Library place={place} onClear={clear} recentlyAdded={cfg.data?.features.capture ?? false} />}
       </div>
     </div>
   );

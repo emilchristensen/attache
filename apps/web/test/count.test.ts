@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ActionStatus, ConnectionStatus, DecisionTotals } from "@attache/contracts";
-import { countDecisions as countFrom, dotAfter, homeLine, refreshAnnouncement, shownCount, spokenCount, tabTitle, withRows, type Answer, type CountInputs, type Tally, type Totals } from "../src/count.ts";
+import { countDecisions as countFrom, dotAfter, refreshAnnouncement, shownCount, spokenCount, tabTitle, withRows, type Answer, type CountInputs, type Tally, type Totals } from "../src/count.ts";
 
 /** Answers as the Dashboard gets them. */
 const rows = <T>(list: T[], limit: number | null = 100): Answer<T> => ({ kind: "rows", rows: list, limit });
@@ -285,35 +285,5 @@ describe("refreshAnnouncement", () => {
     ["a part is unknown: it never claims nothing waits", { state: "unknown", count: 0, exact: false }, null],
   ] as const)("%s", (_, after, said) => {
     expect(refreshAnnouncement(after as Tally, needYou)).toBe(said);
-  });
-});
-
-describe("homeLine", () => {
-  const exact = (n: number): Tally => ({ state: "known", count: n, exact: true });
-  const lower = (n: number): Tally => ({ state: "unknown", count: n, exact: false });
-  it("says nothing when the rows below are the decisions", () => {
-    expect(homeLine(rows(items(3), 200), exact(3))).toBeNull();
-  });
-  it("relates rows to decisions when an item's Draft waits in Approvals", () => {
-    expect(homeLine(rows([...items(3), item("draft")], 200), exact(3))).toBe("3 items below need you · 1 Draft in Approvals");
-  });
-  it("counts meeting prep as a row below like any other item: the Inbox lists every open item", () => {
-    const meeting = item(null, "meeting_prep");
-    expect(homeLine(rows([meeting, ...items(3), item("approved"), item("revoked")], 200), exact(4))).toBe("4 items below need you · 2 Drafts in Approvals");
-  });
-  it("uses the singular for one item below", () => {
-    expect(homeLine(rows([item(), item("draft")], 200), exact(1))).toBe("1 item below needs you · 1 Draft in Approvals");
-  });
-  it("counts the rows on screen when the count is only a lower bound and the list is whole", () => {
-    expect(homeLine(rows([...items(2), item("draft")], 200), lower(1))).toBe("2 items below need you · 1 Draft in Approvals");
-  });
-  it("takes the decisions below from the exact count when the list is full, and the Drafts as a lower bound", () => {
-    expect(homeLine(rows([...items(2), item("draft")], 3), exact(250))).toBe("250 items below need you · at least 1 Draft in Approvals");
-  });
-  it("says at least for both when the list is full and the count is not exact", () => {
-    expect(homeLine(rows([...items(2), item("draft")], 3), lower(2))).toBe("At least 2 items below need you · at least 1 Draft in Approvals");
-  });
-  it("says nothing when the Inbox has not answered", () => {
-    expect(homeLine(failed, exact(0))).toBeNull();
   });
 });
