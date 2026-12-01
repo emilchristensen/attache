@@ -78,7 +78,8 @@ async function expectCount(page: Page, expected: { total: number; home: number; 
   await expect.poll(() => shownCount(page), { message: what, timeout: 15_000 }).toEqual(expected);
 }
 
-const actionNames = (row: Locator) => row.locator(".inbox-actions > :is(a, button)").evaluateAll((els) => els.map((e) => e.textContent?.trim()));
+/** The open row's actions in order, each by its word: the visible one, or an icon action's own (its Tooltip). */
+const actionNames = (row: Locator) => row.locator(".inbox-actions > :is(a, button)").evaluateAll((els) => els.map((e) => (e.querySelector(".icon-action-word") ?? e).textContent?.trim()));
 /** The first control in the open row's detail, in keyboard and reading order. */
 const firstControl = (row: Locator) => row.locator(".inbox-detail").locator("a, button").first();
 

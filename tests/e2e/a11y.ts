@@ -14,16 +14,23 @@ const AXE_TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-
 /**
  * Every axe-core finding on the page as "rule: selector (summary)", so a failure names what to fix. Colour contrast is
  * measured by `apps/web/test/contrast.test.ts` on every token pair and is left to it here: axe cannot see through the
- * translucent row states and reports them as unknown.
+ * translucent row states and reports them as unknown. `experimental` names axe's experimental rules to run as well
+ * (such as `label-content-name-mismatch`, which checks a control's visible words are part of its name).
  */
-export async function axeFindings(page: Page): Promise<string[]> {
+export async function axeFindings(page: Page, experimental: readonly string[] = []): Promise<string[]> {
   // Evaluated over the DevTools protocol, which the Dashboard's Content Security Policy does not cover (a script tag would be refused).
   if (!(await page.evaluate(() => "axe" in window))) await page.evaluate(AXE_SOURCE);
-  return page.evaluate(async (tags) => {
-    const axe = (window as unknown as { axe: { run: (ctx: Document, opts: unknown) => Promise<{ violations: Array<{ id: string; nodes: Array<{ target: string[]; failureSummary?: string }> }> }> } }).axe;
-    const result = await axe.run(document, { runOnly: { type: "tag", values: tags }, rules: { "color-contrast": { enabled: false } }, resultTypes: ["violations"] });
-    return result.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} (${(n.failureSummary ?? "").replace(/\s+/g, " ").slice(0, 160)})`));
-  }, AXE_TAGS);
+  return page.evaluate(
+    async ([tags, rules]) => {
+      type Run = (ctx: Document, opts: unknown) => Promise<{ violations: Array<{ id: string; nodes: Array<{ target: string[]; failureSummary?: string }> }> }>;
+      const axe = (window as unknown as { axe: { run: Run } }).axe;
+      const results = [await axe.run(document, { runOnly: { type: "tag", values: tags }, rules: { "color-contrast": { enabled: false } }, resultTypes: ["violations"] })];
+      // Experimental rules run only when named, as a pass of their own after the first (axe runs one pass at a time).
+      if (rules.length) results.push(await axe.run(document, { runOnly: { type: "rule", values: rules }, resultTypes: ["violations"] }));
+      return results.flatMap((r) => r.violations.flatMap((v) => v.nodes.map((n) => `${v.id}: ${n.target.join(" ")} (${(n.failureSummary ?? "").replace(/\s+/g, " ").slice(0, 160)})`)));
+    },
+    [AXE_TAGS, experimental] as const,
+  );
 }
 
 /** What scrolls or sticks out sideways on a screen. */

@@ -116,7 +116,7 @@ test("targets: Home row actions and Reconnect are 44 x 44, apart and whole at 37
     const targets = await page.evaluate(measureTargets, '[data-connection-banner], [aria-label="Home"]');
     const names = targets.map((t) => t.name);
     // Every current Home action remains present at the narrow seam.
-    for (const name of ["Pilot handover", "Billing triage", "Actions: Pilot handover", "Reconnect", "Connection issue actions"]) expect(names, `${width} px: ${name} is measured`).toContain(name);
+    for (const name of ["Pilot handover", "Billing triage", "Continue: Pilot handover", "Snooze: Pilot handover", "Done: Pilot handover", "Reconnect", "Connection issue actions"]) expect(names, `${width} px: ${name} is measured`).toContain(name);
     const small = targets.filter((t) => t.width < TARGET - 0.01 || t.height < TARGET - 0.01).map((t) => `${t.name} ${Math.round(t.width)}x${Math.round(t.height)}`);
     expect(small, `${width} px targets under ${TARGET} px`).toEqual([]);
     expect(targets.filter((t) => t.clipped).map((t) => t.name), `${width} px targets with words cut off`).toEqual([]);
@@ -137,7 +137,7 @@ test("destinations: Start working opens each meeting's event", async () => {
   await page.reload();
   for (const m of [HANDOVER, TRIAGE]) {
     const row = meetingHeadsUp(page, m.summary);
-    await row.getByRole("button", { name: "Actions" }).click();
+    await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
     await expect(row.getByRole("button", { name: /^Start working:/ })).toBeVisible();
   }
 });
@@ -238,8 +238,7 @@ test("Reconnect from the keyboard opens the Connection its row names", async () 
 test("Done from the keyboard leaves the other meeting's Inbox item untouched", async () => {
   const page = await phoneHome();
   const triage = meetingHeadsUp(page, "Billing triage");
-  await triage.getByRole("button", { name: "Actions" }).click();
-  await triage.getByRole("button", { name: "Done" }).focus();
+  await triage.locator(".inbox-row-actions").getByRole("button", { name: /^Done:/ }).focus();
   await page.keyboard.press("Enter");
   await expect(triage).toHaveCount(0);
   await expect(page.locator('#inbox [data-inbox-row][data-item-key="gcal:triage"]')).toHaveCount(0);

@@ -6,6 +6,7 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { axeFindings } from "./a11y.ts";
 import { api, JourneyBrowser, nextFrames } from "./browser.ts";
 import { inboxRow, inboxType, inboxView, openRow, typeChoices } from "./inbox.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
@@ -103,18 +104,125 @@ test("rows: kind stamp and word, subject, source line and time; a review request
   await page.close();
 });
 
+/** What a row action draws: its word or not, its box, and its accessible name. */
+async function drawn(action: Locator): Promise<{ word: boolean; icon: boolean; width: number; height: number }> {
+  return action.evaluate((el) => {
+    const word = el.querySelector<HTMLElement>(".icon-action-word");
+    const r = el.getBoundingClientRect();
+    return { word: !!word && word.checkVisibility(), icon: !!el.querySelector("svg.icon")?.checkVisibility(), width: Math.round(r.width), height: Math.round(r.height) };
+  });
+}
+
+/** The Tooltip drawn now, if any. */
+const tooltip = (page: Page) => page.locator("[data-tooltip]");
+
+test("row actions at desktop size: every collapsed and opened action is an icon, except the opened row's main action, which shows icon and word", async () => {
+  const page = await journeys.open("/");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const row = inboxRow(page, "Add checkout retry");
+  for (const word of ["Start working", "Snooze", "Done"]) {
+    const action = row.locator(".inbox-row-actions").getByRole("button", { name: `${word}: Add checkout retry`, exact: true });
+    expect(await drawn(action), `collapsed ${word}`).toEqual({ word: false, icon: true, width: 28, height: 28 });
+  }
+  // No Actions button at any width: the actions stay icons in the row.
+  await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
+  await openRow(row);
+  const detail = row.locator(".inbox-actions");
+  const main = detail.locator(".icon-action.with-word");
+  await expect(main, "one main action").toHaveCount(1);
+  await expect(main).toHaveText(/^(Prepare draft|View draft|Start working)$/);
+  expect(await drawn(main), "the main action keeps its word beside its icon").toMatchObject({ word: true, icon: true });
+  for (const name of ["Open in GitHub: Add checkout retry", "Done: Add checkout retry", "Snooze: Add checkout retry", "Dismiss: Add checkout retry"]) {
+    const action = detail.locator(`.icon-action[aria-label="${name}"]`);
+    expect(await drawn(action), `opened ${name}`).toEqual({ word: false, icon: true, width: 32, height: 32 });
+  }
+  // A row with nothing to draft leads with Start working, icon and word.
+  const deadline = inboxRow(page, LONG);
+  await openRow(deadline);
+  expect(await drawn(deadline.locator(".inbox-actions").getByRole("button", { name: "Start working", exact: true }))).toMatchObject({ word: true, icon: true });
+  await page.close();
+});
+
+test("Tooltip: hovering an icon action shows its word after about 300 ms, keyboard focus shows it at once, and Escape, blur or leaving hides it", async () => {
+  const page = await journeys.open("/");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const row = inboxRow(page, "Add checkout retry");
+  const done = row.locator(".inbox-row-actions").getByRole("button", { name: "Done: Add checkout retry" });
+  await done.scrollIntoViewIfNeeded();
+  // Measured in the page: the time from just before the hover until the Tooltip is drawn.
+  const shownAfter = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const from = performance.now();
+        new MutationObserver((_, watch) => {
+          if (!document.querySelector("[data-tooltip]")) return;
+          watch.disconnect();
+          resolve(performance.now() - from);
+        }).observe(document.body, { childList: true, subtree: true });
+      }),
+  );
+  await done.hover();
+  const delay = await shownAfter;
+  expect(delay, "about 300 ms of hover").toBeGreaterThanOrEqual(300);
+  expect(delay).toBeLessThan(1_000);
+  await expect(tooltip(page)).toHaveText("Done");
+  // Drawn beside its control, inside the window, and hidden from assistive technology: the word is already the name.
+  const [tip, at] = [(await tooltip(page).boundingBox())!, (await done.boundingBox())!];
+  expect(tip.y + tip.height).toBeLessThanOrEqual(at.y);
+  expect(tip.x + tip.width).toBeLessThanOrEqual(1280);
+  await expect(tooltip(page)).toHaveAttribute("aria-hidden", "true");
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: `test-results/screens/${scheme}-home-inbox-tooltip.png`, clip: { x: at.x - 120, y: at.y - 60, width: 260, height: 120 } });
+  }
+  await page.emulateMedia({ colorScheme: null });
+  await page.mouse.move(5, 5);
+  await expect(tooltip(page), "leaving hides it").toHaveCount(0);
+
+  // Keyboard focus shows it at once; Escape hides it, with focus kept; the next action shows its own.
+  const start = row.locator(".inbox-row-actions").getByRole("button", { name: "Start working: Add checkout retry" });
+  await row.locator("[data-row-toggle]").focus();
+  await page.keyboard.press("Tab");
+  await expect(start).toBeFocused();
+  await expect(tooltip(page)).toHaveText("Start working", { timeout: 100 });
+  await page.keyboard.press("Escape");
+  await expect(tooltip(page)).toHaveCount(0);
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(tooltip(page)).toHaveText("Snooze", { timeout: 100 });
+  // Blur hides it.
+  await page.locator("body").evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect(tooltip(page)).toHaveCount(0);
+  // A click is a pointer, not the keyboard: focus from it shows no Tooltip, and the press hides a hover's.
+  await done.hover();
+  await expect(tooltip(page)).toHaveText("Done");
+  await page.mouse.down();
+  await expect(tooltip(page)).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+
+  // With a Tooltip shown, axe passes (the name holds the word, including label-content-name-mismatch).
+  await start.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(tooltip(page)).toHaveText("Start working");
+  expect(await axeFindings(page, ["label-content-name-mismatch"])).toEqual([]);
+  await page.close();
+});
+
 test("row actions: Start working stays open and becomes Continue, then Not started clears progress; Snooze and Done decide in place", async () => {
   const page = await journeys.open("/");
+  await page.setViewportSize({ width: 1280, height: 800 });
   const row = inboxRow(page, "Add checkout retry");
   await expect(row.getByRole("button", { name: "Start working: Add checkout retry" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Snooze: Add checkout retry" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Done: Add checkout retry" })).toBeVisible();
+  // A narrow window with a fine pointer keeps the same icons, one tap away: no Actions button.
   await page.setViewportSize({ width: 360, height: 780 });
-  await expect(row.getByRole("button", { name: "Start working: Add checkout retry" })).toBeHidden();
-  await row.getByRole("button", { name: "Actions: Add checkout retry" }).click();
   await expect(row.getByRole("button", { name: "Start working: Add checkout retry" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Snooze: Add checkout retry" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Done: Add checkout retry" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
   await row.getByRole("button", { name: "Start working: Add checkout retry" }).click();
   await expect(row.getByRole("button", { name: "Continue: Add checkout retry" })).toBeVisible();

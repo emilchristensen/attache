@@ -68,6 +68,51 @@ button.small,
   }
 }
 
+/* ---- icon actions and their Tooltip (components/IconAction.tsx, Tooltip.tsx) --------------------------------- */
+
+/* On a fine pointer an icon action is its icon in a 32 px square; its word is its Tooltip and accessible name. */
+:is(button, .btn).icon-action:not(.with-word) {
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+}
+.icon-action:not(.with-word) .icon-action-word {
+  display: none;
+}
+.icon-action-icon {
+  flex: none;
+}
+/* On a coarse pointer there is no hover: every icon action shows its word beside its icon, at 44 px. */
+@media (pointer: coarse) {
+  :is(button, .btn).icon-action:not(.with-word) {
+    width: auto;
+    height: auto;
+    min-width: 44px;
+    padding: 0 12px;
+  }
+  .icon-action:not(.with-word) .icon-action-word {
+    display: inline;
+  }
+}
+/* The word, drawn in the top layer beside its control (placed by Tooltip.tsx); it never takes a pointer. */
+.tooltip {
+  position: fixed;
+  inset: auto;
+  margin: 0;
+  padding: 3px 8px;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  font-weight: 500;
+  white-space: nowrap;
+  pointer-events: none;
+  box-shadow: var(--shadow);
+}
+
 /* ---- fields ----------------------------------------------------------------- */
 
 input[type="text"],

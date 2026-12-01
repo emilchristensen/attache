@@ -75,8 +75,9 @@
 }
 /*
  * One line per row, as the mockups draw it: kind (stamp and word, about 185 px), the subject with its source line,
- * the time, then the row's own actions. The row answers its list's width: in a two-thirds space the time moves onto
- * the source line and Snooze and Done become icons; in a half or narrower space it takes its narrow form (below).
+ * the time, then the row's own actions as icons. The row answers its list's width: in a two-thirds space the time
+ * moves onto the source line; in a half or narrower space it takes its narrow form (below). The actions answer the
+ * pointer, never the width: icons alone on a fine pointer, icon and word in a wrapping row on a coarse one.
  */
 .inbox-line {
   position: relative;
@@ -96,39 +97,22 @@
   position: relative;
   z-index: 1;
 }
-.inbox-row-actions button {
-  min-height: 28px;
-  padding: 3px 10px;
-  font-size: var(--fs-meta);
-  line-height: 20px;
+/* A row's own icons are quiet until hovered, 28 px so the row keeps its two lines' height; Done is a green check. */
+.inbox-row-actions .icon-action:not(.with-word) {
+  width: 28px;
+  height: 28px;
 }
-/* Start working is outlined; Snooze is plain with a caret; Done is a green check and its word, never the primary. */
-.inbox-row-actions > .inbox-start {
-  margin-right: var(--s-1);
-  border-color: var(--ink);
-  background: transparent;
-}
-.inbox-row-secondary {
-  display: contents;
-}
-.inbox-row-secondary button {
-  gap: 4px;
-  padding-inline: 8px;
+.inbox-row-actions .icon-action {
   border-color: transparent;
   background: transparent;
+  color: var(--ink-2);
 }
-.inbox-row-secondary .inbox-done-button {
+.inbox-row-actions .icon-action:hover:not(:disabled) {
+  background: var(--sunken);
+  color: var(--ink);
+}
+.inbox-row-actions .inbox-done-button {
   color: var(--green);
-}
-.inbox-action-icon {
-  display: none;
-}
-.inbox-snooze-caret {
-  transform: rotate(90deg);
-  color: var(--ink-3);
-}
-.inbox-actions-menu {
-  display: none;
 }
 .inbox-row-actions .inbox-snooze {
   position: absolute;
@@ -140,9 +124,6 @@
   border-radius: var(--r-sm);
   background: var(--paper);
   box-shadow: var(--shadow);
-}
-.inbox-not-started {
-  margin-left: calc(185px + 14px + 4px);
 }
 /* The snooze times hang under their button, at the right edge of a row whose actions end the line. */
 .inbox-row-actions .inbox-snooze {
@@ -329,7 +310,7 @@ a.source-chip {
   color: var(--ink-2);
 }
 
-/* ---- a two-thirds space: Snooze and Done as icons with their full names, the time under them ---------------------- */
+/* ---- a two-thirds space: the time under the actions ------------------------------------------------------------- */
 
 @container (max-width: 800px) {
   .inbox-line {
@@ -367,23 +348,8 @@ a.source-chip {
   .inbox-undo {
     grid-area: actions;
   }
-  .inbox-action-icon {
-    display: block;
-  }
-  .inbox-action-word,
-  .inbox-snooze-caret {
-    display: none;
-  }
-  .inbox-row-secondary button {
-    width: 32px;
-    padding-inline: 0;
-    justify-content: center;
-  }
   .inbox-detail {
     padding-left: calc(150px + 14px + 4px);
-  }
-  .inbox-not-started {
-    margin-left: calc(150px + 14px + 4px);
   }
 }
 
@@ -473,38 +439,11 @@ a.source-chip {
     row-gap: var(--s-1);
     padding: var(--s-3) 2px;
   }
-  /* One Actions button; open, it shows Start working, Snooze and Done with their words. */
+  /* The actions in a row of their own under the source line, wrapping, 8 px apart. */
   .inbox-row-actions {
     flex-wrap: wrap;
     gap: var(--s-2);
     margin-top: var(--s-1);
-  }
-  .inbox-actions-menu {
-    display: inline-flex;
-  }
-  .inbox-row-actions > .inbox-start {
-    display: none;
-    margin-right: 0;
-  }
-  .inbox-row-actions:has(.inbox-row-secondary[data-open]) > .inbox-start {
-    display: inline-flex;
-  }
-  .inbox-row-secondary {
-    display: none;
-  }
-  .inbox-row-secondary[data-open] {
-    display: flex;
-    flex-basis: 100%;
-    gap: var(--s-2);
-  }
-  .inbox-row-secondary button {
-    width: auto;
-    padding-inline: var(--s-3);
-    border-color: var(--line);
-    background: var(--paper);
-  }
-  .inbox-action-word {
-    display: inline;
   }
   .inbox-row-actions .inbox-snooze {
     left: 0;
@@ -551,7 +490,50 @@ a.source-chip {
   .inbox-detail {
     padding: 0 2px var(--s-4);
   }
-  .inbox-not-started {
-    margin-left: 2px;
+}
+
+/* ---- a coarse pointer: icon and word on every action, in one compact row of 44 px targets that wraps ---------------- */
+
+@media (pointer: coarse) {
+  .inbox-row-actions,
+  .inbox-actions {
+    flex-wrap: wrap;
+    gap: var(--s-2);
+  }
+  /* Outlined, so each word reads as its own target without hover, at the 44 px every coarse-pointer action takes. */
+  .inbox-row-actions .icon-action:not(.with-word) {
+    width: auto;
+    height: auto;
+  }
+  .inbox-row-actions .icon-action {
+    border-color: var(--line);
+    background: var(--paper);
+    color: var(--ink);
+  }
+  /* In a wide list the actions take a line of their own under the subject, so the subject keeps its width. */
+  .inbox-row-actions {
+    grid-column: 2 / -1;
+  }
+}
+@media (pointer: coarse) {
+  @container (max-width: 800px) {
+    .inbox-line {
+      grid-template-areas:
+        "kind subject subject"
+        "kind source time"
+        "kind actions actions";
+    }
+  }
+  @container (max-width: 600px) {
+    .inbox-line {
+      grid-template-areas:
+        "kind kind"
+        "subject subject"
+        "source time"
+        "actions actions";
+    }
+    .inbox-row-actions {
+      grid-column: 1 / -1;
+    }
   }
 }
