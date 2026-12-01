@@ -7,7 +7,7 @@ import { downloadModel, isInstalled, modelDir, removeModel, type DownloadProgres
 import { modelBytes, type MeaningModel } from "./model.ts";
 import { nearestChunks } from "./nearest.ts";
 import { meaningStateOf, rankingOf } from "./status.ts";
-import { vectorCoverage } from "./vectors.ts";
+import { forgetZeroVectors, vectorCoverage } from "./vectors.ts";
 
 export interface MeaningOptions {
   model: MeaningModel;
@@ -55,6 +55,8 @@ export class MeaningSearch {
       embedder: () => this.embedder(),
       onProgress: () => this.notify(this.state() === "ready"),
       onError: (e) => this.fail("could not build search vectors", e),
+      onPassageFailed: (p, e) =>
+        this.deps.log.error("could not build a search vector for a passage; search finds it by keywords only", { model: this.model.id, root: p.root, path: p.relPath, error: e.message }),
     });
   }
 
@@ -95,8 +97,9 @@ export class MeaningSearch {
     }
   }
 
-  /** Build vectors for whatever the index holds now, if the model is here. */
+  /** Build vectors for whatever the index holds now, if the model is here, trying again the passages it could not embed before. */
   start(): void {
+    forgetZeroVectors(this.deps.db, this.model.id, this.model.dimensions);
     this.indexChanged();
   }
 
