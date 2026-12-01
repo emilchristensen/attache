@@ -225,6 +225,7 @@ Each area responds to the space it is given, so an area in a narrow column looks
   The list looks the same either way: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
   With the feature on, meeting prep comes at the lead time set in Settings → Schedules and notifications (15 minutes unless you change it), on every Machine; Your day's **Join** still shows 15 minutes before a meeting.
   With the feature on, this Machine keeps a private interaction history of the Heads-ups For you now shows you: that each was shown, how long it was on screen while the page was visible, whether you opened it, what you decided on it (wherever you decided, the Inbox included) and which ones passed with no decision.
+  Not for me on a Heads-up is kept as its own decision, apart from Dismiss, since it says the Heads-up was wrong.
   It stays in this Machine's service database: it never enters your Brain, is never searched or replicated, is never sent to a model, and is deleted after 90 days.
   Turn it off, or clear it, under Settings → *Schedules and notifications*.
 - **Your day** is the ruled band between The Daily Briefing and For you now.

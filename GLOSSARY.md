@@ -254,7 +254,7 @@ One Heads-up for one Inbox item over one timely window, such as the prep for one
 Its id is a hash of the item's key, the reason and the instant the reason is about (the meeting's start for meeting prep), so every Machine gives the same occurrence the same id.
 
 **Interaction history**:
-This Machine's record of what the owner did with each Heads-up occurrence: shown, how long it was visible, opened, started, snoozed, done, dismissed, or passed with no decision (expired).
+This Machine's record of what the owner did with each Heads-up occurrence: shown, how long it was visible, opened, started, snoozed, done, dismissed, Not for me (its own event, apart from dismissed), or passed with no decision (expired).
 It stays in the service database of the Machine where it happened, is never written to the Brain, indexed, replicated or sent to a model, and is deleted after 90 days.
 The Learn my timing switch turns recording off on this Machine, and Clear history deletes it.
 

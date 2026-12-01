@@ -1,4 +1,4 @@
-import { DAY_MS, MEETING_PREP_REASON, meetingPrepOccurrence, utcInstant as utc, type AttentionItemView, type HeadsUpInteraction, type HeadsUpInteractionInput, type InteractionEvent } from "@attache/contracts";
+import { DAY_MS, DECISION_INTERACTION_EVENTS, MEETING_PREP_REASON, meetingPrepOccurrence, utcInstant as utc, type AttentionItemView, type HeadsUpInteraction, type HeadsUpInteractionInput, type InteractionEvent } from "@attache/contracts";
 import { tx, type Db } from "../core/db.ts";
 import type { Clock } from "../replication/clock.ts";
 import type { InboxDecisionKind } from "../attention/inbox-record.ts";
@@ -7,8 +7,9 @@ import type { InboxDecisionKind } from "../attention/inbox-record.ts";
 export const INTERACTION_HISTORY_KEEP_DAYS = 90;
 
 /** The decisions that are evidence, by the history's word for them; reopening is not one. */
-const DECISION_EVENTS: Partial<Record<InboxDecisionKind, InteractionEvent>> = { start: "started", snooze: "snoozed", done: "done", dismiss: "dismissed" };
-const ENDING_EVENTS = "('started', 'snoozed', 'done', 'dismissed', 'expired')";
+const DECISION_EVENTS: Partial<Record<InboxDecisionKind, InteractionEvent>> = { start: "started", snooze: "snoozed", done: "done", dismiss: "dismissed", not_for_me: "not_for_me" };
+/** The events that end an occurrence: every decision, and its reason passing. */
+const ENDING_EVENTS = `(${[...DECISION_INTERACTION_EVENTS, "expired"].map((e) => `'${e}'`).join(", ")})`;
 
 export interface InteractionHistoryDeps {
   db: Db;
