@@ -80,21 +80,25 @@ export function buildAll() {
   if (!existsSync(join(ROOT, "apps/web/dist/index.html")) || process.env.ATTACHE_E2E_REBUILD_WEB !== "0") execFileSync(NODE, [VITE, "build"], { cwd: join(ROOT, "apps/web"), stdio: "ignore" });
 }
 
-export function makeVault(dir: string) {
-  const day = (o: number) => new Date(Date.now() + o * 86_400_000).toISOString().slice(0, 10);
+/**
+ * The fixture vault: a project with one task due tomorrow and one overdue, counted from `today` (YYYY-MM-DD; today in
+ * UTC when left out). A spec whose browser is in another zone passes that zone's date, so "tomorrow" is tomorrow there.
+ */
+export function makeVault(dir: string, today = new Date().toISOString().slice(0, 10)) {
+  const day = (o: number) => new Date(Date.parse(`${today}T12:00:00Z`) + o * 86_400_000).toISOString().slice(0, 10);
   mkdirSync(join(dir, "Projects"), { recursive: true });
   mkdirSync(join(dir, "People"), { recursive: true });
   writeFileSync(join(dir, "Projects/Orion.md"), `---\ntitle: Orion migration\n---\n# Orion migration\n\nOwner: Priya Shah. The Orion migration moves billing to the new ledger service.\n\n## Tasks\n- [ ] Send the cutover plan to finance 📅 ${day(1)}\n- [ ] Review rollback runbook due:${day(-2)}\n\n## Decisions\nWe chose a weekend cutover to avoid invoice runs.\n`);
   writeFileSync(join(dir, "People/Priya Shah.md"), "# Priya Shah\n\nEngineering manager for billing. Prefers written updates on Mondays.\n");
 }
 
-export async function startStack(opts: { updates?: UpdatesOptions } = {}): Promise<Stack> {
+export async function startStack(opts: { updates?: UpdatesOptions; vaultToday?: string } = {}): Promise<Stack> {
   // A space and non-ASCII letters in every path, as in many owners' home folders.
   const stateDir = mkdtempSync(join(tmpdir(), "attache-e2e-state æøå-"));
   const base = mkdtempSync(join(tmpdir(), "attache-e2e æøå-"));
   const dataDir = join(base, "Attache");
   const vaultDir = join(base, "vault");
-  makeVault(vaultDir);
+  makeVault(vaultDir, opts.vaultToday);
   const agentHome = join(base, "home");
   mkdirSync(join(agentHome, ".claude"), { recursive: true });
   writeFileSync(join(agentHome, ".claude", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] }] } }, null, 2));

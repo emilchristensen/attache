@@ -33,8 +33,11 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser }) => {
   buildAll();
-  stack = await startStack();
-  journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: morningZone(), viewport: DESKTOP });
+  const zone = morningZone();
+  // Late in the UTC day the morning zone is already tomorrow: the vault's deadlines count from its date, so the task
+  // due tomorrow is not due today in the browser, and the quiet day stays quiet at any hour.
+  stack = await startStack({ vaultToday: new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date()) });
+  journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: zone, viewport: DESKTOP });
   const page = await journeys.newPage();
   await page.goto(stack.pairUrl());
   await expect(page.getByRole("heading", { name: "Where should Attache keep your knowledge?" })).toBeVisible();
