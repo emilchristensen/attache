@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef } from "react";
-import { DECISION_COUNT_PATH, WAITING_ACTION_STATUSES, type ActionView, type AttentionItemView, type ConnectionStatus, type DecisionTotals, type ProposalView, type ReplicationStatus } from "@attache/contracts";
+import { DECISION_COUNT_PATH, WAITING_ACTION_STATUSES, type ActionView, type ForYouNowSettings, type AttentionItemView, type ConnectionStatus, type DecisionTotals, type ProposalView, type ReplicationStatus } from "@attache/contracts";
 import { countDecisions, dotAfter, shownCount, spokenCount, withRows, type Answer, type DecisionCount, type Tally, type Totals } from "./count.ts";
 import type { ApiError } from "./api.ts";
 import { REFRESH_DELAY_MS, useLiveEvent, useResource, type Resource } from "./live.ts";
@@ -46,6 +46,11 @@ export interface NavSignals {
   /** "Replication blocked" or "Replication unauthorized" while it is; null otherwise. */
   settingsWarning: string | null;
   /**
+   * "1 to review" while a learned lead time waits in Settings' For you now part; null otherwise. Words only: it is
+   * not a decision, so it is not in the count and never lights the dot.
+   */
+  settingsReview: string | null;
+  /**
    * Asks again for what the count could not read, while a part is unknown because a request failed: the count route
    * and only the lists it fell back to that failed (`reloadPair` for the Inbox/Drafts pair); null while nothing failed,
    * so an unknown part is only still being asked.
@@ -62,6 +67,9 @@ export interface NavSignals {
  * fails does it fall back to these lists, and then a full answer makes its part a lower bound ("N+").
  */
 export const COUNT_LIMITS = { inbox: 200, proposals: 100, drafts: 100 } as const;
+
+/** What Settings' entry says while a learned lead time waits for review; at most one waits. */
+export const REVIEW_WORDS = "1 to review";
 
 export const needYou = (n: number) => (n === 1 ? "needs you" : "need you");
 const WORDS: Record<"home" | "approvals" | "connections", (n: number) => string> = {
@@ -153,6 +161,8 @@ export function useNavSignals(): NavSignals {
   const proposals = useResource<{ proposals: ProposalView[] }>(`/memory/proposals?status=proposed&limit=${COUNT_LIMITS.proposals}`, ["memory.changed"]);
   const totals = useResource<DecisionTotals>(DECISION_COUNT_PATH);
   const replication = useReplication();
+  // Only while Adaptive For you now is on: its routes answer feature_disabled otherwise.
+  const forYouNow = useResource<ForYouNowSettings>(feature("adaptive-for-you-now") ? "/for-you-now/settings" : null, ["for-you-now.changed"]);
   const { reload: reloadInbox } = inbox;
   const { reload: reloadDrafts } = drafts;
   const { reload: reloadTotals } = totals;
@@ -241,6 +251,7 @@ export function useNavSignals(): NavSignals {
     waitingDrafts,
     waitingProposals: { ...proposals, reload: reloadProposals },
     settingsWarning: (status && PROBLEM_WORDS[status]) ?? null,
+    settingsReview: forYouNow.data?.learned ? REVIEW_WORDS : null,
     countRetry: routeFailed && listFailed ? retryCount : null,
     countFailures,
     countAskedAt: heldTotals.askedAt,

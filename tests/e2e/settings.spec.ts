@@ -2,7 +2,8 @@
  * Settings (#32 of spec #14): a section list in four groups beside the one section the address names, every setting
  * and action in exactly one section, feature switches that only speak up about a problem, and Schedules and
  * notifications' For you now part: the meeting prep lead time (#116), set and reset with its source, then Learn my
- * timing and Clear history (#115), all while Adaptive For you now is on. Updates on a development install are here;
+ * timing and Clear history (#115), and a learned lead time waiting for review with Use it, Reject and "1 to review"
+ * (#117), all while Adaptive For you now is on. Updates on a development install are here;
  * their other states are in `settings-updates.spec.ts`. Driven through the
  * Dashboard against the real bundled service and the TEST-ONLY fixtures; set up through the API, so it runs on its own.
  */
@@ -13,7 +14,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { FeatureStatus, InteractionHistoryView } from "@attache/contracts";
 import { api, JourneyBrowser, settled } from "./browser.ts";
-import { buildAll, startStack, type Stack } from "./stack.ts";
+import { buildAll, seedMeetingPrepOpens, startStack, type Stack } from "./stack.ts";
 
 let stack: Stack;
 let journeys: JourneyBrowser;
@@ -470,6 +471,102 @@ test("for you now captures: the whole part, lead time first, light, dark and nar
   } finally {
     await page.setViewportSize({ width: 1360, height: 900 });
     await page.emulateMedia({ colorScheme: "light" });
+    await api(page, "DELETE", "/for-you-now/lead-time");
+    await api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": false } });
+  }
+});
+
+test("for you now: a learned lead time waits for review, says 1 to review in the navigation, and Use it or Reject decides it", async () => {
+  const page = await journeys.open("/settings/schedules");
+  await api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": true }, cascade: true });
+  const countBefore = await api(page, "GET", "/decision-count");
+  const dotsBefore = await page.locator(".masthead .brand .logo-dot").count();
+  try {
+    const part = forYouNowPart(page);
+    const card = part.getByRole("group", { name: "Show meeting prep 30 minutes before a meeting?" });
+    const settingsLink = page.locator(".masthead-nav").getByRole("link", { name: /^Settings/ });
+    const schedulesLink = page.getByRole("navigation", { name: "Settings sections" }).getByRole("link", { name: /^Schedules and notifications/ });
+    await expect(part.locator("[data-lead-time-source]")).toHaveText("Default");
+    await expect(part.locator("[data-learned-lead-time]")).toHaveCount(0);
+    await expect(settingsLink).toHaveAccessibleName("Settings");
+
+    seedMeetingPrepOpens(stack, [30, 31, 28]);
+    // Any change to Learn my timing runs the rule; switching it on again keeps it on.
+    await api(page, "PUT", "/for-you-now/learning", { on: true });
+    await expect(card).toBeVisible();
+    await expect(card).toHaveAccessibleDescription(/^You opened prep 28, 31 and 30 minutes before three meetings since \w+\.$/);
+    await expect(card.locator("dl")).toContainText("Now15 min");
+    await expect(card.locator("dl")).toContainText("Learned30 min");
+    // Above the lead time, which has not changed: nothing changes until the owner presses Use it.
+    await expect(part.locator("[data-learned-lead-time] ~ form.lead-time")).toHaveCount(1);
+    await expect(part.getByRole("spinbutton", { name: "Meeting prep lead time (minutes)" })).toHaveValue("15");
+
+    // Settings' entry in the navigation and its section in the list say so in words, with no dot and no count.
+    await expect(settingsLink).toHaveAccessibleName("Settings, 1 to review");
+    await expect(settingsLink).toContainText("1 to review");
+    await expect(settingsLink.locator(".attention-dot")).toHaveCount(0);
+    await expect(schedulesLink).toHaveAccessibleName("Schedules and notifications, 1 to review");
+    await expect(page.locator(".masthead .brand .logo-dot")).toHaveCount(dotsBefore);
+    expect(await api(page, "GET", "/decision-count")).toEqual(countBefore);
+
+    for (const [scheme, viewport] of [["light", { width: 1280, height: 800 }], ["dark", { width: 1280, height: 800 }], ["narrow", { width: 390, height: 844 }]] as const) {
+      await page.emulateMedia({ colorScheme: scheme === "dark" ? "dark" : "light" });
+      await page.setViewportSize(viewport);
+      await page.reload();
+      await expect(card).toBeVisible();
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      await settled(page);
+      await card.screenshot({ path: `test-results/screens/${scheme}-settings-learned-lead-time.png` });
+      if (scheme === "narrow") {
+        // On a narrow window More reads it out, still with no dot, and its sheet shows it on Settings.
+        const more = page.locator(".bottom-bar").getByRole("button", { name: /^More/ });
+        await expect(more).toHaveAccessibleName(/1 to review$/);
+        await more.click();
+        const sheetLink = page.getByRole("dialog", { name: "More" }).getByRole("link", { name: /^Settings/ });
+        await expect(sheetLink).toContainText("1 to review");
+        await settled(page);
+        await page.getByRole("dialog", { name: "More" }).screenshot({ path: "test-results/screens/narrow-more-learned-lead-time.png" });
+        await page.getByRole("dialog", { name: "More" }).getByRole("button", { name: "Close" }).click();
+      } else {
+        await page.locator(".masthead").screenshot({ path: `test-results/screens/${scheme}-masthead-learned-lead-time.png` });
+      }
+    }
+    // The narrowest window with the masthead still has room for the words beside Settings.
+    await page.setViewportSize({ width: 961, height: 800 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.reload();
+    await expect(settingsLink).toContainText("1 to review");
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    await expect.poll(() => page.locator(".masthead-nav").evaluate((nav) => nav.scrollWidth - nav.clientWidth)).toBeLessThanOrEqual(0);
+    await settled(page);
+    await page.locator(".masthead").screenshot({ path: "test-results/screens/light-masthead-961-learned-lead-time.png" });
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.reload();
+
+    await card.getByRole("button", { name: "Use it" }).click();
+    await expect(page.getByText("Meeting prep now shows 30 minutes before a meeting")).toBeVisible();
+    await expect(part.locator("[data-learned-lead-time]")).toHaveCount(0);
+    await expect(part.locator("[data-lead-time-source]")).toHaveText(/^Learned on \d{1,2} \w{3}$/);
+    await expect(part.getByRole("spinbutton", { name: "Meeting prep lead time (minutes)" })).toHaveValue("30");
+    await expect(settingsLink).toHaveAccessibleName("Settings");
+
+    // A later habit only brings a new offer, and Reject keeps the approved lead time.
+    await api(page, "DELETE", "/for-you-now/interactions");
+    seedMeetingPrepOpens(stack, [10, 11, 10]);
+    await api(page, "PUT", "/for-you-now/learning", { on: true });
+    const later = part.getByRole("group", { name: "Show meeting prep 10 minutes before a meeting?" });
+    await expect(later.locator("dl")).toContainText("Now30 min");
+    await expect(settingsLink).toHaveAccessibleName("Settings, 1 to review");
+    await later.getByRole("button", { name: "Reject" }).click();
+    await expect(page.getByText("Kept 30 minutes.")).toBeVisible();
+    await expect(part.locator("[data-learned-lead-time]")).toHaveCount(0);
+    await expect(part.locator("[data-lead-time-source]")).toHaveText(/^Learned on/);
+    await expect(settingsLink).toHaveAccessibleName("Settings");
+    expect((await api<{ leadTime: { minutes: number }; learned: unknown }>(page, "GET", "/for-you-now/settings"))).toMatchObject({ leadTime: { minutes: 30 }, learned: null });
+  } finally {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await api(page, "DELETE", "/for-you-now/interactions");
     await api(page, "DELETE", "/for-you-now/lead-time");
     await api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": false } });
   }

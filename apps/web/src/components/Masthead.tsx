@@ -31,7 +31,7 @@ export function Masthead({ current, signals, connections, onSearch }: { current:
         </Link>
         <nav className="masthead-nav" aria-label="Main">
           {SCREENS.map((s) => (
-            <ScreenLink key={s.id} screen={s} current={current === s.id} badge={navBadge(signals, s.id, current)} warning={s.id === "settings" ? signals.settingsWarning : null} healthy={s.id === "connections" && connections.kind === "all_good"} />
+            <ScreenLink key={s.id} screen={s} current={current === s.id} badge={navBadge(signals, s.id, current)} warning={s.id === "settings" ? signals.settingsWarning : null} note={s.id === "settings" ? signals.settingsReview : null} healthy={s.id === "connections" && connections.kind === "all_good"} />
           ))}
         </nav>
         <div className="masthead-tools">

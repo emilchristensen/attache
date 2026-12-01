@@ -7,8 +7,9 @@ import {
   type ClearedInteractionHistory,
   type EffectiveLeadTime,
   type ForYouNowSettings,
+  type LearnedLeadTime,
 } from "@attache/contracts";
-import { del, put } from "../api.ts";
+import { del, post, put } from "../api.ts";
 import { useResource } from "../live.ts";
 import { FieldError, fieldProps, focusField } from "../components/FieldError.tsx";
 import { SwitchRow } from "../components/SwitchRow.tsx";
@@ -17,6 +18,7 @@ import { ErrorState, Link, Loading, useAction } from "../components/ui.tsx";
 import { settingsHref } from "../routes.ts";
 import { JOIN_WINDOW_MS } from "../heads-up-rules.ts";
 import { leadTimeProblem, leadTimeSourceText } from "./lead-time.ts";
+import { evidenceSummary } from "./learned-lead-time.ts";
 
 const FIELD_ID = "meeting-prep-lead-time";
 
@@ -82,6 +84,54 @@ function LeadTime({ lead, onChanged }: { lead: EffectiveLeadTime; onChanged: (s:
         How long before a meeting its prep comes into For you now, on every Machine. Join in Your day stays at {JOIN_WINDOW_MS / MINUTE_MS} minutes.
       </span>
     </form>
+  );
+}
+
+/**
+ * A learned lead time waiting for review: the lead time now and the one learned, what it was learned from, and Use it
+ * or Reject. Nothing changes until the owner presses Use it.
+ */
+function LearnedReview({ offer, current, onChanged, reload }: { offer: LearnedLeadTime; current: number; onChanged: (s: ForYouNowSettings) => void; reload: () => void }) {
+  const { busy, run } = useAction();
+  const decide = (action: "use" | "reject", done: string) =>
+    void run(
+      action,
+      // An offer another Dashboard already decided is gone: show the settings as they are now.
+      () => post<ForYouNowSettings>(`/for-you-now/learned/${encodeURIComponent(offer.id)}/${action}`).then(onChanged, (e: unknown) => {
+        reload();
+        throw e;
+      }),
+      done,
+    );
+  const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  return (
+    <div className="learned-lead-time" role="group" aria-labelledby="learned-lead-time-title" aria-describedby="learned-lead-time-evidence" data-learned-lead-time>
+      <div className="learned-lead-time-head">
+        <strong id="learned-lead-time-title">Show meeting prep {offer.minutes} minutes before a meeting?</strong>
+        <Tag tone="outline">To review</Tag>
+      </div>
+      <dl className="learned-lead-time-values">
+        <div>
+          <dt>Now</dt>
+          <dd>{current} min</dd>
+        </div>
+        <div>
+          <dt>Learned</dt>
+          <dd>{offer.minutes} min</dd>
+        </div>
+      </dl>
+      <p className="small" id="learned-lead-time-evidence">
+        {evidenceSummary(offer.evidence, Date.now(), timeZone)}
+      </p>
+      <div className="row">
+        <button className="primary" disabled={busy !== null} onClick={() => decide("use", `Meeting prep now shows ${offer.minutes} minutes before a meeting`)}>
+          Use it
+        </button>
+        <button disabled={busy !== null} onClick={() => decide("reject", `Kept ${current} minutes. Attache offers ${offer.minutes} again only if your timing keeps pointing there.`)}>
+          Reject
+        </button>
+      </div>
+    </div>
   );
 }
 
@@ -169,8 +219,8 @@ function LearnMyTiming({ learning, onChanged, reload }: { learning: boolean; onC
 }
 
 /**
- * Settings' For you now part, in Schedules and notifications: the meeting prep lead time first, then the Learn my
- * timing switch and Clear history. Its routes answer only while Adaptive For you now is on, so while it is off the part
+ * Settings' For you now part, in Schedules and notifications: a learned lead time waiting for review first, then the
+ * meeting prep lead time, the Learn my timing switch and Clear history. Its routes answer only while Adaptive For you now is on, so while it is off the part
  * asks nothing and says where to turn it on.
  */
 export function ForYouNowSettingsPart({ adaptiveOn }: { adaptiveOn: boolean }) {
@@ -185,6 +235,7 @@ export function ForYouNowSettingsPart({ adaptiveOn }: { adaptiveOn: boolean }) {
           <ErrorState error={settings.error} retry={settings.reload} />
           {settings.data && (
             <>
+              {settings.data.learned && <LearnedReview offer={settings.data.learned} current={settings.data.leadTime.minutes} onChanged={settings.setData} reload={settings.reload} />}
               <LeadTime lead={settings.data.leadTime} onChanged={settings.setData} />
               <LearnMyTiming learning={settings.data.learning} onChanged={settings.setData} reload={settings.reload} />
             </>

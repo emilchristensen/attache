@@ -19,22 +19,54 @@ export const LeadTimeMinutes = z.int().min(LEAD_TIME_MIN_MINUTES).max(LEAD_TIME_
 export const LeadTimeSource = z.enum(["default", "set", "learned"]);
 export type LeadTimeSource = z.infer<typeof LeadTimeSource>;
 
+/**
+ * One meeting whose prep the owner started, and how long before its start: the evidence for a learned lead time.
+ * Never a title or an attendee; Settings words the day from `meetingStart` in the viewer's zone.
+ */
+export const LeadTimeObservation = z.object({
+  /** When the meeting started (ISO 8601 in UTC). */
+  meetingStart: z.iso.datetime(),
+  /** When the owner started its prep (ISO 8601 in UTC). */
+  openedAt: z.iso.datetime(),
+  /** Whole minutes between the two. */
+  leadMinutes: z.int().positive(),
+});
+export type LeadTimeObservation = z.infer<typeof LeadTimeObservation>;
+
 /** The meeting prep lead time in force, the one `GET /for-you-now` uses. */
 export const EffectiveLeadTime = z.object({
   minutes: LeadTimeMinutes,
   source: LeadTimeSource,
-  /** When the Preference was saved (ISO 8601), or null for the default. */
+  /** When the Preference was saved (ISO 8601), or null for the default. For a learned one, the day it was approved. */
   updatedAt: z.iso.datetime().nullable(),
+  /** For a learned lead time: the observations the owner approved it from. */
+  learnedFrom: z.array(LeadTimeObservation).min(1).optional(),
 });
 export type EffectiveLeadTime = z.infer<typeof EffectiveLeadTime>;
+
+/**
+ * A learned lead time waiting for the owner's review on this Machine: Attache offers it, and nothing changes until the
+ * owner presses Use it. Never a Proposal: a Proposal changes the Brain, and this changes a Preference.
+ */
+export const LearnedLeadTime = z.object({
+  /** Names it in `POST /for-you-now/learned/:id/use` and `/reject`. */
+  id: z.string().min(1),
+  /** The lead time offered, in minutes. */
+  minutes: LeadTimeMinutes,
+  /** The meetings it was learned from, oldest first. */
+  evidence: z.array(LeadTimeObservation).min(1),
+  /** When Attache offered it (ISO 8601). */
+  offeredAt: z.iso.datetime(),
+});
+export type LearnedLeadTime = z.infer<typeof LearnedLeadTime>;
 
 /** `GET /for-you-now/settings`, and what the lead-time routes answer. */
 export const ForYouNowSettings = z.object({
   leadTime: EffectiveLeadTime,
   /** Whether this Machine records interactions and offers learned lead times. */
   learning: z.boolean(),
-  /** A learned lead time waiting for review; #117 gives it its shape. */
-  learned: z.null(),
+  /** A learned lead time waiting for review on this Machine, or null. */
+  learned: LearnedLeadTime.nullable(),
 });
 export type ForYouNowSettings = z.infer<typeof ForYouNowSettings>;
 
