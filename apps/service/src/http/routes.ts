@@ -9,6 +9,7 @@ import { registerHarnessRoutes } from "./routes-harnesses.ts";
 import { registerMeaningRoutes } from "./routes-meaning.ts";
 import { registerRecallRoutes } from "./routes-recall.ts";
 import { registerReplicationRoutes } from "./routes-replication.ts";
+import { registerRulesRoutes } from "./routes-rules.ts";
 import { registerUpdatesRoutes } from "./routes-updates.ts";
 import { registerWorkRoutes } from "./routes-work.ts";
 import { registerWrapUpRoutes } from "./routes-wrap-up.ts";
@@ -26,4 +27,5 @@ export function registerRoutes(router: Router, app: App, port: () => number) {
   registerCountRoutes(router, app);
   registerForYouNowRoutes(router, app);
   registerUpdatesRoutes(router, app);
+  registerRulesRoutes(router, app);
 }

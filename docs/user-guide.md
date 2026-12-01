@@ -669,6 +669,44 @@ The old value keeps its Review date in History, and reverting a correction bring
 A Proposal whose Review date passes before you apply it is still applied: the fact is written without that date, and the note's History says which date was dropped and why.
 Give the fact a new Review date with a later save if it still needs one.
 
+## Noise and Signal rules
+
+A Noise rule keeps things you already know are useless out of Attache entirely: what it matches is not stored, not indexed, not in your briefings and not in the Inbox.
+A Signal rule names what matters to you; this release reads Signal rules but does not act on them yet.
+Rules are notes in the Rules area of your Brain, `memory/rules/`, so they replicate to every Machine and you can read them like any note:
+
+```markdown
+# Gmail: anything from shop.example is noise
+
+## Current State
+- **Rule** (2026-12-01): noise
+- **Source** (2026-12-01): Gmail
+- **Conditions** (2026-12-01): sender domain ends with `shop.example`
+- **Reason** (2026-12-01): Newsletters I never read
+```
+
+The title says in plain words what the rule does.
+**Source** is Gmail, Slack, GitHub, Jira, Confluence or Google Calendar.
+**Conditions** name what that source reports, each with `is`, `is one of` or `ends with` (for domains) and its values in backticks, joined by `and`; a rule matches when every condition holds:
+
+| Source | Fields |
+| --- | --- |
+| Gmail | thread, sender, sender domain, kind |
+| Slack | thread, person, channel, kind |
+| GitHub | item, author, repository, label, kind |
+| Jira | item, project, kind |
+| Confluence | item, space, author, kind |
+| Google Calendar | organiser, kind |
+
+When several rules match, the narrowest decides: a thread or item, then a person or sender, then a place (channel, repository, project, space, domain, organiser), then a label or kind; Signal wins a tie.
+A rule note Attache cannot read is ignored, never guessed at, and `GET /api/v1/audit/rules` says why.
+Things stored before a rule existed stay as they are; the Inbox item of something the rule now matches closes at the next complete Source refresh.
+
+Rules run on the Reader, the Machine that reads your Connections.
+For 7 days the Reader keeps a caught list of what each Noise rule kept out (source, sender or channel, subject, link and time, never the message itself), so you can spot a rule that keeps out too much and open the one message that mattered in its source.
+The caught list never leaves that Machine and never enters your Brain.
+Writing rules from the Dashboard, with Not for me and in your own words, comes in a later release; until then you can write a rule note by hand in your editor.
+
 ## Editing notes in Obsidian
 
 Your data folder is plain Markdown, so you can open it as an Obsidian vault or in any editor.

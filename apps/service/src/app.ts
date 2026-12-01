@@ -59,6 +59,8 @@ import { trustedReleaseKeys } from "./release/trusted-keys.ts";
 import { UPDATES_EVENT, type UpdatesChangedEvent } from "@attache/contracts";
 import { InteractionHistory } from "./for-you-now/interaction-history.ts";
 import { LearnedLeadTimes } from "./for-you-now/learned-lead-times.ts";
+import { RuleSet } from "./rules/rule-set.ts";
+import { CaughtList } from "./rules/caught-list.ts";
 
 export interface AppOptions {
   stateDir?: string;
@@ -129,6 +131,10 @@ export class App {
   readonly preferences: PreferenceStore;
   /** Finds and installs Updates for this Machine. */
   readonly updater: Updater;
+  /** The Noise and Signal rules in force, read from the Brain's Rules area (ADR 0009). */
+  readonly rules: RuleSet;
+  /** What Noise rules kept out of this Machine's Source refreshes in the last 7 days; never in the Brain. */
+  readonly caught: CaughtList;
   private readonly adapters: typeof ADAPTERS;
   /** Service-wide event bus for the client SSE stream. */
   readonly bus = new EventEmitter();
@@ -250,6 +256,11 @@ export class App {
     this.memory.indexer.onChange(() => this.meaning.indexChanged());
     // Whatever changed a note (a save, an editor, another Machine), a merge item it settled resolves.
     this.memory.indexer.onChange(() => this.settleMergeNotices());
+    this.rules = new RuleSet({ dataRoot: () => this.memory.dataRoot, log: this.log, onChange: () => this.bus.emit("event", { type: "rules.changed" }) });
+    this.caught = new CaughtList(this.db, this.clock);
+    // Whatever changed the index (a rule saved here, a note edited by hand, a note another Machine's Replication brought
+    // and `onPulled` re-indexed), the rules are read again before the next observation meets them.
+    this.memory.indexer.onChange(() => this.rules.reload());
     this.sessions = new AgentSessions(this);
     // Agent connections install hooks for this instance's state folder, so they are built per App.
     this.adapters = new Map([...ADAPTERS, ...harnessAdapters(this.sessions.hooks, () => this.sessions.contextText()).map((h) => [h.kind as ConnectionKind, agentAdapter(h)] as const)]);
@@ -264,6 +275,8 @@ export class App {
       selfEmail: () => this.config.get().identity?.email ?? null,
       isReader: () => this.reader.isReader(),
       now: () => this.clock.now(),
+      rules: () => this.rules.rules(),
+      caught: this.caught,
     });
     this.jobs = new JobQueue(this.db, this.log, { concurrency: opts.jobConcurrency ?? 2 });
     this.scheduler = new Scheduler(this.db, this.log, { tickMs: opts.schedulerTickMs ?? 15_000 });
@@ -638,10 +651,20 @@ export class App {
         this.settleActions();
         this.inbox.wake();
         this.keepInteractionHistory();
+        this.keepCaughtList();
       } finally {
         this.scheduleHousekeeping();
       }
     }, wait);
+  }
+
+  /** Housekeeping for the caught list: what no Source refresh caught for 7 days goes. */
+  private keepCaughtList(): void {
+    try {
+      this.caught.forgetOld();
+    } catch (e) {
+      this.log.warn("Could not delete old entries from the caught list", { error: (e as Error).message });
+    }
   }
 
   /**

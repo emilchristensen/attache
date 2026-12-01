@@ -14,6 +14,9 @@ export type WriteActor = "user" | "service" | typeof CONSOLIDATION_ACTOR | "conn
 export const AREAS = ["memory", "evidence", "deliverables"] as const;
 export type Area = (typeof AREAS)[number] | "import";
 
+/** The Rules area: Noise and Signal rule notes (ADR 0009). */
+export const RULES_AREA = "memory/rules";
+
 /** Records that only an authenticated user action may change. */
 const PROTECTED = [/^memory\/self\.md$/i];
 
@@ -67,7 +70,8 @@ export function isProtected(rel: string): boolean {
  * Which actor may write where:
  * - user: memory, evidence, deliverables; protected records only with explicit confirmation.
  * - service: evidence and deliverables (archives, briefings, job outputs) and applying user-approved proposals.
- * - consolidation: memory only, what Consolidation found in a session or a meeting and screened like a save (ADR 0004).
+ * - consolidation: memory only, what Consolidation found in a session or a meeting and screened like a save (ADR 0004);
+ *   never the Rules area, since a rule changes what Attache takes in and an inferred one waits for the owner (ADR 0009).
  * - connector / import: evidence only.
  * - model: nothing directly; model suggestions become proposals.
  */
@@ -88,6 +92,7 @@ export function assertWritable(rel: string, actor: WriteActor, opts: { confirmed
       return;
     case CONSOLIDATION_ACTOR:
       if (area !== "memory") throw new PolicyError("Consolidation writes curated memory only", "actor_denied");
+      if (n.startsWith(`${RULES_AREA}/`)) throw new PolicyError("Consolidation never writes rule notes; a rule a model inferred waits for the owner as a Proposal", "actor_denied");
       return;
     case "connector":
     case "import":

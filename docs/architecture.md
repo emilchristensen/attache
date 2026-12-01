@@ -52,6 +52,7 @@ Data folder (user-chosen, Markdown):
   README.md                 what each area is for
   memory/                   curated memory (recalled as knowledge)
     people/ projects/ decisions/ notes/
+    rules/                  Noise and Signal rule notes (ADR 0009), read at intake
     self.md                 identity record (protected)
   evidence/                 archived evidence, never presented as curated fact
     captures/                captures, such as meeting notes and transcripts (a new one tagged as a meeting is consolidated)
@@ -72,7 +73,7 @@ The import preview lists what will be read, what is skipped and that zero files 
 Imported files are indexed read-only as area `import` and cited by their real path and line range.
 
 Service state (`~/Library/Application Support/Attache/state` on macOS, `~/.local/state/attache` on Linux): `attache.sqlite`, logs, runtime metadata, backups.
-`attache.sqlite` also holds what belongs to this Machine alone and never enters the data folder, such as auto-accept per Harness and the interaction history with its Learn my timing switch, the learned lead time waiting for review and the lead time's rejections and hand changes.
+`attache.sqlite` also holds what belongs to this Machine alone and never enters the data folder, such as auto-accept per Harness and the interaction history with its Learn my timing switch, the learned lead time waiting for review and the lead time's rejections and hand changes, and the caught list of what Noise rules kept out (see Rules and intake).
 `attache.sqlite` carries its schema number in `user_version`, one per migration in `core/db.ts`, and the `schema_writer` table names the Attache version that applied the newest one.
 A version refuses a database past its own migrations before changing anything (`core/schema-guard.ts`), in the service, every command that opens it and `attache restore`, and names the version from `schema_writer` to install again.
 `schema_writer` is a contract between versions: its name and columns never change.
@@ -208,7 +209,8 @@ The Dashboard's Replication card in Settings (`apps/web/src/views/Replication.ts
   A Reset deletes the file and carries no time, so a deletion always loses to a save: a Reset made on one Machine while another saves the same Preference before the next Replication keeps that save (the owner resets again).
   A pulled Preference emits `for-you-now.changed` (`Replication.onPulled`, through `App.refreshLearnedLeadTime`); the first Preference is the meeting prep lead time (`preferences/lead-time.ts`, see Attention and briefings), and the Home layout (#77) reuses the same store and rule.
 - **The Brain format** (`replication/brain-format.ts`, ADR 0008): `machines/brain-format.json` (`format`, `updatedAt`, `by`) says which format the Brain's replicated files are in; a Brain without it is in format 1.
-  A release reads up to one format and writes one (`BrainFormatSupport`, `RELEASE_BRAIN_FORMAT`: reads 1, writes 1; `AppOptions.brainFormat` lets tests play a later release).
+  A release reads up to one format and writes one (`BrainFormatSupport`, `RELEASE_BRAIN_FORMAT`; `AppOptions.brainFormat` lets tests play a later release).
+  Format 2 adds the Rules area (`memory/rules/`, ADR 0009) and, with spec #158's Not for me, the `not_for_me` Inbox decision; this release reads format 2 and writes format 1, so it applies rule notes it finds and writes none from the Dashboard.
   Setup writes the record, and any check writes it when it is missing (a Brain set up before it existed).
   The format rises only when every Machine heard from in the last 30 days (a Machine record whose `updatedAt` is under `ACTIVE_WITHIN_MS` old) records a `readsBrainFormat` at or above the format this Machine writes; a record without `readsBrainFormat` reads format 1.
   Each check decides after it fetched and merged the other Machines' records, never from what it heard before (a Machine back from a month away would raise it from stale records), and commits the raised record with that check (`nextBrainFormat`); the format is never lowered.
@@ -273,7 +275,7 @@ Write policy (deterministic, in `memory/policy.ts`):
   A Harness submits saves through the MCP server or `attache save`; the Dashboard only decides on Proposals and reverts recent saves (ADR 0003), so the service has no capture, note creation, correction or note-body endpoint.
 - `memory/self.md` (identity) and authorization records (connection write permissions, stored in the database) change only through explicit user-authenticated settings endpoints; model output, imports and connector data can never write them.
 - Model output writes memory only through Consolidation (ADR 0004).
-  With its switch on, the default, Consolidation writes what it finds as actor `consolidation` after the same screening a save passes; that actor may write `memory/` only, never the identity record, and every change it makes is marked in the change log as written without review.
+  With its switch on, the default, Consolidation writes what it finds as actor `consolidation` after the same screening a save passes; that actor may write `memory/` only, never the identity record or the Rules area (ADR 0009), and every change it makes is marked in the change log as written without review.
   Other suggested memory changes, and Consolidation's with its switch off, are stored as Proposals that the user applies or rejects.
   A Proposal holds one whole save item (see below), so one click applies a new note with several facts, or several facts and events on one note.
 - Writes are atomic (temp file + rename) under a per-path in-process lock; one service process owns the folder.
@@ -374,6 +376,29 @@ A test that succeeds on a connection that was `needs auth` or `error` queues a S
 Source refreshes of one connection may overlap (the first refresh after setup and one started by hand); `ConnectionManager.refresh` numbers them as they start and drops a read that started before the newest one already stored (its run is recorded with outcome `superseded`), so a slow earlier refresh never reopens what a later read resolved.
 A refresh compares with the read stored last as it stores, not as it starts: when an earlier refresh still running at its start stores first, the later read resolves what that earlier one found and it no longer sees.
 Before its first connector session the runner lists Claude Code's MCP servers with a session that disallows every MCP tool and stops at init, then hides every other server, because with tool search off their tool definitions would otherwise be inlined and can overflow the model's context; a session that still overflows lists again and is retried once.
+
+### Rules and intake
+
+Noise and Signal rules (ADR 0009) are notes of type `rule` in the Rules area, `memory/rules/` (`rules/rule-note.ts`).
+A rule note is an ordinary memory note, so it is indexed, recalled, listed in the Change log and can be reverted; its Current State holds the rule: **Rule** (`noise` or `signal`), **Source** (a source's name or kind), **Conditions**, and optionally **Origin** (Not for me, Typed, Learned and accepted; a note without one reads as written by hand) and **Reason**.
+Its title is the rule in plain words.
+`writeRuleNote` writes one through `MemoryStore.createMemory` as the given actor; the caller decides whether the Brain format lets it write the Rules area yet.
+
+- **The vocabulary** (`packages/contracts/src/rules.ts`): the fields each source reports (`RULE_FIELDS`), each with a label, a specificity (item, person, place, category) and what it holds (text, domain or flag), and the operators `is`, `is one of`, `ends with` (domains only) and `has` (flags only).
+  Conditions are written as one line that parses back to the same data (`rule-conditions.ts`), values in backticks: ``sender domain ends with `shop.example` and kind is `gmail_thread` ``.
+- **The rule set** (`rules/rule-set.ts`, `App.rules`): every note in the Rules area, read whole on first use and again whenever the index changes, which covers a rule saved here, a note edited by hand (the file watcher) and a note another Machine's Replication brought (`Replication.onPulled` re-indexes it).
+  A note whose Rule, Source or Conditions do not parse against the vocabulary applies nothing and keeps an `unparseable` warning; a change to the set emits `rules.changed`.
+- **The matcher** (`rules/matcher.ts`, pure): `observationFacts` reads what an observation reports by field id (`rules/observation-facts.ts`: a Gmail sender's address and domain, a Slack thread as channel and first message, a channel's id and name, a pull request's labels, a Jira project from the key when the view has none), and `matchFacts` returns `noise`, `signal` or `none` with the deciding rule.
+  A rule matches when every condition holds, case-insensitively; a field with several values holds when any does; `ends with` matches a domain at a dot.
+  The most specific matching rule decides (its narrowest condition's rank), Signal winning a tie.
+- **Intake** (`rules/intake.ts`, called from `ConnectionManager.refresh` before `store`): the one place rules apply, once per observation of every rule source (Gmail, Slack, GitHub, Jira, Confluence, Google Calendar; the data folder and imported folders pass through).
+  A Noise match is dropped before the observation table, the evidence snapshot, the search index and the Inbox, and counts as unseen, so a copy stored before the rule existed is marked removed by the next complete read and its Inbox item resolves; earlier snapshots and the stored row stay.
+  Signal matches are returned (`Screened.signalled`) and not acted on yet.
+  Rules run wherever a Source refresh runs, which is the Reader for scheduled ones.
+- **The caught list** (`rules/caught-list.ts`, table `caught_observations`): one row per observation a Noise rule kept out, with the rule's id, source, sender or channel, subject (redacted), link and when it happened and was last caught; never a body.
+  It lives in the service database only: never in the data folder, never indexed, never replicated, never sent to a model.
+  Housekeeping deletes rows no Source refresh caught for 7 days (`CAUGHT_KEPT_DAYS`).
+- **`GET /audit/rules`** (`rules/audit.ts`): every rule note with its rule (null when it does not parse), its matches and caught list on this Machine, and its warnings, plus `caughtOn`, the Reader as this Machine sees it, so a Machine that does not read Connections names the one whose caught list holds the matches.
 
 ## Attention and briefings
 
