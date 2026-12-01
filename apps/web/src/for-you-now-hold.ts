@@ -1,4 +1,5 @@
-import type { AttentionItemView, ForYouNowEntry, ForYouNowResult } from "@attache/contracts";
+import type { AttentionItemView } from "@attache/contracts";
+import type { DrawnEntry, DrawnForYouNow } from "./for-you-now-answer.ts";
 
 /**
  * What shows while the pointer or focus is inside the list: the entries and order of `held` (the list when the hold
@@ -7,10 +8,10 @@ import type { AttentionItemView, ForYouNowEntry, ForYouNowResult } from "@attach
  * the reason's words, so its row's own source line shows; one whose item left the Inbox keeps its last data until the
  * hold ends.
  */
-export function holdEntries(held: ForYouNowResult, live: ForYouNowResult, items: readonly AttentionItemView[]): ForYouNowResult {
+export function holdEntries(held: DrawnForYouNow, live: DrawnForYouNow, items: readonly AttentionItemView[]): DrawnForYouNow {
   const listed = new Map(live.entries.map((e) => [e.item.id, e]));
   const current = new Map(items.map((i) => [i.id, i]));
-  const entries = held.entries.map((e): ForYouNowEntry => {
+  const entries = held.entries.map((e): DrawnEntry => {
     const now = current.get(e.item.id);
     return listed.get(e.item.id) ?? (now ? { ...e, item: now, reasonText: null } : e);
   });

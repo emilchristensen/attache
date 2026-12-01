@@ -1,9 +1,10 @@
 /**
  * For you now as the curated list (spec #82): meeting prep with its reason and Suggested now on its Inbox row, Open
  * prep taking it off, Done with Undo and the hold while focus is inside, a failed Inbox with Retry, and the Daily
- * Briefing's picks when it could not be read. It sets itself up through the API, so it runs on its own.
+ * Briefing's picks when it could not be read, and Adaptive For you now: the service's answer drawn, and the Dashboard's
+ * own answer when the switch is off or the route fails. It sets itself up through the API, so it runs on its own.
  */
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Page, type Route } from "@playwright/test";
 import { api, JourneyBrowser, nextFrames } from "./browser.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
 import { setCalendar as setFixtureCalendar, type Meeting } from "./meetings.ts";
@@ -159,6 +160,75 @@ test("a briefing read that fails after a good one keeps the picks and the card, 
   await stalePicks.getByRole("button", { name: "Retry" }).click();
   await expect(stalePicks).toHaveCount(0);
   await expect(picked).toHaveCount(pickedCount);
+});
+
+/** The For you now route, as the Dashboard asks it. */
+const ROUTE = "**/api/v1/for-you-now?*";
+const setAdaptive = (page: Page, on: boolean) => api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": on }, cascade: true });
+
+/**
+ * For you now as the owner sees it, once the Inbox is read: its words, with the minutes to a meeting left out, since a
+ * minute may pass between two looks.
+ */
+async function looks(page: Page): Promise<string> {
+  await expect(forYou(page).locator("[data-inbox-row]").first()).toBeVisible();
+  await expect(forYou(page).getByRole("alert")).toHaveCount(0);
+  return (await forYou(page).innerText()).replace(/\d+ min/g, "N min");
+}
+
+/** Reload Home with the route answered by `answer`, and wait until the Dashboard has asked it and drawn what it got. */
+async function reloadWithRoute(page: Page, answer: (route: Route) => Promise<void>): Promise<string[]> {
+  const asked: string[] = [];
+  await page.route(ROUTE, async (route) => {
+    asked.push(route.request().url());
+    await answer(route);
+  });
+  await page.reload();
+  await expect.poll(() => asked.length).toBeGreaterThan(0);
+  await nextFrames(page);
+  return asked;
+}
+
+test("with Adaptive For you now on, For you now draws the service's answer, asked in the browser's zone", async () => {
+  const page = await journeys.open("/");
+  await setCalendar(page, [{ id: "adaptive", summary: "Vendor call", start: 10, end: 40 }]);
+  await setAdaptive(page, true);
+  // The service's own answer, with its first entry's reason renamed, so what shows can only have come from the route.
+  const asked = await reloadWithRoute(page, async (route) => {
+    const answer = await (await route.fetch()).json();
+    answer.entries[0] = { ...answer.entries[0], reason: "a-reason-this-dashboard-does-not-know", reasonText: "Worked out by the service" };
+    await route.fulfill({ json: answer });
+  });
+  expect(new URL(asked[0]!).searchParams.get("zone")).toBe("Europe/Copenhagen");
+  await expect(forYou(page).locator("[data-inbox-row]").first().locator(".inbox-source")).toContainText("Worked out by the service");
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+});
+
+test("with Adaptive For you now off, or its route failing or answering nonsense, For you now looks as #88's rules draw it, with no error", async () => {
+  const page = await journeys.open("/");
+  await setCalendar(page, [{ id: "fallback", summary: "Budget review", start: 10, end: 40 }]);
+  await setAdaptive(page, false);
+  await page.reload();
+  await expect(forYou(page).locator("[data-inbox-row]").filter({ hasText: "Budget review" })).toContainText("prep not read");
+  const asOff = await looks(page);
+
+  await setAdaptive(page, true);
+  // The route's own answer is the same as #88's rules.
+  await reloadWithRoute(page, (route) => route.fallback());
+  expect(await looks(page)).toBe(asOff);
+  const failures: Array<[string, (route: Route) => Promise<void>]> = [
+    ["no answer", (route) => route.abort()],
+    ["a service error", (route) => route.fulfill({ status: 500, json: { error: { code: "internal", message: "Something broke." } } })],
+    ["an answer that does not validate", (route) => route.fulfill({ json: { entries: "none", moreInInbox: -1 } })],
+    ["a page that is not JSON", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html>Bad gateway</html>" })],
+  ];
+  for (const [what, answer] of failures) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await reloadWithRoute(page, answer);
+    expect(await looks(page), what).toBe(asOff);
+  }
+  await page.unrouteAll({ behavior: "ignoreErrors" });
+  await setAdaptive(page, false);
 });
 
 test("curated list fits light, dark and narrow captures", async () => {

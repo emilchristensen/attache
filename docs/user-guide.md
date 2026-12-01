@@ -222,6 +222,8 @@ Each area responds to the space it is given, so an area in a narrow column looks
   When the Daily Briefing could not be read, a quiet line says its picks are missing, with **Retry**, under any entries the list still has.
   When it could not be read again after a good read, the list keeps the picks it had and the line says from what time they are, also with **Retry**.
   With Attention and briefings switched off, the area says so with a link to Settings.
+  With **Adaptive For you now** on in Settings → Features, the service works the list out and the Dashboard draws its answer, so a new kind of reason reaches you without a Dashboard update.
+  The list looks the same either way: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
 - **Your day** is the ruled band between Home's upper areas.
   It shows today's calendar meetings in start order in your computer's current time zone, with all-day events on one compact line above timed meetings.
   The meeting in progress is marked, ended meetings are dimmed, declined meetings are left out, and an invitation you have not answered says **Not answered**, all-day ones included.
@@ -410,6 +412,7 @@ When a Connection needs you to sign in again, a **Needs you** group comes first 
 Each section has its own address (`/settings/identity`, `/settings/machines` and so on), so a link or a bookmark opens it, and the browser's Back goes through the sections you opened.
 `/settings` itself opens Features.
 On a narrow window Settings opens on the list; a section then fills the screen, with **All settings** above it to go back.
+Every feature is on in a new install except **Adaptive For you now**, which needs Attention and briefings and starts off.
 A feature switch says nothing more while the feature works or is off; one that is on but not fully working shows **needs setup**, **partly working** or **unavailable** with the reason.
 Changing your identity record still asks you to confirm it first.
 

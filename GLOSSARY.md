@@ -228,6 +228,7 @@ _Avoid_: Occupant, nudge
 The area on Home that curates open Inbox items by urgency: meeting prep, a reply nearly late, something due today, then a Daily Briefing pick.
 It shows at most five entries, each with its reason, while every open item stays listed in the Inbox with a Suggested now tag when it is also curated.
 It shares a row with the Inbox at one third on desktop and one half on tablet, and takes a full row before Your day on a phone.
+With the Adaptive For you now feature on, the service works the list out and the Dashboard draws its answer; off, or when that answer fails, the Dashboard works it out itself by the same rules.
 _Avoid_: Proactive area
 
 **Your day**:

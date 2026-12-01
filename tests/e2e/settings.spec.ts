@@ -45,6 +45,7 @@ type Role = "button" | "checkbox" | "textbox" | "spinbutton" | "tab" | "combobox
 const INVENTORY: ReadonlyArray<[section: string, role: Role, name: string | RegExp]> = [
   ["features", "checkbox", /^Attention and briefings/],
   ["features", "checkbox", /^Drafts and approvals/],
+  ["features", "checkbox", /^Adaptive For you now/],
   ["schedules", "spinbutton", "Refresh sources every (minutes)"],
   ["schedules", "checkbox", "Prepare a daily briefing"],
   ["schedules", "checkbox", "Desktop notification for new urgent items"],
@@ -221,6 +222,13 @@ test("features: a switch names only a problem, with its reason; a healthy or swi
     for (const word of ["ready", "disabled", "needs setup", "partly working", "unavailable"]) await expect(row.getByText(word, { exact: true })).toHaveCount(0);
     if (f.reason) await expect(row).not.toContainText(f.reason);
   }
+});
+
+test("features: Adaptive For you now is off on a fresh install and needs Attention and briefings", async () => {
+  const page = await journeys.open("/settings/features");
+  const row = featureRow(page, "adaptive-for-you-now");
+  await expect(row.getByRole("checkbox", { name: "Adaptive For you now" })).not.toBeChecked();
+  await expect(row.locator(".deps")).toHaveText("Needs: Attention and briefings");
 });
 
 test("narrow: Settings opens on the section list; a section fills the screen with a way back to the list, and Back works", async () => {

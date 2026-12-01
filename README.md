@@ -34,6 +34,7 @@ You can read and edit the notes in Obsidian or any other Markdown editor.
   Home keeps The Daily Briefing in its own area all day, over a public-domain painting Attache ships itself, and Read briefing opens it as a page whose entries lead to what they come from.
   For you now curates at most five open Inbox items by urgency: unread meeting prep from 15 minutes before a meeting until it ends, replies or items nearly late, items due today and the Daily Briefing's picks, each with a short reason and the same row actions as the Inbox, Undo included.
   Every open item stays in the Inbox, with a Suggested now tag when it is also curated.
+  With Adaptive For you now switched on, the service works the list out for every client (`GET /for-you-now`), and the Dashboard falls back to the same rules on its own when the service does not answer.
   Your day shows today's calendar meetings in the browser's time zone, with the meeting in progress marked, ended meetings dimmed, unanswered invitations named, and Join from 15 minutes before a meeting through its scheduled end.
   Home gives the search, briefing and day full rows; For you now sits beside the Inbox at one third and two thirds on desktop, half and half on tablet, or in the full-width phone reading order.
   Only that arrangement follows the window; every Home area responds to its own column width, so the narrow view stays the same wherever the area is placed.
