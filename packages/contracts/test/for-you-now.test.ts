@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MEETING_PREP_LEAD_MS, headsUpOccurrenceId, FOR_YOU_NOW_LIMIT, REPLY_DUE_SOON_MS, REPLY_WORKING_DAY_MS, type AttentionItemView, type BriefingView } from "@attache/contracts";
-import { briefing, CPH, decide, item, prep } from "./fixtures/for-you-now.ts";
+import { DEFAULT_MEETING_PREP_LEAD_MS, headsUpOccurrenceId, meetingPrepOccurrence, FOR_YOU_NOW_LIMIT, REPLY_DUE_SOON_MS, REPLY_WORKING_DAY_MS, type AttentionItemView, type BriefingView } from "@attache/contracts";
+import { briefing, CPH, decide, item, NOW, prep } from "./fixtures/for-you-now.ts";
 
 describe("For you now reasons", () => {
   it("applies and ends meeting prep at the named 15-minute window, unless prep was started", () => {
@@ -191,6 +191,22 @@ describe("Heads-up occurrence ids", () => {
     const later = decide([deadline], { now: Date.parse("2026-11-18T11:30:00Z") }).entries[0]!;
     expect([morning.reason, later.reason]).toEqual(["due-today", "reply-nearly-late"]);
     expect(morning.occurrenceId).not.toBe(later.occurrenceId);
+  });
+
+  it("names a meeting prep occurrence outside For you now as the entry For you now draws for it", () => {
+    // Spelled with an offset, as a calendar may send it: the occurrence still matches the drawn entry.
+    const handover = prep("handover", "2026-11-18T09:12:00+00:00", { meeting: { start: "2026-11-18T09:12:00+00:00", end: "2026-11-18T10:00:00+00:00", meetLink: null, attendees: [] } });
+    const drawn = decide([handover]).entries[0]!;
+    const now = Date.parse(NOW);
+    expect(meetingPrepOccurrence(handover, { now, meetingPrepLeadMs: DEFAULT_MEETING_PREP_LEAD_MS })).toEqual({
+      occurrenceId: drawn.occurrenceId,
+      about: "2026-11-18T09:12:00.000Z",
+      endsAt: drawn.endsAt,
+      inWindow: true,
+    });
+    // Before the lead time begins, and once the meeting ended, it is the same occurrence, outside the window.
+    expect(meetingPrepOccurrence(handover, { now, meetingPrepLeadMs: 11 * 60_000 })).toMatchObject({ occurrenceId: drawn.occurrenceId, inWindow: false });
+    expect(meetingPrepOccurrence(handover, { now: Date.parse("2026-11-18T10:00:00Z"), meetingPrepLeadMs: DEFAULT_MEETING_PREP_LEAD_MS })).toMatchObject({ occurrenceId: drawn.occurrenceId, inWindow: false });
   });
 
   it("gives different ids for different items with the same reason", () => {

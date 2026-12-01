@@ -6,6 +6,11 @@
 
 export const MINUTE_MS = 60_000;
 export const HOUR_MS = 60 * MINUTE_MS;
+/** Twenty-four hours: a fixed span, not a calendar day in a zone (`startOfDay` finds those). */
+export const DAY_MS = 24 * HOUR_MS;
+
+/** An instant as one spelling ("2026-11-18T09:12:00.000Z"), so "+00:00" and "Z" compare and hash alike. */
+export const utcInstant = (value: string): string => new Date(Date.parse(value)).toISOString();
 
 export interface WallTime {
   year: number;
