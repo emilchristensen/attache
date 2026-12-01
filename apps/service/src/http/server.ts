@@ -11,6 +11,7 @@ import { registerRoutes } from "./routes.ts";
 import { PolicyError } from "../memory/policy.ts";
 import { ActionError } from "../actions/service.ts";
 import { RemoteError } from "../connectors/http.ts";
+import { NoDataFolderError } from "../preferences/store.ts";
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -44,6 +45,7 @@ function send(res: ServerResponse, status: number, body: unknown, headers: Recor
 function errorResponse(e: unknown): { status: number; body: { error: { code: string; message: string; details?: unknown } } } {
   if (e instanceof HttpError) return { status: e.status, body: { error: { code: e.code, message: e.message, ...(e.details !== undefined ? { details: e.details } : {}) } } };
   if (e instanceof PolicyError) return { status: e.code === "protected" || e.code === "actor_denied" ? 403 : 400, body: { error: { code: e.code, message: e.message } } };
+  if (e instanceof NoDataFolderError) return { status: 409, body: { error: { code: "needs_data_folder", message: e.message } } };
   if (e instanceof ActionError) return { status: e.status, body: { error: { code: e.code, message: e.message } } };
   if (e instanceof RemoteError) return { status: e.state === "unauthorized" ? 401 : e.state === "denied" ? 403 : e.state === "offline" ? 503 : 422, body: { error: { code: `remote_${e.state}`, message: e.message } } };
   const msg = (e as Error)?.message ?? "Internal error";

@@ -143,3 +143,19 @@ describe("the meeting prep lead time", () => {
     expect(prep).toMatchObject({ state: "open", meeting: { start: new Date(MEETING_START).toISOString() } });
   });
 });
+
+describe("the meeting prep lead time before setup", () => {
+  it("needs a data folder to be set or reset, and then changes nothing on this Machine", async () => {
+    const early = await startTestService({ setup: false });
+    try {
+      await early.put("/features", { changes: { "adaptive-for-you-now": true }, cascade: true });
+      for (const [method, body] of [["PUT", { minutes: 30 }], ["DELETE", undefined]] as const) {
+        const r = await early.call(method, "/for-you-now/lead-time", body);
+        expect(r, method).toMatchObject({ status: 409, body: { error: { code: "needs_data_folder" } } });
+      }
+      expect(ForYouNowSettings.parse(await early.get("/for-you-now/settings")).leadTime).toEqual({ minutes: 15, source: "default", updatedAt: null });
+    } finally {
+      await early.stop();
+    }
+  });
+});

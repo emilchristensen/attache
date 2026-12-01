@@ -1,7 +1,7 @@
-import { createHash, randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { replaceWith } from "../platform/replace-file.ts";
+import { writeFileWhole } from "../platform/replace-file.ts";
 
 /**
  * Review state is the owner's inbox and Proposals with their decisions. It
@@ -76,9 +76,7 @@ function inside(root: string, rel: string): string {
 export function writeReviewFile(root: string, rel: string, value: unknown): void {
   const abs = inside(root, rel);
   mkdirSync(dirname(abs), { recursive: true });
-  const tmp = join(dirname(abs), `.${randomUUID()}.tmp`);
-  writeFileSync(tmp, encodeReviewFile(value));
-  replaceWith(tmp, abs);
+  writeFileWhole(abs, encodeReviewFile(value));
 }
 
 /** The parsed file, or null when it is missing or not JSON. */

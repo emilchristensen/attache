@@ -1,10 +1,9 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, rmSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { Git, GitError } from "./git.ts";
 import { machineTrailer, type StagedEntry } from "./commit-message.ts";
 import { mergeByRules, type GuardVerdict, type MachineRef, type MergeNotice, type ReplicationSeams, type StagedFile } from "./seams.ts";
-import { replaceWith } from "../platform/replace-file.ts";
+import { writeFileWhole } from "../platform/replace-file.ts";
 
 export const BRANCH = "main";
 export const REMOTE = "origin";
@@ -248,9 +247,7 @@ export class BrainRepo {
       return;
     }
     mkdirSync(dirname(abs), { recursive: true });
-    const tmp = join(dirname(abs), `.${randomUUID()}.tmp`);
-    writeFileSync(tmp, content);
-    replaceWith(tmp, abs);
+    writeFileWhole(abs, content);
     this.git.okSync(["add", "--", path]);
   }
 
