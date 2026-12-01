@@ -65,14 +65,32 @@ const field = (id: string, label: string, specificity: RuleSpecificity, value: R
 /** The observation's kind, as its connector names it (`gmail_thread`, `slack_dm`, `review_request`). Every source has it. */
 const KIND = field("kind", "kind", "category");
 
+/** Whether a bot or app wrote it: Slack and GitHub both name it so. */
+const BOT = field("bot", "bot author", "category", "flag");
+
 /** The fields each source reports today. */
 export const RULE_FIELDS: Readonly<Record<RuleSource, readonly RuleField[]>> = Object.freeze({
-  gmail: Object.freeze([field("thread", "thread", "item"), field("sender", "sender", "person"), field("sender_domain", "sender domain", "place", "domain"), KIND]),
-  slack: Object.freeze([field("thread", "thread", "item"), field("person", "person", "person"), field("channel", "channel", "place"), KIND]),
-  github: Object.freeze([field("item", "item", "item"), field("author", "author", "person"), field("repository", "repository", "place"), field("label", "label", "category"), KIND]),
-  jira: Object.freeze([field("item", "item", "item"), field("project", "project", "place"), KIND]),
+  gmail: Object.freeze([
+    field("thread", "thread", "item"),
+    field("sender", "sender", "person"),
+    field("sender_domain", "sender domain", "place", "domain"),
+    // Gmail's inbox tab: Primary, Promotions, Updates, Social or Forums.
+    field("category", "category", "category"),
+    KIND,
+  ]),
+  slack: Object.freeze([field("thread", "thread", "item"), field("person", "person", "person"), field("channel", "channel", "place"), BOT, field("dm", "direct message flag", "category", "flag"), KIND]),
+  github: Object.freeze([field("item", "item", "item"), field("author", "author", "person"), field("repository", "repository", "place"), field("label", "label", "category"), BOT, KIND]),
+  jira: Object.freeze([
+    field("item", "item", "item"),
+    field("reporter", "reporter", "person"),
+    field("project", "project", "place"),
+    field("issue_type", "issue type", "category"),
+    field("label", "label", "category"),
+    KIND,
+  ]),
   confluence: Object.freeze([field("item", "item", "item"), field("space", "space", "place"), field("author", "author", "person"), KIND]),
-  gcal: Object.freeze([field("organiser", "organiser", "place"), KIND]),
+  // A recurring meeting's series is a place, like its organiser.
+  gcal: Object.freeze([field("series", "series", "place"), field("organiser", "organiser", "place"), KIND]),
 });
 
 /** A source's field by id; null when the source has no such field. */

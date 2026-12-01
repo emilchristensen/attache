@@ -127,6 +127,17 @@ describe("Jira adapter contract (Atlassian Rovo MCP server)", () => {
     expect(searches().map((s) => String(s.args.jql).split(" ")[0]).sort()).toEqual(["assignee", "reporter"]);
   });
 
+  it("rule fields: each work item's issue type, labels and reporter are read and stored", async () => {
+    const typed = { ...issue("OPS-1"), fields: { ...issue("OPS-1").fields, issuetype: { name: "Bug" }, labels: ["ops", "noise"], reporter: { displayName: "Mia Jensen", accountId: "acc-mia" } } };
+    atl.tools.set("searchJiraIssuesUsingJql", () => ({ issues: [typed, issue("OPS-2")], isLast: true }));
+    const r = await jiraAdapter.refresh!(ctx());
+    expect(searches()[0]!.args.fields).toEqual(expect.arrayContaining(["issuetype", "labels", "reporter"]));
+    expect(r.observations.map((o) => [o.externalId, o.data.issueType, o.data.labels, o.data.reporter, o.data.reporterId])).toEqual([
+      ["OPS-1", "Bug", ["ops", "noise"], "Mia Jensen", "acc-mia"],
+      ["OPS-2", null, [], null, null],
+    ]);
+  });
+
   it("pagination: follows nextPageToken until isLast; a page cap is partial", async () => {
     atl.tools.set("searchJiraIssuesUsingJql", (args) => {
       const page = Number(args.nextPageToken ?? 0);
@@ -253,6 +264,7 @@ describe("Jira adapter contract (Atlassian Rovo MCP server)", () => {
     expect(dueCategory("2026-10-07", "2026-09-30")).toBe("due");
     expect(dueCategory("2026-10-08", "2026-09-30")).toBe("open");
     expect(normalizeIssue({ key: "ABC-7", summary: "Flat", status: "Done", priority: "Low", duedate: null })).toMatchObject({ key: "ABC-7", status: "Done", priority: "Low" });
+    expect(normalizeIssue({ key: "ABC-8", summary: "Flat", issueType: "Story", labels: ["web"], reporter: "Bob" })).toMatchObject({ issueType: "Story", labels: ["web"], reporter: "Bob" });
     expect(normalizeIssue({ summary: "no key" })).toBeNull();
   });
 });

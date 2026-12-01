@@ -44,7 +44,7 @@ export interface AtlassianBackend {
   listConfluenceComments(pageId: string): Promise<{ items: Array<Record<string, unknown>>; complete: boolean }>;
 }
 
-const FIELDS = ["summary", "status", "duedate", "priority", "assignee", "project"];
+const FIELDS = ["summary", "status", "duedate", "priority", "assignee", "project", "issuetype", "labels", "reporter"];
 const DEFAULT_PAGES = 5;
 const PAGE_SIZE = 50;
 

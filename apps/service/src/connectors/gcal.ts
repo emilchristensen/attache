@@ -28,6 +28,8 @@ interface Attendee {
 
 interface CalendarEvent {
   id: string;
+  /** An instance of a recurring meeting names its series. */
+  recurringEventId?: string;
   status?: string;
   summary?: string;
   htmlLink?: string;
@@ -148,7 +150,7 @@ function toObservation(ev: CalendarEvent, nowMs: number): Observation {
     ...(ev.htmlLink ? { url: ev.htmlLink } : {}),
     ...(ev.organizer?.email ? { author: ev.organizer.email } : {}),
     ...(start ? { occurredAt: start } : {}),
-    data: { start, end, allDay, selfResponseStatus: response, attendeeCount: count, attendees: people(ev).map(personName), location: ev.location ?? null, meetLink: meetLink(ev) },
+    data: { start, end, allDay, selfResponseStatus: response, attendeeCount: count, attendees: people(ev).map(personName), location: ev.location ?? null, meetLink: meetLink(ev), seriesId: str(ev.recurringEventId) },
     fingerprintParts: [start, end, response, count],
     ...(attention ? { attention } : {}),
   };

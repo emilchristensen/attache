@@ -692,18 +692,26 @@ Rules are notes in the Rules area of your Brain, `memory/rules/`, so they replic
 
 The title says in plain words what the rule does.
 **Source** is Gmail, Slack, GitHub, Jira, Confluence or Google Calendar.
-**Conditions** name what that source reports, each with `is`, `is one of` or `ends with` (for domains) and its values in backticks, joined by `and`; a rule matches when every condition holds:
+**Conditions** name what that source reports, each with `is`, `is one of` or `ends with` (for domains) and its values in backticks, or `has` and a flag, joined by `and`; a rule matches when every condition holds:
 
-| Source | Fields |
-| --- | --- |
-| Gmail | thread, sender, sender domain, kind |
-| Slack | thread, person, channel, kind |
-| GitHub | item, author, repository, label, kind |
-| Jira | item, project, kind |
-| Confluence | item, space, author, kind |
-| Google Calendar | organiser, kind |
+| Source | Fields | Flags |
+| --- | --- | --- |
+| Gmail | thread, sender, sender domain, category, kind | |
+| Slack | thread, person, channel, kind | bot author, direct message flag |
+| GitHub | item, author, repository, label, kind | bot author |
+| Jira | item, reporter, project, issue type, label, kind | |
+| Confluence | item, space, author, kind | |
+| Google Calendar | series, organiser, kind | |
 
-When several rules match, the narrowest decides: a thread or item, then a person or sender, then a place (channel, repository, project, space, domain, organiser), then a label or kind; Signal wins a tie.
+A Gmail **category** is the inbox tab Gmail filed the thread under: `Primary`, `Promotions`, `Updates`, `Social` or `Forums`.
+"Gmail: marketing emails" is the condition ``category is `Promotions` ``; a rule for several tabs uses ``category is one of `Promotions`, `Social` ``.
+Attache reads the category from the thread's labels, still without reading any message body.
+Gmail's unsubscribe and bulk-mail headers are not among the fields: the claude.ai Gmail connector returns message headers only with the whole message, and Attache never reads message bodies.
+A flag is written `has` and its name, as in ``channel is `#deploys` and has bot author``.
+Attache does not take in Slack messages from bots today, so a Slack bot author rule matches nothing yet.
+A Jira **reporter** is matched by display name or account id; a Google Calendar **series** is the recurring event's id, the same for every meeting in the series.
+
+When several rules match, the narrowest decides: a thread or item, then a person, sender or reporter, then a place (channel, repository, project, space, domain, series, organiser), then a category, label, issue type, flag or kind; Signal wins a tie.
 A rule note Attache cannot read is ignored, never guessed at, and `GET /api/v1/audit/rules` says why.
 Things stored before a rule existed stay as they are; the Inbox item of something the rule now matches closes at the next complete Source refresh.
 
