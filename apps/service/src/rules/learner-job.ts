@@ -5,7 +5,7 @@ import type { Logger } from "../core/log.ts";
 import type { JobQueue } from "../jobs/queue.ts";
 import type { Proposals } from "../memory/proposals.ts";
 import type { ModelProvider } from "../models/providers.ts";
-import { learnedRuleKey, learnRules, LEARNER_WINDOW_DAYS, type LearnedCandidate, type LearnedRuleRef, type LearnerDecision } from "./learner.ts";
+import { learnedRuleKey, learnRules, LEARNER_MIN_DECISIONS, LEARNER_WINDOW_DAYS, type LearnedCandidate, type LearnedRuleRef, type LearnerDecision } from "./learner.ts";
 import { askAboutLearnedRule, readLearnedRuleAnswer } from "./learner-model.ts";
 import type { RuleFacts } from "./observation-facts.ts";
 import { previewRule } from "./preview.ts";
@@ -136,6 +136,8 @@ export class RuleLearner {
         },
       ];
     });
+    // Housekeeping asks every half minute: with too few decisions there is nothing to learn, so Proposals are not read.
+    if (decisions.length < LEARNER_MIN_DECISIONS) return [];
     const learned = this.d.proposals.list({ statuses: ["proposed", "applied", "rejected"], limit: 10_000 }).flatMap((p) => {
       const conditions = p.rule ? parseConditions(p.rule.source, p.rule.conditionsText) : null;
       return p.rule && conditions?.ok ? [{ status: p.status, at: p.decidedAt, ref: { source: p.rule.source, conditions: conditions.conditions } satisfies LearnedRuleRef }] : [];
