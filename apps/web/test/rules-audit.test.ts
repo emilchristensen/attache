@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MemoryAuditReport, RulesAuditView } from "@attache/contracts";
-import { caughtOnWords, factGroups, groupCountWords, keptOutWords, originWords, type FactGroup } from "../src/rules-audit.ts";
+import { caughtOnWords, conditionsHelpWords, factGroups, groupCountWords, keptOutWords, originWords, type FactGroup } from "../src/rules-audit.ts";
 
 describe("keptOutWords: how often a Noise rule matched, as its row says it", () => {
   it.each([
@@ -11,6 +11,16 @@ describe("keptOutWords: how often a Noise rule matched, as its row says it", () 
     [0, 1, "Kept nothing out in 1 day"],
   ])("%i matches in %i days", (matches, days, words) => {
     expect(keptOutWords(matches, days)).toBe(words);
+  });
+});
+
+describe("conditionsHelpWords: what the conditions of a rule from a source may say, under the Audit's field", () => {
+  it.each([
+    ["gmail", "Gmail reads thread, sender, sender domain, category, kind. Put each value in backticks and join conditions with “and”; every condition must hold."],
+    ["github", "GitHub reads item, author, repository, label, kind, and the flag bot author. Put each value in backticks, write a flag as “has” and its name, and join conditions with “and”; every condition must hold."],
+    ["slack", "Slack reads thread, person, channel, kind, and the flags bot author, direct message flag. Put each value in backticks, write a flag as “has” and its name, and join conditions with “and”; every condition must hold."],
+  ] as const)("%s", (source, words) => {
+    expect(conditionsHelpWords(source)).toBe(words);
   });
 });
 

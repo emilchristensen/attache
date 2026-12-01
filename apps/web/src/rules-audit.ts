@@ -1,4 +1,4 @@
-import { plural, RULE_ORIGIN_WORDS, type MemoryAuditReport, type Rule, type RulesAuditView } from "@attache/contracts";
+import { plural, RULE_FIELDS, RULE_ORIGIN_WORDS, RULE_SOURCE_LABELS, type MemoryAuditReport, type Rule, type RuleSource, type RulesAuditView } from "@attache/contracts";
 
 /** How often a Noise rule kept something out on this Machine, e.g. "Kept 2 things out in 7 days". */
 export function keptOutWords(matches: number, keptDays: number): string {
@@ -15,6 +15,18 @@ export function caughtOnWords(view: RulesAuditView): { here: boolean; words: str
   if (thisMachine) return { here: true, words: `Rules run on this Machine, which reads your Connections. What a Noise rule kept out is listed here for ${plural(view.keptDays, "day")}.` };
   if (!machine) return { here: false, words: "No Machine reads your Connections yet, so no rule has kept anything out." };
   return { here: false, words: `Rules run on ${machine.name}, which reads your Connections. What a Noise rule kept out is listed in the Audit there.` };
+}
+
+/**
+ * The help under the Audit's Conditions field: the fields a source's conditions may
+ * name, and its flags, which are written "has" and the flag's name with no value.
+ */
+export function conditionsHelpWords(source: RuleSource): string {
+  const fields = RULE_FIELDS[source].filter((f) => f.value !== "flag").map((f) => f.label);
+  const flags = RULE_FIELDS[source].filter((f) => f.value === "flag").map((f) => f.label);
+  const reads = flags.length === 0 ? fields.join(", ") : `${fields.join(", ")}, and the ${flags.length === 1 ? "flag" : "flags"} ${flags.join(", ")}`;
+  const how = flags.length === 0 ? "Put each value in backticks and join" : "Put each value in backticks, write a flag as “has” and its name, and join";
+  return `${RULE_SOURCE_LABELS[source]} reads ${reads}. ${how} conditions with “and”; every condition must hold.`;
 }
 
 const day = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });

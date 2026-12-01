@@ -1,12 +1,12 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import { conditionsText, RULE_FIELDS, RULE_SOURCE_LABELS, type RuleAuditEntry, type RuleEditAnswer, type RuleSource } from "@attache/contracts";
+import { conditionsText, RULE_SOURCE_LABELS, type RuleAuditEntry, type RuleEditAnswer } from "@attache/contracts";
 import { ApiError, del, put } from "../api.ts";
 import { Link, Time, useAction, useToast } from "../components/ui.tsx";
 import { Icon } from "../components/icons.tsx";
 import { Tag } from "../components/Tag.tsx";
 import { FieldError, fieldProps, focusField } from "../components/FieldError.tsx";
 import { brainHref } from "../brain.ts";
-import { keptOutWords, originWords } from "../rules-audit.ts";
+import { conditionsHelpWords, keptOutWords, originWords } from "../rules-audit.ts";
 
 /** A rule's conditions as plain words: the line its note writes, without the backticks. */
 function plainConditions(entry: RuleAuditEntry): string | null {
@@ -37,9 +37,6 @@ function Caught({ entry }: { entry: RuleAuditEntry }) {
     </ul>
   );
 }
-
-/** The fields a source's conditions may name, for the help under the field. */
-const fieldWords = (source: RuleSource) => RULE_FIELDS[source].map((f) => f.label).join(", ");
 
 /** Edit a rule's words and conditions; Save replaces them in its note, through the Change log. */
 function EditRule({ entry, onDone }: { entry: RuleAuditEntry; onDone: (saved: boolean) => void }) {
@@ -97,7 +94,7 @@ function EditRule({ entry, onDone }: { entry: RuleAuditEntry; onDone: (saved: bo
         />
         <FieldError id={`${id}-conditions-error`} message={message("conditions")} />
         <span className="help" id={`${id}-conditions-help`}>
-          {RULE_SOURCE_LABELS[rule.source]} reads {fieldWords(rule.source)}. Put each value in backticks and join conditions with “and”; every condition must hold.
+          {conditionsHelpWords(rule.source)}
         </span>
       </div>
       <div className="row">
