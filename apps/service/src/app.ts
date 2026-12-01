@@ -53,7 +53,8 @@ import type { InstallerRunner } from "./updates/installer-runner.ts";
 import { platformInstallerRunner } from "./platform/installer-runner.ts";
 import { releaseTarget } from "./platform/release-target.ts";
 import { trustedReleaseKeys } from "./release/trusted-keys.ts";
-import { UPDATES_EVENT, type UpdatesChangedEvent } from "@attache/contracts";
+import { DEFAULT_MEETING_PREP_LEAD_MS, UPDATES_EVENT, type UpdatesChangedEvent } from "@attache/contracts";
+import { InteractionHistory } from "./for-you-now/interaction-history.ts";
 
 export interface AppOptions {
   stateDir?: string;
@@ -112,6 +113,8 @@ export class App {
   readonly reader: Reader;
   /** The owner's inbox, kept in the Brain so it replicates. */
   readonly inbox: Inbox;
+  /** What the owner did with each Heads-up occurrence, on this Machine only (spec #112). */
+  readonly interactionHistory: InteractionHistory;
   /** Proposals, kept in the Brain so they replicate. */
   readonly proposals: Proposals;
   /** Meeting captures that arrive in the Brain on this Machine, each consolidated once. */
@@ -201,6 +204,12 @@ export class App {
       onChange: () => this.bus.emit("event", { type: "attention.changed" }),
       // This Machine's own Replication status stays here; the notices of merges replicate like any item.
       localSources: [REPLICATION_SOURCE],
+    });
+    this.interactionHistory = new InteractionHistory({
+      db: this.db,
+      clock: this.clock,
+      featureOn: () => this.featureEnabled("adaptive-for-you-now"),
+      meetingPrepLeadMs: () => DEFAULT_MEETING_PREP_LEAD_MS,
     });
     this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite() });
     this.captures = new CaptureArrivals({ db: this.db, log: this.log, clock: this.clock, dataRoot: () => this.memory.dataRoot, arrived: (rel) => queueCaptureConsolidation(this, rel) });
@@ -608,10 +617,28 @@ export class App {
       try {
         this.settleActions();
         this.inbox.wake();
+        this.keepInteractionHistory();
       } finally {
         this.scheduleHousekeeping();
       }
     }, wait);
+  }
+
+  /**
+   * Housekeeping for the interaction history: mark occurrences that passed with no decision, and forget events past
+   * the history's 90 days. Each step on its own, so one failing does not skip the other or the rest of housekeeping.
+   */
+  private keepInteractionHistory(): void {
+    try {
+      this.interactionHistory.expirePassed();
+    } catch (e) {
+      this.log.warn("Could not mark passed Heads-ups in the interaction history", { error: (e as Error).message });
+    }
+    try {
+      this.interactionHistory.forgetOld();
+    } catch (e) {
+      this.log.warn("Could not delete old events from the interaction history", { error: (e as Error).message });
+    }
   }
 
   /** A refresh or another Machine's record can bring a meeting that ends before the armed run: run housekeeping at that end instead. */
