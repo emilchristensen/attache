@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import type { ConnectionKind, FeatureId, HarnessUninstallResult, JobView, ReplicationPause } from "@attache/contracts";
+import { MEETING_PREP_REASON, type AttentionItemView, type ConnectionKind, type FeatureId, type HarnessUninstallResult, type JobView, type ReplicationPause } from "@attache/contracts";
 import { openDb, type Db, nowIso } from "./core/db.ts";
 import { createLogger, type Logger } from "./core/log.ts";
 import { defaultLocksDir, resolvePaths, type ServicePaths } from "./core/paths.ts";
@@ -12,6 +12,8 @@ import { DesktopNotifications, notifierFor, type Notifier } from "./platform/not
 import { ConfigStore } from "./core/config.ts";
 import { retireVoice } from "./core/retire-voice.ts";
 import { MemoryStore } from "./memory/store.ts";
+import { isPreferencePath, PreferenceStore } from "./preferences/store.ts";
+import { effectiveLeadTime, isLeadTimePath, leadTimeMs } from "./preferences/lead-time.ts";
 import { FolderWatcher } from "./memory/watcher.ts";
 import { MeaningSearch, type MeaningOptions } from "./meaning/service.ts";
 import { configuredMeaningModel } from "./meaning/model.ts";
@@ -27,6 +29,7 @@ import { providerFor } from "./connectors/model.ts";
 import type { ModelProvider } from "./models/providers.ts";
 import { registerRunners } from "./jobs/runners.ts";
 import { Inbox } from "./attention/inbox.ts";
+import type { InboxDecisionKind } from "./attention/inbox-record.ts";
 import { AgentSessions } from "./agents/sessions.ts";
 import { agentAdapter } from "./connectors/agent.ts";
 import { harnessAdapters, type HarnessAdapter } from "./agents/harness-adapters.ts";
@@ -54,6 +57,8 @@ import { platformInstallerRunner } from "./platform/installer-runner.ts";
 import { releaseTarget } from "./platform/release-target.ts";
 import { trustedReleaseKeys } from "./release/trusted-keys.ts";
 import { UPDATES_EVENT, type UpdatesChangedEvent } from "@attache/contracts";
+import { InteractionHistory } from "./for-you-now/interaction-history.ts";
+import { LearnedLeadTimes } from "./for-you-now/learned-lead-times.ts";
 
 export interface AppOptions {
   stateDir?: string;
@@ -112,10 +117,16 @@ export class App {
   readonly reader: Reader;
   /** The owner's inbox, kept in the Brain so it replicates. */
   readonly inbox: Inbox;
+  /** What the owner did with each Heads-up occurrence, on this Machine only (spec #112). */
+  readonly interactionHistory: InteractionHistory;
+  /** The learned meeting prep lead time waiting for review on this Machine, and what the learning rule reads besides the history. */
+  readonly learnedLeadTimes: LearnedLeadTimes;
   /** Proposals, kept in the Brain so they replicate. */
   readonly proposals: Proposals;
   /** Meeting captures that arrive in the Brain on this Machine, each consolidated once. */
   readonly captures: CaptureArrivals;
+  /** The owner's Preferences (ADR 0005), kept in the Brain so they replicate, outside recall and the change log. */
+  readonly preferences: PreferenceStore;
   /** Finds and installs Updates for this Machine. */
   readonly updater: Updater;
   private readonly adapters: typeof ADAPTERS;
@@ -202,8 +213,17 @@ export class App {
       // This Machine's own Replication status stays here; the notices of merges replicate like any item.
       localSources: [REPLICATION_SOURCE],
     });
+    this.interactionHistory = new InteractionHistory({
+      db: this.db,
+      clock: this.clock,
+      featureOn: () => this.featureEnabled("adaptive-for-you-now"),
+      // The lead time in force, read fresh, so a snooze is judged against the For you now the owner saw.
+      meetingPrepLeadMs: () => leadTimeMs(effectiveLeadTime(this.preferences)),
+    });
     this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite() });
     this.captures = new CaptureArrivals({ db: this.db, log: this.log, clock: this.clock, dataRoot: () => this.memory.dataRoot, arrived: (rel) => queueCaptureConsolidation(this, rel) });
+    this.preferences = new PreferenceStore({ dataRoot: () => this.memory.dataRoot, now: () => this.clock.now(), machine: () => this.machine.get(), log: this.log, onWrite: () => this.replication.noteWrite() });
+    this.learnedLeadTimes = new LearnedLeadTimes({ db: this.db, clock: this.clock, history: this.interactionHistory, preferences: this.preferences, featureOn: () => this.featureEnabled("adaptive-for-you-now") });
     // First, so a capture another Machine sent is recorded as theirs before anything looks for new captures.
     this.replication.onPulled((paths) => this.captures.pulled(paths));
     this.replication.onPulled((paths) => this.reindexPulled(paths));
@@ -211,6 +231,13 @@ export class App {
     // The Reader's briefing arrives as a deliverable; Dashboards show the newest one (`latestBriefing`).
     this.replication.onPulled((paths) => {
       if (paths.some((p) => p.startsWith("deliverables/briefings/"))) this.bus.emit("event", { type: "briefing.created" });
+    });
+    // Another Machine's lead time applies at the route's next answer; open Dashboards ask again. A Reset or a value set
+    // by hand there is a change by hand here too, and an offer for the value the owner approved there is withdrawn here.
+    this.replication.onPulled((paths) => {
+      if (!paths.some(isPreferencePath)) return;
+      if (paths.some(isLeadTimePath)) this.notePulledLeadTime();
+      this.refreshLearnedLeadTime({ changed: true });
     });
     this.replication.onMergeNotice((notices) => {
       if (raiseMergeNotices(this.inbox, notices, this.clock.now()).length) this.bus.emit("event", { type: "attention.changed" });
@@ -387,6 +414,8 @@ export class App {
     }
     this.sessions.refreshContext();
     this.scheduler.reconcile(this.config.get());
+    // Off, a waiting learned lead time is withdrawn at once; on again, the rule decides afresh from the history.
+    if (before["adaptive-for-you-now"] !== after["adaptive-for-you-now"]) this.refreshLearnedLeadTime();
     this.bus.emit("event", { type: "config.changed" });
     return { cancelledJobs: cancelled, disabled: disabled.map((f) => f.id), enabled: FEATURES.filter((f) => !before[f.id] && after[f.id]).map((f) => f.id) };
   }
@@ -608,10 +637,75 @@ export class App {
       try {
         this.settleActions();
         this.inbox.wake();
+        this.keepInteractionHistory();
       } finally {
         this.scheduleHousekeeping();
       }
     }, wait);
+  }
+
+  /**
+   * Housekeeping for the interaction history: mark occurrences that passed with no decision, and forget events past
+   * the history's 90 days. Each step on its own, so one failing does not skip the other or the rest of housekeeping.
+   */
+  private keepInteractionHistory(): void {
+    try {
+      this.interactionHistory.expirePassed();
+    } catch (e) {
+      this.log.warn("Could not mark passed Heads-ups in the interaction history", { error: (e as Error).message });
+    }
+    try {
+      this.interactionHistory.forgetOld();
+    } catch (e) {
+      this.log.warn("Could not delete old events from the interaction history", { error: (e as Error).message });
+    }
+    try {
+      this.learnedLeadTimes.forgetOld();
+    } catch (e) {
+      this.log.warn("Could not delete old rejections and hand changes of the lead time", { error: (e as Error).message });
+    }
+    this.refreshLearnedLeadTime();
+  }
+
+  /**
+   * Run the meeting prep learning rule and keep the waiting learned lead time in step, then tell open Dashboards to
+   * ask For you now and its settings again: when the offer changed, or always when the caller already changed
+   * something they show (`changed`). Never throws: a rule that cannot run is logged, and For you now goes on with the
+   * lead time in force.
+   */
+  refreshLearnedLeadTime(opts: { changed?: boolean } = {}): void {
+    let offerChanged = false;
+    try {
+      offerChanged = this.learnedLeadTimes.refresh();
+    } catch (e) {
+      this.log.warn("Could not run the meeting prep lead time rule", { error: (e as Error).message });
+    }
+    if (offerChanged || opts.changed) this.bus.emit("event", { type: "for-you-now.changed" });
+  }
+
+  /** A lead time another Machine changed arrived: note a Reset or a value set by hand there. Never throws. */
+  private notePulledLeadTime(): void {
+    try {
+      this.learnedLeadTimes.notePulledLeadTime();
+    } catch (e) {
+      this.log.warn("Could not note the lead time another Machine changed", { error: (e as Error).message });
+    }
+  }
+
+  /**
+   * Record an Inbox decision this Machine just made in its interaction history, and after a meeting prep decision run
+   * the lead time rule. Never throws: the decision already stands, and a history that cannot be written is logged, not
+   * reported to the owner.
+   */
+  recordHeadsUpDecision(item: AttentionItemView, decision: InboxDecisionKind): void {
+    let recorded;
+    try {
+      recorded = this.interactionHistory.recordDecision(item, decision);
+    } catch (e) {
+      this.log.warn("Could not record a decision in the interaction history", { itemKey: item.key, decision, error: (e as Error).message });
+      return;
+    }
+    if (recorded?.reason === MEETING_PREP_REASON) this.refreshLearnedLeadTime();
   }
 
   /** A refresh or another Machine's record can bring a meeting that ends before the armed run: run housekeeping at that end instead. */

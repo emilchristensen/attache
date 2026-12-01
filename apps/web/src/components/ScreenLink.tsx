@@ -29,13 +29,34 @@ export function BadgeCount({ badge }: { badge: Badge | undefined }) {
 /**
  * One screen in the navigation, the current one marked by shape and contrast. A named `warning` (Settings' Replication
  * problem) shows as the brass dot with its name: read out and on hover, or in words where there is room (`warningShown`).
+ * A `note` (Settings' "1 to review") is quiet words beside the name, never the dot: it is not a decision.
  */
-export function ScreenLink({ screen, current, badge, warning, warningShown = false, icon = false, healthy = false }: { screen: Screen; current: boolean; badge?: Badge; warning?: string | null; warningShown?: boolean; icon?: boolean; healthy?: boolean }) {
+export function ScreenLink({
+  screen,
+  current,
+  badge,
+  warning,
+  note,
+  warningShown = false,
+  icon = false,
+  healthy = false,
+}: {
+  screen: Screen;
+  current: boolean;
+  badge?: Badge;
+  warning?: string | null;
+  note?: string | null;
+  warningShown?: boolean;
+  icon?: boolean;
+  healthy?: boolean;
+}) {
   return (
-    <Link to={screen.to} aria-current={current ? "page" : undefined} aria-label={spokenName(screen.label, [badge?.label, warning])} title={warning ?? `g then ${screen.key}`}>
+    <Link to={screen.to} aria-current={current ? "page" : undefined} aria-label={spokenName(screen.label, [badge?.label, note, warning])} title={warning ?? `g then ${screen.key}`}>
       {icon && <Icon name={screen.icon} size={20} />}
       <span className="screen-label">{screen.label}</span>
       <BadgeCount badge={badge} />
+      {note && " "}
+      {note && <span className="screen-note">{note}</span>}
       {healthy && <span className="connection-healthy-dot" aria-label="All Connections work" />}
       {/* Words shown beside the label get a space in the text, as the badge's number does (WCAG 2.5.3). */}
       {warning && warningShown && " "}

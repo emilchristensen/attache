@@ -1,11 +1,10 @@
 import type { MouseEvent, ReactNode } from "react";
-import type { BriefingView } from "@attache/contracts";
+import { clockTime, dayKey, type BriefingView } from "@attache/contracts";
 import { BRIEFING_NAME, entryTarget, leadWords, type EntryTarget } from "../briefing-area.ts";
 import { useHomeClock } from "../heads-up-clock.ts";
 import { openOnHome } from "../inbox-place.ts";
 import { paintingForDate } from "../paintings.ts";
 import { draftHref, proposalHref } from "../routes.ts";
-import { clockTime, dayKey } from "../zoned-time.ts";
 import { Icon } from "../components/icons.tsx";
 import { Link, Loading, navigate } from "../components/ui.tsx";
 import { BriefingPainting } from "./BriefingPainting.tsx";

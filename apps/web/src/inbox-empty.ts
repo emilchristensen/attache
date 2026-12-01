@@ -1,7 +1,6 @@
-import { plural } from "@attache/contracts";
+import { plural, spokenTime } from "@attache/contracts";
 import { nameList, type ConnectionsStatus } from "./connection-status.ts";
 import type { DecisionCount } from "./count.ts";
-import { spokenTime } from "./zoned-time.ts";
 
 /**
  * What an empty Inbox says (pure, table tests in `apps/web/test/inbox-empty.test.ts`). It claims no more than is

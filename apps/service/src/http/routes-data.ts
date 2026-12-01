@@ -1,4 +1,4 @@
-import { ArchiveInput, AttentionDecision, MemorySaveInput, MemorySaveProposalInput, ProposalInput, type FeatureId, type ProposalView, type RecentChangesResult } from "@attache/contracts";
+import { ArchiveInput, AttentionDecision, type AttentionItemView, MemorySaveInput, MemorySaveProposalInput, ProposalInput, type FeatureId, type ProposalView, type RecentChangesResult } from "@attache/contracts";
 import type { Router } from "./router.ts";
 import { HttpError } from "./router.ts";
 import type { App } from "../app.ts";
@@ -215,14 +215,19 @@ export function registerDataRoutes(r: Router, app: App) {
   r.post("/attention/:id/decision", async (c) => {
     requireFeature(app, "attention");
     const body = await c.body(AttentionDecision);
-    if (!getItem(app.db, c.params.id!)) throw new HttpError(404, "not_found", "Attention item not found");
+    const before = getItem(app.db, c.params.id!);
+    if (!before) throw new HttpError(404, "not_found", "Attention item not found");
+    let item: AttentionItemView;
     try {
-      const item = app.inbox.decide(c.params.id!, body.decision, c.client!.id, body.until);
-      app.bus.emit("event", { type: "attention.changed" });
-      return item;
+      item = app.inbox.decide(c.params.id!, body.decision, c.client!.id, body.until);
     } catch (e) {
       throw new HttpError(400, "invalid_decision", (e as Error).message);
     }
+    app.bus.emit("event", { type: "attention.changed" });
+    // After the decision is made and outside its try: recording never fails or undoes it. It is held against the item
+    // as it was when the owner decided, so meeting prep counts as in For you now only if For you now showed it.
+    app.recordHeadsUpDecision(before, body.decision);
+    return item;
   });
   r.get("/briefings/latest", () => {
     requireFeature(app, "attention");

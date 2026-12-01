@@ -39,7 +39,7 @@ export function MoreSheet({ open, onClose, current, signals, opener }: { open: b
       </div>
       <nav className="more-nav" aria-label="More screens">
         {MORE_SCREENS.map((id) => (
-          <ScreenLink key={id} screen={screen(id)} current={current === id} badge={navBadge(signals, id, current)} warning={id === "settings" ? signals.settingsWarning : null} warningShown icon />
+          <ScreenLink key={id} screen={screen(id)} current={current === id} badge={navBadge(signals, id, current)} warning={id === "settings" ? signals.settingsWarning : null} note={id === "settings" ? signals.settingsReview : null} warningShown icon />
         ))}
       </nav>
       {open && (

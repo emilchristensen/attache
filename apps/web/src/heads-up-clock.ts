@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { DEFAULT_MEETING_PREP_LEAD_MS } from "@attache/contracts";
 import { useSignals } from "./nav-signals.ts";
-import { HEADS_UP_TICK_MS, MEETING_LEAD_MS } from "./heads-up-rules.ts";
+import { HEADS_UP_TICK_MS, JOIN_WINDOW_MS } from "./heads-up-rules.ts";
 
 export interface HeadsUpClock {
   now: number;
@@ -11,9 +12,16 @@ function read(at = Date.now()): HeadsUpClock {
   return { now: at, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone };
 }
 
-/** The instants a meeting prep item changes on Home: its Heads-up comes, its meeting starts, and it ends. */
-export function meetingBoundaries(items: readonly { meeting?: { start: string; end: string } | null }[] | null): number[] {
-  return (items ?? []).flatMap((i) => (i.meeting ? [Date.parse(i.meeting.start) - MEETING_LEAD_MS, Date.parse(i.meeting.start), Date.parse(i.meeting.end)] : []));
+/**
+ * The instants a meeting prep item changes on Home: its Heads-up comes (at `meetingPrepLeadMs`, the lead time For you
+ * now is drawn with), Join shows (at its own fixed window), its meeting starts, and it ends.
+ */
+export function meetingBoundaries(items: readonly { meeting?: { start: string; end: string } | null }[] | null, meetingPrepLeadMs: number): number[] {
+  return (items ?? []).flatMap((i) => {
+    if (!i.meeting) return [];
+    const start = Date.parse(i.meeting.start);
+    return [start - meetingPrepLeadMs, start - JOIN_WINDOW_MS, start, Date.parse(i.meeting.end)];
+  });
 }
 
 /**
@@ -57,19 +65,21 @@ export function useHeadsUpClock(boundaries: readonly number[] = []): HeadsUpCloc
 /**
  * Home's one clock, shared by its areas (For you now, Your day, the Inbox) so a meeting leaves them at the same instant.
  * It reads the time at the boundaries of every meeting the open Inbox has listed while Home is open, also one that a
- * later answer no longer lists while For you now still holds it, so no Join outlasts its meeting.
+ * later answer no longer lists while For you now still holds it, so no Join outlasts its meeting. Meeting prep comes
+ * at `meetingPrepLeadMs`, the lead time the For you now on screen was drawn with (`DrawnForYouNow`); a page that draws no For
+ * you now keeps the default.
  */
-export function useHomeClock(): HeadsUpClock {
+export function useHomeClock(meetingPrepLeadMs = DEFAULT_MEETING_PREP_LEAD_MS): HeadsUpClock {
   const items = useSignals().openInbox.data?.items ?? null;
   const [seen, setSeen] = useState<readonly number[]>([]);
   const clock = useHeadsUpClock(seen);
   // Kept until the clock has read them: one that an answer brings just after it passed is read at once, not a minute on.
   useEffect(() => {
-    const fresh = meetingBoundaries(items);
+    const fresh = meetingBoundaries(items, meetingPrepLeadMs);
     setSeen((prev) => {
       const next = [...new Set([...prev, ...fresh])].filter((b) => b > clock.now).sort((a, b) => a - b);
       return next.length === prev.length && next.every((b, n) => b === prev[n]) ? prev : next;
     });
-  }, [items, clock.now]);
+  }, [items, meetingPrepLeadMs, clock.now]);
   return clock;
 }

@@ -3,7 +3,7 @@ import type { HarnessCapabilities, HarnessFileChange, HarnessStatusReport } from
 
 /** API contract: Features and connections. */
 
-export const FeatureId = z.enum(["recall", "capture", "attention", "drafts", "jobs", "sessions"]);
+export const FeatureId = z.enum(["recall", "capture", "attention", "drafts", "jobs", "sessions", "adaptive-for-you-now"]);
 export type FeatureId = z.infer<typeof FeatureId>;
 
 export const ConnectionKind = z.enum(["vault", "github", "jira", "confluence", "slack", "gmail", "gcal", "model", "claude-code", "codex", "antigravity", "claude-desktop", "pi", "opencode", "copilot-cli"]);

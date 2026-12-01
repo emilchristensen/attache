@@ -1,8 +1,16 @@
 /**
- * Wall-clock arithmetic in a named time zone, from instants. The Dashboard stores and compares instants only; these
- * helpers find "noon on that day" or "midnight after it" in whatever zone the browser is in now, daylight saving
+ * Wall-clock arithmetic in a named time zone, from instants. Attache stores and compares instants only; these helpers
+ * find "noon on that day" or "midnight after it" in whatever zone the owner's browser is in now, daylight saving
  * included, so a laptop that travels or wakes in another zone gets the right answer.
  */
+
+export const MINUTE_MS = 60_000;
+export const HOUR_MS = 60 * MINUTE_MS;
+/** Twenty-four hours: a fixed span, not a calendar day in a zone (`startOfDay` finds those). */
+export const DAY_MS = 24 * HOUR_MS;
+
+/** An instant as one spelling ("2026-11-18T09:12:00.000Z"), so "+00:00" and "Z" compare and hash alike. */
+export const utcInstant = (value: string): string => new Date(Date.parse(value)).toISOString();
 
 export interface WallTime {
   year: number;

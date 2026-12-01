@@ -1,5 +1,5 @@
 import type { ApiError } from "../api.ts";
-import { clockTime } from "../zoned-time.ts";
+import { clockTime } from "@attache/contracts";
 import { Icon } from "./icons.tsx";
 
 /**

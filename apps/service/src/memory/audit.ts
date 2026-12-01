@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import type { MemoryAuditEntry, MemoryAuditReport } from "@attache/contracts";
+import { DAY_MS, type MemoryAuditEntry, type MemoryAuditReport } from "@attache/contracts";
 import type { App } from "../app.ts";
 import { nowIso } from "../core/db.ts";
 import { notesInSessionContext } from "../agents/project-notes.ts";
@@ -9,7 +9,6 @@ import { isPastReview } from "./review-date.ts";
 import { RECALL_EXCLUDE, queryTerms, search, termCoverage, type SearchHit } from "./search.ts";
 
 const EVIDENCE_PER_ENTRY = 3;
-const DAY_MS = 86_400_000;
 
 /** `label (kind: where, observed date)`, the shape `formatSource` writes. */
 const SOURCE_RE = /\((capture|note|import|connector|conversation|user|agent-session): (.+?), observed \d{4}-\d{2}-\d{2}\)$/;

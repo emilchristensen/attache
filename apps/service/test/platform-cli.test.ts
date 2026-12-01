@@ -360,8 +360,10 @@ describe("the background service", () => {
     expect(r.stderr).toBe("");
     const text = readFileSync(plist, "utf8");
     for (const s of ["<string>/opt/Attache Test/current/runtime/node</string>", "<string>/opt/Attache Test/current/service/attache-service.mjs</string>", "<string>7998</string>", `<key>ATTACHE_INSTANCE</key><string>${instance}</string>`, "<key>RunAtLoad</key><true/>"]) expect(text).toContain(s);
-    // Kept running unless it refused to start, such as on a database a newer Attache wrote: launchd cannot tell exit codes apart, so the service leaves a file.
-    expect(text).toContain("<key>KeepAlive</key><dict><key>PathState</key><dict><key>/opt/Attache Test/state/refused-to-start</key><false/></dict></dict>");
+    // Restarted only after a failure: a service that refused to start, such as on a database a newer Attache wrote, exits 0 under launchd.
+    expect(text).toContain("<key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>");
+    expect(text).toContain("<key>ATTACHE_SERVICE_MANAGER</key><string>launchd</string>");
+    expect(text).not.toContain("PathState");
     expect(text).not.toContain("ATTACHE_RELEASE_FEED_URL");
     expect(JSON.parse(attache(["service", "status"], { env }).stdout)).toMatchObject({ loaded: false, definition: plist });
     // The release feed address an installer was given goes to the service, so a test's service reads its releases there.

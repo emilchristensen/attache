@@ -4,7 +4,7 @@ import { basename, dirname, join } from "node:path";
 import { type Db, json, nowIso, tx } from "../core/db.ts";
 import { redact } from "../core/log.ts";
 import type { MachineIdentity } from "../core/machine.ts";
-import { replaceWith } from "../platform/replace-file.ts";
+import { writeFileWhole } from "../platform/replace-file.ts";
 import { REVIEW_STATE_DIR } from "../review-state/files.ts";
 import { ChangeLog, type ChangeMeta, type ListChangesOptions, type MemoryChange, type NewChange } from "./change-log.ts";
 import { agentSessionFile, archiveManifest, captureFile, captureTitle, connectorSnapshotFile, deliverableFile, formatSource, oneLine, sourceToYaml, sessionLogHead, withFrontmatter, wrapUpFile, type AgentSessionMeta } from "./evidence-files.ts";
@@ -184,12 +184,10 @@ export class MemoryStore {
     assertWritable(n, actor, opts);
     const abs = resolveInside(this.requireRoot(), n);
     mkdirSync(dirname(abs), { recursive: true });
-    const tmp = join(dirname(abs), `.${randomUUID()}.tmp`);
     // Archived evidence and generated deliverables never keep credentials that appeared in sources.
     // Everything Attache writes is LF, whatever line breaks the text arrived with, so every Machine holds the same bytes.
     const text = toLf(content);
-    writeFileSync(tmp, n.startsWith("memory/") ? text : redact(text));
-    replaceWith(tmp, abs);
+    writeFileWhole(abs, n.startsWith("memory/") ? text : redact(text));
     this.indexer.indexFile(this.rootRef!, n);
     this.opts.onWrite?.(n);
   }
