@@ -20,7 +20,7 @@ import { planScan, type IndexRoot } from "../memory/indexer.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import type { Rule } from "@attache/contracts";
 import type { CaughtList } from "../rules/caught-list.ts";
-import { screenObservations } from "../rules/intake.ts";
+import { screenObservations, type Screened } from "../rules/intake.ts";
 import { keptFacts } from "../rules/observation-facts.ts";
 
 export const SINGLETON_KINDS: ConnectionKind[] = ["github", "jira", "confluence", "slack", "gmail", "gcal", "model", "claude-code", "codex", "antigravity", "claude-desktop", "pi", "opencode", "copilot-cli"];
@@ -414,9 +414,7 @@ export class ConnectionManager {
     }
     if (ok) this.newestStoredRead.set(id, order);
     const weightBefore = this.decisionWeight();
-    const kept = this.screen(current, result.observations);
-    const stored = new Set(kept);
-    const keptOut = result.observations.flatMap((o) => (o.attention && !stored.has(o) ? [o.attention.key] : []));
+    const { kept, keptOut } = this.screen(current, result.observations);
     const attention = this.store(current, { ...result, observations: kept }, this.previousCoverage(id), keptOut);
     const now = nowIso();
     const errText = result.coverage.state === "complete" || result.coverage.state === "empty" ? null : redact(result.coverage.scopes.filter((s) => s.note).map((s) => `${s.scope}: ${s.note}`).join("; ") || result.coverage.state);
@@ -432,18 +430,19 @@ export class ConnectionManager {
 
   /**
    * Intake: the rules decide, once per observation and before anything is stored, what this refresh keeps. What a
-   * Noise rule keeps out goes to the caught list and counts as unseen, so a copy stored before the rule existed is
-   * marked removed by a complete read, as any vanished observation is.
+   * Noise rule keeps out counts as unseen, so a copy stored before the rule existed is marked removed by a complete
+   * read, as any vanished observation is. What a Signal rule matches is kept with an Inbox item. Every match goes to
+   * the caught list, which the Audit counts.
    */
-  private screen(rec: ConnectionRecord, observations: Observation[]): Observation[] {
+  private screen(rec: ConnectionRecord, observations: Observation[]): Pick<Screened, "kept" | "keptOut"> {
     const screened = screenObservations(rec, observations, this.d.rules());
     try {
-      this.d.caught.record(screened.caught);
+      this.d.caught.record(screened.matched);
     } catch (e) {
-      // What was caught is still kept out; only the Audit's list of it is short.
-      this.d.log.warn("could not record what Noise rules kept out", { connection: rec.id, caught: screened.caught.length, error: (e as Error).message });
+      // The rules still acted; only the Audit's list of what they matched is short.
+      this.d.log.warn("could not record what rules matched", { connection: rec.id, matched: screened.matched.length, error: (e as Error).message });
     }
-    return screened.kept;
+    return screened;
   }
 
   private async refreshRemote(rec: ConnectionRecord, signal?: AbortSignal): Promise<RefreshResult> {

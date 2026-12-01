@@ -15,6 +15,7 @@ describe("the Inbox kind-to-first-step map", () => {
     ["assigned_issue", "source"],
     ["overdue_work_item", "source"],
     ["due_work_item", "source"],
+    ["signal_match", "source"],
     ["meeting_prep", "prep"],
     ["invite_response", "calendar"],
     ["deadline", "row"],

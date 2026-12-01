@@ -6,7 +6,7 @@ import { Icon } from "../components/icons.tsx";
 import { Tag } from "../components/Tag.tsx";
 import { FieldError, fieldProps, focusField } from "../components/FieldError.tsx";
 import { brainHref } from "../brain.ts";
-import { conditionsHelpWords, keptOutWords, originWords } from "../rules-audit.ts";
+import { conditionsHelpWords, matchesWords, originWords } from "../rules-audit.ts";
 
 /** A rule's conditions as plain words: the line its note writes, without the backticks. */
 function plainConditions(entry: RuleAuditEntry): string | null {
@@ -14,10 +14,10 @@ function plainConditions(entry: RuleAuditEntry): string | null {
   return rule ? `${RULE_SOURCE_LABELS[rule.source]}: ${conditionsText(rule.source, rule.conditions).replace(/`/g, "")}` : null;
 }
 
-/** What one rule kept out on this Machine, newest first, each with Open in the source. */
-function Caught({ entry }: { entry: RuleAuditEntry }) {
+/** What one rule kept out or brought forward on this Machine, newest first, each with Open in the source. */
+function Caught({ entry, name }: { entry: RuleAuditEntry; name: string }) {
   return (
-    <ul className="audit-caught" aria-label="Kept out">
+    <ul className="audit-caught" aria-label={name}>
       {entry.caught.map((c, i) => (
         <li key={`${c.at}-${i}`}>
           <span className="audit-caught-subject">{c.subject}</span>
@@ -111,7 +111,7 @@ function EditRule({ entry, onDone }: { entry: RuleAuditEntry; onDone: (saved: bo
 
 /**
  * One rule in the Audit: Noise or Signal, its words and conditions, who made it and why, and on the Reader how
- * often a Noise rule kept something out, which opens into the list. Edit narrows it, Remove takes it away; both are
+ * often it kept something out (Noise) or brought something forward (Signal), which opens into the list. Edit narrows it, Remove takes it away; both are
  * changes in the Change log, so Revert undoes them. A note that cannot be read as a rule says why and links to it.
  */
 export function AuditRule({ entry, here, keptDays, open, onToggle, onRemoved }: { entry: RuleAuditEntry; here: boolean; keptDays: number; open: boolean; onToggle: () => void; onRemoved: () => void }) {
@@ -121,7 +121,8 @@ export function AuditRule({ entry, here, keptDays, open, onToggle, onRemoved }: 
   const rule = entry.rule;
   const target = rule?.id ?? entry.relPath;
   const caughtId = useId();
-  const counted = here && rule?.kind === "noise";
+  // Only the Reader counts: it reads the Connections, so its caught list holds what each rule matched.
+  const counted = here && rule ? matchesWords(rule.kind, entry.matches, keptDays) : null;
   const stopEditing = (saved: boolean) => {
     setEditing(false);
     if (saved) requestAnimationFrame(() => editRef.current?.focus());
@@ -150,11 +151,11 @@ export function AuditRule({ entry, here, keptDays, open, onToggle, onRemoved }: 
         {counted &&
           (entry.matches > 0 ? (
             <button className="ghost small audit-rule-count" aria-expanded={open} aria-controls={open ? caughtId : undefined} onClick={onToggle}>
-              {keptOutWords(entry.matches, keptDays)}
+              {counted.count}
               <Icon name="chevron" size={14} />
             </button>
           ) : (
-            <span className="audit-rule-count">{keptOutWords(0, keptDays)}</span>
+            <span className="audit-rule-count">{counted.count}</span>
           ))}
         {rule ? (
           !editing && (
@@ -174,7 +175,7 @@ export function AuditRule({ entry, here, keptDays, open, onToggle, onRemoved }: 
       {editing && <EditRule entry={entry} onDone={stopEditing} />}
       {counted && open && entry.matches > 0 && (
         <div id={caughtId}>
-          <Caught entry={entry} />
+          <Caught entry={entry} name={counted.list} />
         </div>
       )}
     </li>

@@ -138,7 +138,7 @@ export interface RuleWarning {
   message: string;
 }
 
-/** One thing a Noise rule kept out, as the caught list on the Machine that read it holds it. */
+/** One thing a rule matched (a Noise rule kept it out, a Signal rule brought it forward), as the caught list on the Machine that read it holds it. */
 export interface CaughtEntry {
   ruleId: string;
   source: RuleSource;
@@ -149,7 +149,7 @@ export interface CaughtEntry {
   url: string | null;
   /** When it happened at the source, or when it was caught when the source gives no time. */
   at: string;
-  /** When a Source refresh last caught it. */
+  /** When a Source refresh last matched it. */
   caughtAt: string;
 }
 
@@ -161,7 +161,7 @@ export interface RuleAuditEntry {
   words: string;
   /** Null for a note that does not parse: it is not applied. */
   rule: Rule | null;
-  /** How many things it caught on this Machine in the last `keptDays`. */
+  /** How many things it matched on this Machine in the last `keptDays`: a Noise rule kept them out, a Signal rule brought them forward. */
   matches: number;
   caught: CaughtEntry[];
   warnings: RuleWarning[];

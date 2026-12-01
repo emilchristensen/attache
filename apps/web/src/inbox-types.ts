@@ -9,7 +9,7 @@ import type { Hue } from "./theme/hues.ts";
  * a newer service (or a newer Machine replicating to this one) never hides an item.
  */
 
-export type FamilyId = "deadlines" | "reviews" | "replies" | "mentions" | "meetings" | "work" | "facts" | "system" | "other";
+export type FamilyId = "deadlines" | "reviews" | "replies" | "mentions" | "meetings" | "work" | "followed" | "facts" | "system" | "other";
 
 /** The families in the order Group by type lists them. */
 export const FAMILIES: ReadonlyArray<{ id: FamilyId; label: string }> = [
@@ -19,6 +19,7 @@ export const FAMILIES: ReadonlyArray<{ id: FamilyId; label: string }> = [
   { id: "mentions", label: "Mentions" },
   { id: "meetings", label: "Meetings" },
   { id: "work", label: "Work items" },
+  { id: "followed", label: "Followed" },
   { id: "facts", label: "Facts to check" },
   { id: "system", label: "System" },
   { id: "other", label: "Other" },
@@ -49,6 +50,7 @@ export const KIND_FAMILY: Readonly<Record<InboxKind, Exclude<FamilyId, "other">>
   overdue_work_item: "work",
   due_work_item: "work",
   "fact-review": "facts",
+  signal_match: "followed",
   replication_blocked: "system",
   replication_unauthorized: "system",
   replication_prose_versions: "system",
@@ -69,18 +71,29 @@ const KIND_TYPE: Readonly<Record<InboxKind, Known>> = {
   overdue_work_item: JIRA_WORK,
   due_work_item: JIRA_WORK,
   "fact-review": { id: "fact-review", word: "Fact to check", icon: "dated-page", hue: "green" },
+  // A Followed item from a source this map does not name; each known source has its own word below.
+  signal_match: { id: "signal_match", word: "Followed", icon: "document", hue: "blue" },
   replication_blocked: { id: "replication_blocked", word: "Replication blocked", icon: "blocked-arrows", hue: "rust" },
   replication_unauthorized: { id: "replication_unauthorized", word: "Replication refused", icon: "blocked-arrows", hue: "rust" },
   replication_prose_versions: { id: "replication_prose_versions", word: "Two versions", icon: "split-page", hue: "rust" },
   replication_deleted_and_changed: { id: "replication_deleted_and_changed", word: "Deleted and changed", icon: "split-page", hue: "rust" },
 };
 
-/** Types that only the source tells apart: Slack's direct messages and mentions share Gmail's and Confluence's kinds. */
+/**
+ * Types that only the source tells apart: Slack's direct messages and mentions share Gmail's and Confluence's kinds,
+ * and a Followed item (`signal_match`, raised by a Signal rule) reads as what its source holds.
+ */
 const SOURCE_TYPE: Readonly<Record<string, Partial<Record<InboxKind, Known>>>> = {
+  gmail: { signal_match: { id: "followed_gmail", word: "Email", icon: "envelope", hue: "blue" } },
   slack: {
     pending_reply: { id: "slack_dm", word: "Slack DM", icon: "bubble", hue: "plum" },
     mention: { id: "slack_mention", word: "Slack mention", icon: "at-bubble", hue: "plum" },
+    signal_match: { id: "followed_slack", word: "Slack message", icon: "bubble", hue: "blue" },
   },
+  github: { signal_match: { id: "followed_github", word: "Pull request", icon: "pull-request", hue: "blue" } },
+  jira: { signal_match: { id: "followed_jira", word: "Jira issue", icon: "ticket", hue: "blue" } },
+  confluence: { signal_match: { id: "followed_confluence", word: "Confluence page", icon: "document", hue: "blue" } },
+  gcal: { signal_match: { id: "followed_gcal", word: "Calendar event", icon: "calendar", hue: "blue" } },
 };
 
 const isKnown = (kind: string): kind is InboxKind => Object.hasOwn(KIND_FAMILY, kind);

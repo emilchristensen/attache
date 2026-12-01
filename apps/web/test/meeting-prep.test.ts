@@ -30,6 +30,7 @@ function prep(over: Partial<AttentionItemView> = {}): AttentionItemView {
     meeting: { start: "2026-11-18T13:30:00Z", end: "2026-11-18T14:00:00Z", meetLink: null, attendees: ["Nora Lind", "Sam Berg"] },
     notForMe: [],
     notForMeRule: null,
+    signalRule: null,
     ...over,
   };
 }

@@ -60,6 +60,11 @@ export const InboxItemPart = z.object({
   meeting: Meeting.nullable().default(null),
   /** What its observation reported, for Not for me. Records written before it existed have none. */
   facts: RuleFacts.nullable().default(null),
+  /**
+   * The Signal rule that matched its observation at the last Source refresh, by the rule note's id. Records written
+   * before Signal rules acted, and items no Signal rule matches, have none.
+   */
+  signalRule: z.string().min(1).nullable().default(null),
 }).loose();
 export type InboxItemPart = z.infer<typeof InboxItemPart>;
 

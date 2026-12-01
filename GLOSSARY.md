@@ -63,7 +63,7 @@ The Brain screen's view of every change to the Brain, newest first, with where e
 It filters to all changes, those written without review, or those reverted.
 
 **Audit**:
-The Brain screen's view of the Brain's health, beside the Library: every Noise and Signal rule with what it kept out lately, and the facts the fact audit finds (past their Review date, without a source, with a source that is gone, or written twice).
+The Brain screen's view of the Brain's health, beside the Library: every Noise and Signal rule with what it kept out or brought forward lately, and the facts the fact audit finds (past their Review date, without a source, with a source that is gone, or written twice).
 A rule can be narrowed or removed there, each a change in the Change log; a fact opens in the Library, read-only.
 _Avoid_: Rule manager, filter settings page
 
@@ -190,6 +190,8 @@ _Avoid_: Hide forever, ignore sender
 
 **Signal rule**:
 A rule in the Brain that brings matching things forward, even when their Connection alone would not raise them.
+What it matches is stored as usual and always has an Inbox item: the Connection's own, or a Followed item.
+It acts only on what Connections already read.
 When a Noise rule and a Signal rule both match, the narrower one decides, and Signal wins a tie.
 _Avoid_: Boost rule, priority rule
 
@@ -199,7 +201,7 @@ A rule note says in plain words what it does, whether it is noise or signal, its
 _Avoid_: Filter settings
 
 **Caught list**:
-A Machine's record of what Noise rules kept out of its Source refreshes in the last 7 days: source, sender or channel, subject, link and time, never a body.
+A Machine's record of what rules matched in its Source refreshes in the last 7 days (what Noise rules kept out and what Signal rules brought forward): source, sender or channel, subject, link and time, never a body.
 It stays on the Machine that read it and never enters the Brain.
 _Avoid_: Spam folder, quarantine
 
@@ -209,7 +211,13 @@ _Avoid_: Attention item, alert
 
 **Inbox type**:
 What an Inbox row shows an item to be: an explicit word such as "Review request", a glyph and a colour, from the item's kind and, where the kind alone is not enough, its source (a Slack DM against a Gmail reply).
-Types belong to families (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System) for Group by type; a kind the Dashboard does not know shows under Other with a readable word.
+Types belong to families (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Followed, Facts to check, System) for Group by type; a kind the Dashboard does not know shows under Other with a readable word.
+
+**Followed item**:
+An Inbox item a Signal rule raised for something its Connection read but would not have raised on its own.
+Its type reads as what its source holds ("Email", "Slack message", "Pull request", "Jira issue", "Confluence page") in the Followed family.
+In the Priority view it sorts first in Everything else, as does any item a Signal rule matched; it resolves once no Signal rule matches it.
+_Avoid_: Signal item, boosted item
 _Avoid_: Item category
 
 **In progress**:

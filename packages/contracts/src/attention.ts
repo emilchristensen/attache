@@ -22,6 +22,7 @@ export const INBOX_KINDS = [
   "overdue_work_item",
   "due_work_item",
   "fact-review",
+  "signal_match",
   "replication_blocked",
   "replication_unauthorized",
   "replication_prose_versions",
@@ -81,6 +82,11 @@ export interface AttentionItemView {
   notForMe: NotForMeScope[];
   /** Set while the item is closed as Not for me: the Noise rule that decision made. */
   notForMeRule: NotForMeRuleRef | null;
+  /**
+   * The id of the Signal rule that matched the item's observation at its last Source refresh, or null. A `signal_match`
+   * item exists only because of it; an item the Connection raised on its own keeps its kind and carries it too.
+   */
+  signalRule: string | null;
 }
 
 /** One scope Not for me offers on an item. */

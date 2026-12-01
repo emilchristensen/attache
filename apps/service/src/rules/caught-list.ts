@@ -3,11 +3,11 @@ import { type Db, placeholders, tx } from "../core/db.ts";
 import { redact } from "../core/log.ts";
 import type { Clock } from "../replication/clock.ts";
 
-/** How long the caught list keeps what a Noise rule kept out, counted from the last Source refresh that caught it. */
+/** How long the caught list keeps what a rule matched, counted from the last Source refresh that matched it. */
 export const CAUGHT_KEPT_DAYS = 7;
 const KEPT_MS = CAUGHT_KEPT_DAYS * 24 * 60 * 60_000;
 
-/** One observation a Noise rule kept out, as intake hands it over. */
+/** One observation a rule matched (a Noise rule kept it out, or a Signal rule brought it forward), as intake hands it over. */
 export interface Caught {
   connectionId: string;
   kind: string;
@@ -31,8 +31,9 @@ interface Row {
 }
 
 /**
- * The caught list: what Noise rules kept out of this Machine's Source refreshes
- * in the last 7 days, so the Audit can show what a rule keeps out. It lives in
+ * The caught list: what rules matched in this Machine's Source refreshes in the
+ * last 7 days (what Noise rules kept out, what Signal rules brought forward), so
+ * the Audit can show what each rule does. It lives in
  * the service database only: never in the data folder, never indexed, never
  * replicated and never sent to a model. Only the subject, sender or channel and
  * link are kept, never a body.
@@ -60,7 +61,7 @@ export class CaughtList {
     });
   }
 
-  /** What each of the given rules caught, newest first: the last 7 days, as housekeeping keeps it. */
+  /** What each of the given rules matched, newest first: the last 7 days, as housekeeping keeps it. */
   byRule(ruleIds: readonly string[]): Map<string, CaughtEntry[]> {
     const out = new Map<string, CaughtEntry[]>(ruleIds.map((id) => [id, []]));
     if (!ruleIds.length) return out;
@@ -71,7 +72,7 @@ export class CaughtList {
     return out;
   }
 
-  /** Housekeeping: delete what no Source refresh caught for 7 days. Returns how many entries went. */
+  /** Housekeeping: delete what no Source refresh matched for 7 days. Returns how many entries went. */
   forgetOld(): number {
     const before = new Date(this.clock.now().getTime() - KEPT_MS).toISOString();
     return Number(this.db.prepare("delete from caught_observations where caught_at < ?").run(before).changes);

@@ -4,7 +4,8 @@ import type { RuleSet } from "./rule-set.ts";
 
 /**
  * The rules part of the Audit (`GET /audit/rules`): every rule note with what it
- * kept out on this Machine in the last 7 days and why a note is not applied.
+ * matched on this Machine in the last 7 days (what a Noise rule kept out, what a
+ * Signal rule brought forward) and why a note is not applied.
  * Rules run where Connections are read, so the caught list that matters is the
  * Reader's; on another Machine the answer names the Reader.
  */
