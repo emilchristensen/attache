@@ -11,9 +11,9 @@ import type { MergeInput, MergeOutcome, MergeRule } from "./seams.ts";
  *
  * `machines/brain-format.json` says which format the Brain is in. It is written
  * when Replication is set up (and by the first check of a Brain set up before
- * it existed); a Brain without it is in format 1. A change to the format ships
- * in two releases: one learns to read it (`reads`), a later one writes it
- * (`writes`). A Machine raises the record to its `writes` only when every Machine
+ * it existed); a Brain without it is in format 1. A release reads formats up to
+ * `reads` and writes up to `writes`; one release may raise both at once.
+ * A Machine raises the record to its `writes` only when every Machine
  * heard from in the last 30 days records that it reads it; a Machine that finds
  * a format above its `reads` pauses Replication without writing.
  *
@@ -33,9 +33,9 @@ export interface BrainFormatSupport {
  * - 2: the Rules area (`memory/rules/`, notes of type `rule`, ADR 0009) and the Inbox's `not_for_me` decision
  *   (`attention/inbox-record.ts`), which names the rule it made; this release reads both.
  *
- * This release reads and writes format 2 (ADR 0008's second step): Not for me writes rule notes and `not_for_me`
- * decisions only once the Brain is in format 2 (`RULES_BRAIN_FORMAT`), that is once every Machine heard from in the
- * last 30 days reads it; an earlier build of this release read format 2 and wrote format 1. The Audit's
+ * This release reads and writes format 2 (ADR 0008): rule notes and `not_for_me` decisions are written only once
+ * the Brain is in format 2 (`RULES_BRAIN_FORMAT`), that is once every Machine heard from in the last 30 days reads
+ * it. The Audit's
  * narrowing or removing a rule note writes nothing a format 1 Machine could not hold.
  */
 export const RELEASE_BRAIN_FORMAT: BrainFormatSupport = Object.freeze({ reads: 2, writes: 2 });
