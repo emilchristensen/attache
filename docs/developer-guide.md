@@ -65,6 +65,7 @@ Environment variables: `ATTACHE_STATE_DIR`, `ATTACHE_PORT`, `ATTACHE_INSTANCE` (
 
 Connecting a Harness edits real files in your home folder (`~/.claude`, `~/.claude.json`, `~/.codex`, `~/.gemini`, Claude Desktop's settings folder).
 Every Vitest and browser-journey run gets one temporary folder, `attache-run-<process id>-*`, and points `TMPDIR`, `TMP` and `TEMP` at it (`scripts/test-run-folder.mjs`), so the folders tests make with `os.tmpdir()` are removed when the run ends; a killed run's folder is removed by the next run.
+Vitest runs at most six test files at a time (`vitest.config.ts`): many tests start Node, and on a Mac whose endpoint security scans the Node executable on every start, more workers queue Node starts long enough for tests to time out while other suites share the computer.
 Vitest (`apps/service/test/setup-env.ts`) and the e2e stack set `ATTACHE_LOCK_DIR` to a temporary folder, so test services never leave locks in your home folder.
 The test harness and the e2e stack always set `ATTACHE_AGENT_HOME` to a temporary folder; do the same for a scratch service, or connecting a Harness will add hooks and an MCP server for the scratch instance to your own Harnesses.
 `attache agent-hooks status` lists this install's hooks and MCP server entries, and `attache agent-hooks uninstall [--agent <kind>]` removes them.

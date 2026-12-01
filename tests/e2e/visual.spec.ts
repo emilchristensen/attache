@@ -67,9 +67,9 @@ async function replicationScreens(page: Page) {
   await shoot("blocked");
   // The Work Mac, on a later release, moved the Brain to a format this Machine cannot read (ADR 0008).
   mkdirSync(join(clone, "machines"), { recursive: true });
-  writeFileSync(join(clone, "machines", "brain-format.json"), `${JSON.stringify({ format: 2, updatedAt: new Date().toISOString(), by: other }, null, 2)}\n`);
+  writeFileSync(join(clone, "machines", "brain-format.json"), `${JSON.stringify({ format: 3, updatedAt: new Date().toISOString(), by: other }, null, 2)}\n`);
   runGit(clone, "add", "machines");
-  runGit(clone, "commit", "--quiet", "-m", "Work Mac: Brain format 2");
+  runGit(clone, "commit", "--quiet", "-m", "Work Mac: Brain format 3");
   runGit(clone, "push", "--quiet", "origin", "main");
   await api(page, "POST", "/replication/check");
   await shoot("paused");

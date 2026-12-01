@@ -19,7 +19,7 @@ import { WriterLock } from "./writer-lock.ts";
 export type { ChangeMeta, MemoryChange } from "./change-log.ts";
 export { formatSource } from "./evidence-files.ts";
 
-export const MEMORY_TYPES = ["person", "project", "decision", "note"] as const;
+export const MEMORY_TYPES = ["person", "project", "decision", "note", "rule"] as const;
 export type MemoryType = (typeof MEMORY_TYPES)[number];
 
 export interface SourceRef {
@@ -50,6 +50,7 @@ const README = `# Attache data folder
 Attache keeps your knowledge here as plain Markdown. You can read and edit these files in any editor, including Obsidian.
 
 - \`memory/\` is curated memory: people, projects, decisions and notes Attache recalls as knowledge.
+  \`memory/rules/\` holds Noise and Signal rules: notes that decide what Attache keeps out and what it brings forward.
   Each note has a \`## Current State\` section (one dated entry per subject, replaced on correction) and an append-only \`## History\`.
 - \`evidence/\` is archived evidence: captures, Harness sessions and connector observations (and chat archives from earlier versions).
   Attache cites it but does not treat it as confirmed fact.

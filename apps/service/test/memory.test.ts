@@ -58,6 +58,10 @@ describe("memory store and retrieval", () => {
     expect(() => assertWritable("evidence/connectors/x.md", "connector")).not.toThrow();
     expect(() => assertWritable("memory/self.md", "user")).toThrow(/protected/);
     expect(() => assertWritable("memory/self.md", "user", { confirmedProtected: true })).not.toThrow();
+    // Rules change what Attache takes in: what a model inferred waits for the owner as a Proposal (ADR 0009).
+    expect(() => assertWritable("memory/rules/x.md", "consolidation")).toThrow(/rule/i);
+    expect(() => assertWritable("memory/rules/x.md", "user")).not.toThrow();
+    expect(() => assertWritable("memory/rules/x.md", "service", { approvedProposal: true })).not.toThrow();
     expect(() => assertWritable("../outside.md", "user")).toThrow(PolicyError);
     expect(() => assertWritable("memory/notes/x.sh", "user")).toThrow(PolicyError);
   });

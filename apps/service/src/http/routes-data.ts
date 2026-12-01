@@ -23,7 +23,7 @@ export function requireFeature(app: App, id: FeatureId) {
   if (!app.featureEnabled(id)) throw new HttpError(409, "feature_disabled", `${app.featureLabel(id)} is turned off. Turn it on in Settings.`, { feature: id });
 }
 
-function requireData(app: App) {
+export function requireData(app: App) {
   if (!app.memory.dataRoot) throw new HttpError(409, "needs_data_folder", "Choose a data folder first.");
 }
 

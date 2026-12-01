@@ -242,7 +242,7 @@ const workMacGit = (cwd: string, ...args: string[]) =>
 test("Replication paused on a newer Brain format: 'Update this Machine to keep replicating', with Updates Off then Ask first, and gone once the Update is installed", async () => {
   const page = await journeys.open("/");
   await api(page, "PUT", "/updates/settings", { mode: "off" });
-  // Replication on, then the Work Mac, on a later release, moves the Brain to Brain format 2, which 0.7.0 cannot read.
+  // Replication on, then the Work Mac, on a later release, moves the Brain to Brain format 3, which 0.7.0 cannot read (it reads up to format 2).
   const base = mkdtempSync(join(tmpdir(), "attache-e2e-remote-"));
   const remote = join(base, "brain.git");
   workMacGit(base, "init", "--bare", "--quiet", "-b", "main", remote);
@@ -250,9 +250,9 @@ test("Replication paused on a newer Brain format: 'Update this Machine to keep r
   const clone = join(base, "work-mac");
   workMacGit(base, "clone", "--quiet", remote, clone);
   mkdirSync(join(clone, "machines"), { recursive: true });
-  writeFileSync(join(clone, "machines", "brain-format.json"), `${JSON.stringify({ format: 2, updatedAt: new Date().toISOString(), by: "6b1f0c7e-2d4a-4c55-9a8e-1f2e3d4c5b6a" }, null, 2)}\n`);
+  writeFileSync(join(clone, "machines", "brain-format.json"), `${JSON.stringify({ format: 3, updatedAt: new Date().toISOString(), by: "6b1f0c7e-2d4a-4c55-9a8e-1f2e3d4c5b6a" }, null, 2)}\n`);
   workMacGit(clone, "add", "machines");
-  workMacGit(clone, "commit", "--quiet", "-m", "Work Mac: Brain format 2");
+  workMacGit(clone, "commit", "--quiet", "-m", "Work Mac: Brain format 3");
   workMacGit(clone, "push", "--quiet", "origin", "main");
 
   // Off: the line only says so; Details leads to Updates, which says Off. No request goes to the release server.
@@ -288,10 +288,10 @@ test("Replication paused on a newer Brain format: 'Update this Machine to keep r
   expect(installRequests(stack)).toEqual(["0.7.0", "0.8.0", "0.9.0"]);
   await expectLine(page, "installing", "Installing Attache 0.9.0", null);
 
-  // The installer switches to 0.9.0, which reads Brain format 2: Replication resumes and the line tells of the Update instead.
+  // The installer switches to 0.9.0, which reads Brain format 3: Replication resumes and the line tells of the Update instead.
   installerFinished(stack.stateDir, { outcome: "updated", from: "0.7.0", to: "0.9.0" });
   await stack.stopService();
-  await stack.startService({ version: "0.9.0", readsBrainFormat: 2 });
+  await stack.startService({ version: "0.9.0", readsBrainFormat: 3 });
   // Listening before the reload: the page may hear Replication up to date in its first load or after an event, and either must count.
   const resumed = dashboardAnswer<ReplicationView>(page, "/replication", (v) => v.status === "up_to_date");
   await page.reload();
