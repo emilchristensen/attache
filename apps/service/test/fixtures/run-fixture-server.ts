@@ -46,6 +46,17 @@ fx.route("POST", "/__control/github-token", (req) => {
   state.revokedGithubTokens = b.revoke ? [...others, b.token] : others;
   return { json: { ok: true, revoked: state.revokedGithubTokens.length } };
 });
+// Journeys add emails to the fixture inbox (the rule learner's Not for me decisions); a Gmail Source refresh reads them.
+fx.route("POST", "/__control/gmail-threads", (req) => {
+  const b = req.body as { threads?: unknown };
+  const valid = (t: unknown): t is { id: string; from: string; subject: string; labels: string[] } => {
+    const o = t as Record<string, unknown>;
+    return !!o && typeof o.id === "string" && /^\w+$/.test(o.id) && typeof o.from === "string" && typeof o.subject === "string" && Array.isArray(o.labels) && o.labels.every((l) => typeof l === "string");
+  };
+  if (!Array.isArray(b.threads) || !b.threads.every(valid)) return { status: 400, json: { error: "threads must be a list of { id (word characters), from, subject, labels }" } };
+  for (const t of b.threads) state.gmail.threads.set(t.id, [{ id: `${t.id}m1`, from: t.from, subject: t.subject, labels: t.labels, at: Date.now() - 60 * 60_000 }]);
+  return { json: { ok: true, threads: state.gmail.threads.size } };
+});
 installFixtureModel(fx, "/model");
 // The meaning model a journey downloads from the Dashboard, described to the service by ATTACHE_MEANING_MODEL.
 installFixtureMeaningModel(fx);

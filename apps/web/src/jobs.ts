@@ -182,6 +182,7 @@ export const JOB_KIND_WORDS: Readonly<Record<JobKind, string>> = {
   "session-distill": "Session notes",
   "session-consolidate": "Consolidation",
   "capture-consolidate": "Meeting capture",
+  "rule-learner": "Rule learner",
 };
 
 /** One line of a job's events, in words. An event this screen does not know reads as its type. */

@@ -193,6 +193,11 @@ A Noise or Signal rule the owner says in their own words, in the Audit's Add a r
 It needs a model; the rule itself does not.
 _Avoid_: AI rule, smart filter
 
+**Rule learner**:
+The job on the Reader that proposes a wider Noise rule when at least 3 Not for me decisions from different narrower rules in the last 30 days point the same way, such as "Gmail: category is Promotions".
+Its rule waits as a Proposal until the owner applies it, and is written with origin Learned and accepted; it never proposes a Signal rule and learns from nothing but Not for me.
+_Avoid_: Auto-rule, rule suggester
+
 **Signal rule**:
 A rule in the Brain that brings matching things forward, even when their Connection alone would not raise them.
 What it matches is stored as usual and always has an Inbox item: the Connection's own, or a Followed item.

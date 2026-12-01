@@ -177,6 +177,16 @@ button.approval-subject::after {
   font-weight: 500;
   color: var(--ink-3);
 }
+/* A learned rule's Proposal: its preview as a typed rule shows it, then the decisions it was learned from. */
+.proposal-rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  margin-bottom: var(--s-2);
+}
+.proposal-rule .approval-label {
+  margin-top: var(--s-2);
+}
 .approval-provenance {
   margin: var(--s-2) 0 0;
   font-size: var(--fs-meta);

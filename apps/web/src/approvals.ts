@@ -1,4 +1,4 @@
-import { approvalEndedAt, plural, type ActionStatus, type ActionView, type MemorySaveItem, type ProposalView } from "@attache/contracts";
+import { approvalEndedAt, plural, type ActionStatus, type ActionView, type ProposalItem, type ProposalView } from "@attache/contracts";
 import type { Answer } from "./count.ts";
 import { recordOf, textOf } from "./draft-fields.ts";
 
@@ -98,10 +98,10 @@ export interface ProposalRowText {
   change: string;
 }
 
-const TYPE_WORDS: Readonly<Record<string, string>> = { person: "person", project: "project", decision: "decision", note: "note" };
+const TYPE_WORDS: Readonly<Record<string, string>> = { person: "person", project: "project", decision: "decision", note: "note", rule: "rule" };
 
 /** Every part of a Proposal's change, in the order the detail lists them, as one short line each. */
-function parts(item: MemorySaveItem, corrections: ProposalView["corrections"]): string[] {
+function parts(item: ProposalItem, corrections: ProposalView["corrections"]): string[] {
   const was = (subject: string) => corrections.find((c) => c.subject.toLowerCase() === subject.toLowerCase())?.was.value;
   const facts = (item.facts ?? []).map((f) => {
     const old = was(f.subject);
@@ -110,9 +110,11 @@ function parts(item: MemorySaveItem, corrections: ProposalView["corrections"]): 
   return [...facts, ...(item.events ?? []).map((e) => `Event: ${e}`)];
 }
 
-export function proposalRowText(p: Pick<ProposalView, "item" | "target" | "noteTitle" | "corrections">): ProposalRowText {
+export function proposalRowText(p: Pick<ProposalView, "item" | "target" | "noteTitle" | "corrections" | "rule">): ProposalRowText {
   const note = p.noteTitle ?? p.target;
   if (!p.item) return { note, added: null, change: "This Proposal can no longer be read." };
+  // A learned rule says what it keeps out and how many Not for me decisions point to it, not the facts of its note.
+  if (p.rule) return { note, added: "New rule", change: `${p.rule.plainWords} · from ${plural(p.rule.decisions.length, "Not for me decision")}` };
   const all = parts(p.item, p.corrections);
   const more = all.length - 1;
   const change = all.length ? `${all[0]}${more > 0 ? ` · ${plural(more, "more change")}` : ""}` : "No change";

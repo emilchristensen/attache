@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LearnedRule } from "./rules.ts";
 
 /** API contract: Memory. */
 
@@ -78,6 +79,19 @@ export const MemorySaveItem = z.discriminatedUnion("action", [
   }),
 ]);
 export type MemorySaveItem = z.infer<typeof MemorySaveItem>;
+
+/**
+ * A new rule note a Proposal makes (spec #158, "The rule learner"): created like a note, in the Rules area. Only the
+ * rule learner proposes one; a save never carries it, since a rule changes what Attache takes in (ADR 0009).
+ */
+export const RuleProposalItem = MemorySaveItem.options[0].extend({ type: z.literal("rule") });
+export type RuleProposalItem = z.infer<typeof RuleProposalItem>;
+
+/** What a Proposal changes: any save item, or a new rule note. */
+export const ProposalItem = z.union([MemorySaveItem, RuleProposalItem]);
+export type ProposalItem = z.infer<typeof ProposalItem>;
+
+export const isRuleProposalItem = (item: ProposalItem): item is RuleProposalItem => item.action === "create" && item.type === "rule";
 
 /**
  * What the owner asked a Harness to save (the MCP `save` tool). State goes into
@@ -196,7 +210,7 @@ export interface ProposalView {
   id: string;
   status: "proposed" | "applied" | "rejected";
   /** The whole change; null when a stored Proposal can no longer be read, so it can only be rejected. */
-  item: MemorySaveItem | null;
+  item: ProposalItem | null;
   /** The note it changes, the note it created once applied, or "(new <type>: <title>)" before that. */
   target: string;
   /**
@@ -218,6 +232,8 @@ export interface ProposalView {
   proposedOn: string;
   /** The Machine whose decision stands; null while it waits. */
   decidedOn: string | null;
+  /** A rule the rule learner proposes: the rule, the Not for me decisions behind it and its preview. Absent otherwise. */
+  rule?: LearnedRule;
 }
 
 /**

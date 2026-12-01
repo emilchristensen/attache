@@ -63,6 +63,7 @@ import { RuleSet } from "./rules/rule-set.ts";
 import { CaughtList } from "./rules/caught-list.ts";
 import { NotForMe } from "./rules/not-for-me.ts";
 import { TypedRules } from "./rules/typed.ts";
+import { RuleLearner } from "./rules/learner-job.ts";
 import { getItem } from "./attention/engine.ts";
 
 export interface AppOptions {
@@ -142,6 +143,8 @@ export class App {
   readonly notForMe: NotForMe;
   /** Typed rules: a rule drafted by the model from the owner's words, previewed, then saved. */
   readonly typedRules: TypedRules;
+  /** The rule learner: wider Noise rules the owner's Not for me decisions point to, proposed for the owner to accept. */
+  readonly ruleLearner: RuleLearner;
   private readonly adapters: typeof ADAPTERS;
   /** Service-wide event bus for the client SSE stream. */
   readonly bus = new EventEmitter();
@@ -233,7 +236,7 @@ export class App {
       // The lead time in force, read fresh, so a snooze is judged against the For you now the owner saw.
       meetingPrepLeadMs: () => leadTimeMs(effectiveLeadTime(this.preferences)),
     });
-    this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite() });
+    this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite(), mayWriteRules: () => this.notForMe.offered() });
     this.captures = new CaptureArrivals({ db: this.db, log: this.log, clock: this.clock, dataRoot: () => this.memory.dataRoot, arrived: (rel) => queueCaptureConsolidation(this, rel) });
     this.preferences = new PreferenceStore({ dataRoot: () => this.memory.dataRoot, now: () => this.clock.now(), machine: () => this.machine.get(), log: this.log, onWrite: () => this.replication.noteWrite() });
     this.learnedLeadTimes = new LearnedLeadTimes({ db: this.db, clock: this.clock, history: this.interactionHistory, preferences: this.preferences, featureOn: () => this.featureEnabled("adaptive-for-you-now") });
@@ -303,6 +306,19 @@ export class App {
       now: () => this.clock.now(),
     });
     this.jobs = new JobQueue(this.db, this.log, { concurrency: opts.jobConcurrency ?? 2 });
+    this.ruleLearner = new RuleLearner({
+      db: this.db,
+      inbox: this.inbox,
+      rules: this.rules,
+      proposals: this.proposals,
+      jobs: this.jobs,
+      log: this.log,
+      model: () => this.model(),
+      isReader: () => this.reader.isReader(),
+      mayPropose: () => this.notForMe.offered() && this.featureEnabled("capture"),
+      onProposed: () => this.bus.emit("event", { type: "memory.changed" }),
+      now: () => this.clock.now(),
+    });
     this.scheduler = new Scheduler(this.db, this.log, { tickMs: opts.schedulerTickMs ?? 15_000 });
     this.actions = new ActionService(this.db, () => this.clock.now());
     const releaseInstall = opts.updates && "releaseInstall" in opts.updates ? (opts.updates.releaseInstall ?? null) : releaseInstallOf(process.argv[1], version);
@@ -676,6 +692,7 @@ export class App {
         this.inbox.wake();
         this.keepInteractionHistory();
         this.keepCaughtList();
+        void this.ruleLearner.nudge();
       } finally {
         this.scheduleHousekeeping();
       }

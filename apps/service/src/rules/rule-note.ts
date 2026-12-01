@@ -84,6 +84,17 @@ export interface RuleNoteDraft {
   reason?: string | undefined;
 }
 
+/** A rule note's Current State as facts: what `writeRuleNote` writes, and what a learned rule's Proposal applies. */
+export function ruleNoteFacts(draft: Omit<RuleNoteDraft, "words">): Array<{ subject: string; value: string }> {
+  return [
+    { subject: SUBJECT.rule, value: draft.kind },
+    { subject: SUBJECT.source, value: RULE_SOURCE_LABELS[draft.source] },
+    { subject: SUBJECT.conditions, value: conditionsText(draft.source, draft.conditions) },
+    { subject: SUBJECT.origin, value: RULE_ORIGIN_WORDS[draft.origin] },
+    ...(draft.reason?.trim() ? [{ subject: SUBJECT.reason, value: draft.reason.trim() }] : []),
+  ];
+}
+
 /**
  * Write a rule note through the memory writer, so it is indexed and recorded in
  * the Change log like any save, and answer its path and rule id. Throws when a
@@ -92,13 +103,7 @@ export interface RuleNoteDraft {
  * area yet (ADR 0008).
  */
 export function writeRuleNote(memory: MemoryStore, draft: RuleNoteDraft, actor: WriteActor): { relPath: string; id: string } {
-  const state = [
-    { subject: SUBJECT.rule, value: draft.kind },
-    { subject: SUBJECT.source, value: RULE_SOURCE_LABELS[draft.source] },
-    { subject: SUBJECT.conditions, value: conditionsText(draft.source, draft.conditions) },
-    { subject: SUBJECT.origin, value: RULE_ORIGIN_WORDS[draft.origin] },
-    ...(draft.reason?.trim() ? [{ subject: SUBJECT.reason, value: draft.reason.trim() }] : []),
-  ];
+  const state = ruleNoteFacts(draft);
   const { relPath } = memory.createMemory({ type: "rule", title: draft.words, state, provenance: actor === "user" ? "user-stated" : "inferred" }, actor);
   // The rule's id is the note's `id`, as every Machine reads it back.
   return { relPath, id: readRuleNote(relPath, memory.read(relPath)).id ?? relPath };
