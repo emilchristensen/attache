@@ -7,8 +7,12 @@ import { z } from "zod";
 
 /** What a Dashboard sees: an entry drawn, how long it was on screen while the page was visible, and an entry opened in place. */
 export const CLIENT_INTERACTION_EVENTS = ["shown", "visible", "opened"] as const;
-/** What the service records from Start working, Snooze, Done and Dismiss, wherever the decision was made. */
-export const DECISION_INTERACTION_EVENTS = ["started", "snoozed", "done", "dismissed"] as const;
+/**
+ * What the service records from Start working, Snooze, Done, Dismiss and Not for me, wherever the decision was made.
+ * `not_for_me` is its own event, not `dismissed`: a Heads-up the owner calls Not for me was wrong, which is stronger
+ * evidence than a Dismiss (spec #158).
+ */
+export const DECISION_INTERACTION_EVENTS = ["started", "snoozed", "done", "dismissed", "not_for_me"] as const;
 export const INTERACTION_EVENTS = [...CLIENT_INTERACTION_EVENTS, ...DECISION_INTERACTION_EVENTS, "expired"] as const;
 export type InteractionEvent = (typeof INTERACTION_EVENTS)[number];
 
