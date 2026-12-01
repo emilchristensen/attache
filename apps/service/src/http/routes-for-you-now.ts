@@ -18,6 +18,7 @@ import { requireFeature } from "./routes-data.ts";
 import { listItems } from "../attention/engine.ts";
 import { latestBriefings } from "../attention/briefing.ts";
 import { effectiveLeadTime, leadTimeMs, resetLeadTime, saveLeadTime } from "../preferences/lead-time.ts";
+import { UnknownLearnedLeadTimeError } from "../for-you-now/learned-lead-times.ts";
 
 /** Whether `zone` is an IANA time zone this runtime knows, aliases such as "UTC" included. */
 function knownZone(zone: string): boolean {
@@ -33,11 +34,22 @@ function knownZone(zone: string): boolean {
 const FEATURE = "adaptive-for-you-now";
 
 /**
- * What Settings' For you now part shows: the lead time in force (a Preference, read fresh) and this Machine's Learn my
- * timing switch. `learned` waits for #117.
+ * What Settings' For you now part shows: the lead time in force (a Preference, read fresh), this Machine's Learn my
+ * timing switch and the learned lead time waiting for review here.
  */
 function settings(app: App): ForYouNowSettings {
-  return { leadTime: effectiveLeadTime(app.preferences), learning: app.interactionHistory.learningOn(), learned: null };
+  return { leadTime: effectiveLeadTime(app.preferences), learning: app.interactionHistory.learningOn(), learned: app.learnedLeadTimes.waiting() };
+}
+
+/** Decide the waiting learned lead time `id`; one that is no longer waiting is 404, so a second Dashboard's click is told. */
+function decideLearned(app: App, decide: () => void): ForYouNowSettings {
+  try {
+    decide();
+  } catch (e) {
+    if (e instanceof UnknownLearnedLeadTimeError) throw new HttpError(404, "not_found", e.message);
+    throw e;
+  }
+  return changed(app);
 }
 
 /** A Preference lives in the data folder, so saving or resetting one needs it open. */
@@ -98,6 +110,7 @@ export function registerForYouNowRoutes(r: Router, app: App) {
     const { minutes } = await c.body(SetLeadTimeRequest);
     requireDataFolder(app);
     saveLeadTime(app.preferences, { minutes, source: "set" });
+    app.learnedLeadTimes.noteHandChange();
     return changed(app);
   });
 
@@ -106,7 +119,21 @@ export function registerForYouNowRoutes(r: Router, app: App) {
     requireFeature(app, FEATURE);
     requireDataFolder(app);
     resetLeadTime(app.preferences);
+    app.learnedLeadTimes.noteHandChange();
     return changed(app);
+  });
+
+  /** Use it: the waiting learned lead time becomes the Preference (source learned, with its evidence) on every Machine. */
+  r.post("/for-you-now/learned/:id/use", (c): ForYouNowSettings => {
+    requireFeature(app, FEATURE);
+    requireDataFolder(app);
+    return decideLearned(app, () => app.learnedLeadTimes.use(c.params.id!));
+  });
+
+  /** Reject: the lead time stays; the same value is offered again only on newer evidence. */
+  r.post("/for-you-now/learned/:id/reject", (c): ForYouNowSettings => {
+    requireFeature(app, FEATURE);
+    return decideLearned(app, () => app.learnedLeadTimes.reject(c.params.id!));
   });
 
   r.post("/for-you-now/interactions", async (c) => {
@@ -123,6 +150,8 @@ export function registerForYouNowRoutes(r: Router, app: App) {
   r.delete("/for-you-now/interactions", (): ClearedInteractionHistory => {
     requireFeature(app, FEATURE);
     const removed = app.interactionHistory.clear();
+    // The offer came from the history, so it goes with it; an approved lead time stays.
+    app.learnedLeadTimes.withdraw();
     changed(app);
     return { removed };
   });
@@ -131,6 +160,8 @@ export function registerForYouNowRoutes(r: Router, app: App) {
     requireFeature(app, FEATURE);
     const { on } = await c.body(ForYouNowLearningInput);
     app.interactionHistory.setLearning(on);
+    // Off, nothing is offered: a waiting offer is withdrawn. On again, the rule reads what the history still holds.
+    app.refreshLearnedLeadTime();
     return changed(app);
   });
 }

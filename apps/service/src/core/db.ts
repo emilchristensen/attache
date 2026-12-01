@@ -284,6 +284,13 @@ export const MIGRATIONS: readonly string[] = [
   create index heads_up_interactions_item on heads_up_interactions(item_key, event);
   create table for_you_now_machine (id integer primary key check (id = 1), learning integer not null, updated_at text not null);
   `,
+  // Spec #112: the learned lead time waiting for review (at most one), and the owner's rejections and hand changes the
+  // learning rule reads. This Machine's configuration, like the history they come from: never in the data folder.
+  `
+  create table learned_lead_time (id integer primary key check (id = 1), offer_id text not null, minutes integer not null, evidence text not null, offered_at text not null);
+  create table lead_time_rejections (id integer primary key, minutes integer not null, at text not null);
+  create table lead_time_hand_changes (id integer primary key, at text not null);
+  `,
 ];
 
 const fitsInNumber = (v: number | bigint): number | bigint => (typeof v === "bigint" && v <= BigInt(Number.MAX_SAFE_INTEGER) && v >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(v) : v);

@@ -79,6 +79,14 @@
   font-weight: 500;
   color: var(--attn-ink);
 }
+/* "1 to review": quiet words under the name, never the brass of a decision or a warning. */
+.settings-nav-note {
+  grid-column: 1;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  font-weight: 500;
+  color: var(--ink-3);
+}
 .settings-nav-chevron {
   display: none;
   grid-column: 2;
@@ -304,6 +312,43 @@
 /* Whole, on one line: a link split over two lines has a box whose middle a tap misses. */
 .lead-time-turn-on {
   white-space: nowrap;
+}
+/* A learned lead time waiting for review: a sunken panel, not brass, since it is not a decision the count holds. */
+.learned-lead-time {
+  display: grid;
+  gap: var(--s-2);
+  padding: var(--s-3);
+  background: var(--sunken);
+  border-radius: var(--r);
+}
+.learned-lead-time p {
+  margin: 0;
+}
+.learned-lead-time-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
+}
+.learned-lead-time-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  margin: 0;
+}
+.learned-lead-time-values div {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
+.learned-lead-time-values dt {
+  color: var(--ink-3);
+}
+.learned-lead-time-values dd {
+  margin: 0;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 /* Three digits and the spinner, no wider: the field holds minutes, not a sentence. */
 .lead-time-row input[type="number"] {

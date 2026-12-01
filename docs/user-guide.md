@@ -422,12 +422,22 @@ Changing your identity record still asks you to confirm it first.
 
 *Schedules and notifications* ends with **For you now**.
 While **Adaptive For you now** is off, it only says so, with a link to turn it on in Features; while it is on, it holds the meeting prep lead time, **Learn my timing** and **Clear history**, all described below.
-**Meeting prep lead time (minutes)** is how long before a meeting its prep comes into For you now, from 5 to 120 whole minutes, with where the value comes from beside it: **Default** (15 minutes) or **Set by you**.
+**Meeting prep lead time (minutes)** is how long before a meeting its prep comes into For you now, from 5 to 120 whole minutes, with where the value comes from beside it: **Default** (15 minutes), **Set by you**, or **Learned on** the day you approved a learned lead time.
 Type the minutes and select **Save lead time**, or press Enter; **Reset** returns it to the default.
 The lead time is a Preference: it is kept in your Brain, so it follows you to every Machine through Replication, but it is not a note, so it never shows in Recent saves or in search and cannot be reverted there.
 When two Machines change it before hearing of each other, the later save wins; a Reset on one Machine loses to a save another Machine made before the two replicated, so reset again if that happens.
 **Learn my timing** (on unless you switch it off) keeps the interaction history described under Home, on this Machine only; off, Attache records nothing on this Machine and your meeting prep lead time stays as it is.
-**Clear history** asks first, then deletes this Machine's history; your lead time stays, and no Inbox item, Draft or note changes.
+**Clear history** asks first, then deletes this Machine's history and any learned lead time waiting for review; your lead time stays, and no Inbox item, Draft or note changes.
+
+With **Learn my timing** on, Attache watches when you open meeting prep on this Machine.
+When you open it at about the same time before at least three meetings within a week, such as 28, 31 and 30 minutes before, it offers that lead time for your review, rounded to 5 minutes, in a card above the lead time.
+The card shows the lead time now, the learned one, and what it was learned from ("You opened prep 28, 31 and 30 minutes before three meetings since Monday"), with **Use it** and **Reject**.
+Nothing changes until you select **Use it**; the lead time then changes on every Machine, and its source reads **Learned on** that day.
+**Reject** keeps your lead time, and the same value is offered again only after three more meetings point to it.
+While an offer waits, **Settings** in the navigation and *Schedules and notifications* in its list say **1 to review**; it is not a decision, so it never adds to the count or lights the dot.
+Attache offers nothing while you have set the lead time yourself, for a week after you set or reset it, or when the times you open prep are scattered; it offers an earlier lead time only if you did not snooze meeting prep out of For you now that week.
+An approved lead time stays until you approve another or change it yourself; a later habit only brings a new offer.
+An offer belongs to the Machine that learned it, and it goes away by itself when you approve the same value on another Machine.
 With the feature off, meeting prep comes 15 minutes before a meeting and the lead time you set waits, unchanged, until you turn the feature back on.
 
 ### Jobs

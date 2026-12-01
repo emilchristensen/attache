@@ -5,7 +5,7 @@ import { AttentionDot } from "./AttentionDot.tsx";
 import { Icon } from "./icons.tsx";
 import { ScreenLink, spokenName } from "./ScreenLink.tsx";
 
-/** What waits under More, read out after its name: "1 sign-in needed, Replication blocked". */
+/** What needs the owner under More, which lights its dot: "1 sign-in needed, Replication blocked". */
 function moreNews(signals: NavSignals): string | null {
   const news = [signals.badges.connections?.label, signals.settingsWarning].filter(Boolean);
   return news.length ? news.join(", ") : null;
@@ -43,7 +43,8 @@ export function BottomBar({
         <span className="screen-label">Search</span>
       </button>
       {link(brain!.id)}
-      <button ref={moreRef} aria-label={spokenName("More", [news])} aria-haspopup="dialog" aria-expanded={moreOpen} aria-current={current && MORE_SCREENS.includes(current) ? "true" : undefined} onClick={onMore}>
+      {/* Settings' "1 to review" is read out with More's name but is not news: it never lights the dot. */}
+      <button ref={moreRef} aria-label={spokenName("More", [news, signals.settingsReview])} aria-haspopup="dialog" aria-expanded={moreOpen} aria-current={current && MORE_SCREENS.includes(current) ? "true" : undefined} onClick={onMore}>
         <Icon name="more" size={20} />
         <span className="screen-label">More</span>
         {news && <AttentionDot decorative />}

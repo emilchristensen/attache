@@ -57,6 +57,7 @@ import { releaseTarget } from "./platform/release-target.ts";
 import { trustedReleaseKeys } from "./release/trusted-keys.ts";
 import { UPDATES_EVENT, type UpdatesChangedEvent } from "@attache/contracts";
 import { InteractionHistory } from "./for-you-now/interaction-history.ts";
+import { LearnedLeadTimes } from "./for-you-now/learned-lead-times.ts";
 
 export interface AppOptions {
   stateDir?: string;
@@ -117,6 +118,8 @@ export class App {
   readonly inbox: Inbox;
   /** What the owner did with each Heads-up occurrence, on this Machine only (spec #112). */
   readonly interactionHistory: InteractionHistory;
+  /** The learned meeting prep lead time waiting for review on this Machine, and what the learning rule reads besides the history. */
+  readonly learnedLeadTimes: LearnedLeadTimes;
   /** Proposals, kept in the Brain so they replicate. */
   readonly proposals: Proposals;
   /** Meeting captures that arrive in the Brain on this Machine, each consolidated once. */
@@ -219,6 +222,7 @@ export class App {
     this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite() });
     this.captures = new CaptureArrivals({ db: this.db, log: this.log, clock: this.clock, dataRoot: () => this.memory.dataRoot, arrived: (rel) => queueCaptureConsolidation(this, rel) });
     this.preferences = new PreferenceStore({ dataRoot: () => this.memory.dataRoot, now: () => this.clock.now(), machine: () => this.machine.get(), log: this.log, onWrite: () => this.replication.noteWrite() });
+    this.learnedLeadTimes = new LearnedLeadTimes({ db: this.db, clock: this.clock, history: this.interactionHistory, preferences: this.preferences, featureOn: () => this.featureEnabled("adaptive-for-you-now") });
     // First, so a capture another Machine sent is recorded as theirs before anything looks for new captures.
     this.replication.onPulled((paths) => this.captures.pulled(paths));
     this.replication.onPulled((paths) => this.reindexPulled(paths));
@@ -227,9 +231,12 @@ export class App {
     this.replication.onPulled((paths) => {
       if (paths.some((p) => p.startsWith("deliverables/briefings/"))) this.bus.emit("event", { type: "briefing.created" });
     });
-    // Another Machine's lead time applies at the route's next answer; open Dashboards ask again.
+    // Another Machine's lead time applies at the route's next answer; open Dashboards ask again. An offer for the value
+    // the owner approved there is withdrawn here.
     this.replication.onPulled((paths) => {
-      if (paths.some(isPreferencePath)) this.bus.emit("event", { type: "for-you-now.changed" });
+      if (!paths.some(isPreferencePath)) return;
+      this.refreshLearnedLeadTime();
+      this.bus.emit("event", { type: "for-you-now.changed" });
     });
     this.replication.onMergeNotice((notices) => {
       if (raiseMergeNotices(this.inbox, notices, this.clock.now()).length) this.bus.emit("event", { type: "attention.changed" });
@@ -648,6 +655,25 @@ export class App {
       this.interactionHistory.forgetOld();
     } catch (e) {
       this.log.warn("Could not delete old events from the interaction history", { error: (e as Error).message });
+    }
+    try {
+      this.learnedLeadTimes.forgetOld();
+    } catch (e) {
+      this.log.warn("Could not delete old rejections and hand changes of the lead time", { error: (e as Error).message });
+    }
+    if (this.refreshLearnedLeadTime()) this.bus.emit("event", { type: "for-you-now.changed" });
+  }
+
+  /**
+   * Run the meeting prep learning rule and keep the waiting learned lead time in step. Never throws: a rule that cannot
+   * run is logged, and For you now goes on with the lead time in force. Returns whether the waiting offer changed.
+   */
+  refreshLearnedLeadTime(): boolean {
+    try {
+      return this.learnedLeadTimes.refresh();
+    } catch (e) {
+      this.log.warn("Could not run the meeting prep lead time rule", { error: (e as Error).message });
+      return false;
     }
   }
 

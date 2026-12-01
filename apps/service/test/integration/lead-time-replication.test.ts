@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { ForYouNowAnswer, ForYouNowSettings } from "@attache/contracts";
+import { ForYouNowAnswer, ForYouNowSettings, type AttentionItemView } from "@attache/contracts";
 import { brainFile } from "./harness.ts";
 import { startMachines, type TestMachine, type TestWorld } from "./machines.ts";
 import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-server.ts";
@@ -121,5 +121,53 @@ describe("the meeting prep lead time replicates", () => {
     await replicate(pc, mac);
     expect(await leadTime(mac)).toEqual({ minutes: 15, source: "default", updatedAt: null });
     expect(existsSync(join(mac.dataDir, LEAD_TIME_FILE))).toBe(false);
+  });
+});
+
+describe("a learned lead time across Machines", () => {
+  /** Move both Machines' clocks to `at`, running their Replication and housekeeping on the way. */
+  async function both(machines: TestMachine[], at: number) {
+    for (const m of machines) await m.clock.advance(at - m.clock.now().getTime());
+  }
+
+  /** `m` opens the prep for meeting `id` from its Inbox. */
+  async function openPrep(m: TestMachine, id: string) {
+    const { items } = await m.get<{ items: AttentionItemView[] }>("/attention?state=open");
+    const item = items.find((i) => i.key === `gcal:${id}`);
+    expect(item?.kind).toBe("meeting_prep");
+    expect((await m.call("POST", `/attention/${item!.id}/decision`, { decision: "start" })).status).toBe(200);
+  }
+
+  it("withdraws a waiting offer for the value the owner approved on the other Machine", async () => {
+    const [mac, pc] = await twoMachines();
+    const base = mac.clock.now().getTime();
+    // Six meetings starting a minute apart, so the clocks move little: Mac opens the first three's prep 30 minutes
+    // early, PC the last three's.
+    const meetings = Array.from({ length: 6 }, (_, i) => ({ id: `m${i + 1}`, start: base + (40 + i) * MINUTE }));
+    scenario.gcal.events = meetings.map((m) => ({
+      id: m.id,
+      summary: `Check-in ${m.id}`,
+      start: { dateTime: new Date(m.start).toISOString() },
+      end: { dateTime: new Date(m.start + 15 * MINUTE).toISOString() },
+      attendees: [{ email: "alex@example.com", self: true, responseStatus: "accepted" }, { email: "nora@client.example", displayName: "Nora Lind", responseStatus: "accepted" }],
+    }));
+    await mac.post("/setup/identity", { name: "Alex", email: "alex@example.com", confirm: true });
+    expect((await mac.post("/connections/gcal/configure", { method: "claude-ai", fields: {} })).test).toMatchObject({ ok: true });
+    const { job } = await mac.post("/connections/gcal/refresh");
+    expect((await mac.waitJob(job.id)).job.status).toBe("succeeded");
+    await replicate(mac, pc);
+    for (const [i, meeting] of meetings.entries()) {
+      await both([mac, pc], meeting.start - 30 * MINUTE);
+      await openPrep(i < 3 ? mac : pc, meeting.id);
+    }
+    const learned = async (m: TestMachine) => ForYouNowSettings.parse(await m.get("/for-you-now/settings")).learned;
+    // Each Machine learned from its own history only.
+    const macOffer = await learned(mac);
+    expect(macOffer).toMatchObject({ minutes: 30 });
+    expect(await learned(pc)).toMatchObject({ minutes: 30 });
+
+    await mac.post(`/for-you-now/learned/${macOffer!.id}/use`);
+    await replicate(mac, pc);
+    expect(ForYouNowSettings.parse(await pc.get("/for-you-now/settings"))).toMatchObject({ leadTime: { minutes: 30, source: "learned" }, learned: null });
   });
 });
