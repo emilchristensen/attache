@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 /**
  * Noise and Signal rules (ADR 0009): the shared condition vocabulary.
  *
@@ -172,4 +174,21 @@ export interface RulesAuditView {
   caughtOn: { thisMachine: boolean; machine: { id: string; name: string } | null };
   /** How long the caught list keeps an entry. */
   keptDays: number;
+}
+
+/**
+ * `PUT /rules/:id`: new words (the note's title), new conditions in the one-line
+ * form a rule note writes (`sender is \`news@shop.example\``), or both.
+ */
+export const RuleEditInput = z
+  .object({
+    words: z.string().trim().min(1).max(300).optional(),
+    conditions: z.string().trim().min(1).max(2000).optional(),
+  })
+  .refine((x) => x.words !== undefined || x.conditions !== undefined, { message: "Give the rule new words, new conditions or both." });
+export type RuleEditInput = z.infer<typeof RuleEditInput>;
+
+/** `PUT /rules/:id`: the rule as the Audit lists it after the change. */
+export interface RuleEditAnswer {
+  rule: RuleAuditEntry;
 }

@@ -13,6 +13,7 @@ import { RankingNote, SearchResultRow } from "../components/SearchField.tsx";
 import { brainHref, brainPlace, collection, COLLECTIONS, type BrainPlace } from "../brain.ts";
 import { NoteReader } from "./NoteReader.tsx";
 import { RecentSaves } from "./RecentSaves.tsx";
+import { Audit } from "./Audit.tsx";
 import { RecentlyAdded } from "./RecentlyAdded.tsx";
 import { useRebuildIndex } from "./RebuildIndex.tsx";
 
@@ -35,6 +36,7 @@ const BRAIN_RESULTS = 50;
 const QUERY_TO_ADDRESS_MS = 250;
 const VIEWS = [
   { id: "library", label: "Library" },
+  { id: "audit", label: "Audit" },
   { id: "recent", label: "Recent saves" },
 ] as const;
 const VIEW_PANEL = "brain-view";
@@ -89,7 +91,7 @@ function NoteList({ place, onPick }: { place: LibraryPlace; onPick: () => void }
   if (list.loading && !list.data) return <Loading label={`Loading ${c.label.toLowerCase()}`} />;
   if (list.error) return <ErrorState error={list.error} retry={list.reload} title={`${c.label} could not load`} />;
   if (!list.data?.length)
-    return <Empty title={`No ${c.label.toLowerCase()} yet`}>{c.id === "import" ? "Import a folder from Connections or Setup." : c.folder ? "Notes appear here when a Harness saves them." : "Nothing here yet."}</Empty>;
+    return <Empty title={`No ${c.label.toLowerCase()} yet`}>{c.id === "import" ? "Import a folder from Connections or Setup." : c.id === "rule" ? "Rule notes you write in memory/rules/ appear here. The Audit shows what each one keeps out." : c.folder ? "Notes appear here when a Harness saves them." : "Nothing here yet."}</Empty>;
   return (
     <ul className="note-list" aria-label={c.label}>
       {list.data.map((d) => {
@@ -248,10 +250,10 @@ export function BrainView() {
     if (place.view === "library") navigate(brainHref({ ...place, q: "" }), { replace: true });
     document.getElementById(BRAIN_SEARCH_ID)?.focus();
   };
-  const selectView = (view: "library" | "recent") => {
+  const selectView = (view: BrainPlace["view"]) => {
     // The view shown already keeps its collection, note and filter.
     if (view === place.view) return;
-    navigate(view === "recent" ? brainHref({ view }) : brainHref({ view, q: query }));
+    navigate(view === "library" ? brainHref({ view, q: query }) : brainHref({ view }));
   };
   return (
     <div className="page brain">
@@ -262,7 +264,7 @@ export function BrainView() {
       <BrainSearch q={q} onChange={setQ} />
       <Tabs label="Brain views" tabs={VIEWS} selected={place.view} onSelect={selectView} panelId={VIEW_PANEL} />
       <div id={VIEW_PANEL} role="tabpanel" aria-labelledby={tabId(VIEW_PANEL, place.view)} className="brain-view">
-        {place.view === "recent" ? <RecentSaves show={place.show} /> : <Library place={place} onClear={clear} recentlyAdded={cfg.data?.features.capture ?? false} />}
+        {place.view === "recent" ? <RecentSaves show={place.show} /> : place.view === "audit" ? <Audit rule={place.rule} /> : <Library place={place} onClear={clear} recentlyAdded={cfg.data?.features.capture ?? false} />}
       </div>
     </div>
   );

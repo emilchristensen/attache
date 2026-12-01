@@ -6,6 +6,7 @@ export const COLLECTIONS = [
   { id: "project", label: "Projects", one: "Project", query: "area=memory&type=project", folder: "projects" },
   { id: "decision", label: "Decisions", one: "Decision", query: "area=memory&type=decision", folder: "decisions" },
   { id: "note", label: "Notes", one: "Note", query: "area=memory&type=note", folder: "notes" },
+  { id: "rule", label: "Rules", one: "Rule", query: "area=memory&type=rule", folder: "rules" },
   { id: "import", label: "Imported", one: "Imported note", query: "area=import", folder: null },
   { id: "evidence", label: "Evidence", one: "Evidence", query: "area=evidence", folder: null },
   { id: "deliverables", label: "Deliverables", one: "Deliverable", query: "area=deliverables", folder: null },
@@ -56,10 +57,13 @@ export function filterChanges(changes: readonly RecentChangeView[], filter: Rece
 /** Where the owner is in the Brain, as the address says. */
 export type BrainPlace =
   | { view: "library"; collection: CollectionId; root: string; path: string | null; q: string }
-  | { view: "recent"; show: RecentFilter };
+  | { view: "recent"; show: RecentFilter }
+  /** The Audit, with the path of the rule note it has open. */
+  | { view: "audit"; rule: string | null };
 
 export function brainPlace(path: string, search: URLSearchParams): BrainPlace {
   if (path === "/brain/recent") return { view: "recent", show: recentFilterAt(search) };
+  if (path === "/brain/audit") return { view: "audit", rule: search.get("rule") || null };
   const note = search.get("path");
   const tab = search.get("tab");
   const fromNote = note ? collectionOf(note) : null;
@@ -68,13 +72,18 @@ export function brainPlace(path: string, search: URLSearchParams): BrainPlace {
 }
 
 /** What `brainHref` takes: a view, and for the Library any of its parts. */
-export type BrainLink = { view: "recent"; show?: RecentFilter } | { view: "library"; collection?: CollectionId; root?: string; path?: string | null; q?: string };
+export type BrainLink = { view: "recent"; show?: RecentFilter } | { view: "audit"; rule?: string | null } | { view: "library"; collection?: CollectionId; root?: string; path?: string | null; q?: string };
 
-/** The address of a place in the Brain: `/brain?root=&path=&tab=&q=`, or `/brain/recent?show=`. */
+/** Where each Brain view lives. */
+const VIEW_PATHS: Readonly<Record<BrainLink["view"], string>> = { library: "/brain", recent: "/brain/recent", audit: "/brain/audit" };
+
+/** The address of a place in the Brain: `/brain?root=&path=&tab=&q=`, `/brain/recent?show=` or `/brain/audit?rule=`. */
 export function brainHref(link: BrainLink): string {
   const params = new URLSearchParams();
   if (link.view === "recent") {
     if (link.show && link.show !== "all") params.set("show", link.show);
+  } else if (link.view === "audit") {
+    if (link.rule) params.set("rule", link.rule);
   } else {
     if (link.path) {
       params.set("root", link.root ?? "data");
@@ -85,7 +94,7 @@ export function brainHref(link: BrainLink): string {
     if (q) params.set("q", q);
   }
   const search = params.toString();
-  return `${link.view === "recent" ? "/brain/recent" : "/brain"}${search ? `?${search}` : ""}`;
+  return `${VIEW_PATHS[link.view]}${search ? `?${search}` : ""}`;
 }
 
 /** What the Library's source button opens: a file Attache indexes, at the cited lines, or a web page. */

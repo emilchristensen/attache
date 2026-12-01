@@ -1,8 +1,20 @@
-import { useCallback, useState, type FocusEvent, type PointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FocusEvent, type PointerEvent } from "react";
 
 /** The value of `attribute` on the closest element at or above `target`, or null. */
 function placeOf(target: EventTarget | null, attribute: string): string | null {
   return target instanceof Element ? (target.closest(`[${attribute}]`)?.getAttribute(attribute) ?? null) : null;
+}
+
+/**
+ * Calls `left` once the keyboard focus is no longer inside `element` because a render removed the focused control
+ * (Start working giving way to Continue): the focus goes with it, and React passes on no blur for it.
+ */
+function watchFocusRemoved(element: HTMLElement, left: () => void): MutationObserver {
+  const observer = new MutationObserver(() => {
+    if (!element.contains(document.activeElement)) left();
+  });
+  observer.observe(element, { childList: true, subtree: true });
+  return observer;
 }
 
 /**
@@ -14,9 +26,26 @@ function placeOf(target: EventTarget | null, attribute: string): string | null {
 export function useHold(attribute: string) {
   const [pointer, setPointer] = useState<string | null | false>(false);
   const [focus, setFocus] = useState<string | null | false>(false);
-  const onBlur = useCallback((e: FocusEvent<HTMLElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(false);
+  const watch = useRef<MutationObserver | null>(null);
+  const focusLeft = useCallback(() => {
+    watch.current?.disconnect();
+    watch.current = null;
+    setFocus(false);
   }, []);
+  useEffect(() => () => watch.current?.disconnect(), []);
+  const onFocus = useCallback(
+    (e: FocusEvent<HTMLElement>) => {
+      watch.current ??= watchFocusRemoved(e.currentTarget, focusLeft);
+      setFocus(placeOf(e.target, attribute));
+    },
+    [attribute, focusLeft],
+  );
+  const onBlur = useCallback(
+    (e: FocusEvent<HTMLElement>) => {
+      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) focusLeft();
+    },
+    [focusLeft],
+  );
   const onPointer = useCallback((e: PointerEvent<HTMLElement>) => setPointer(placeOf(e.target, attribute)), [attribute]);
   return {
     held: pointer !== false || focus !== false,
@@ -27,7 +56,7 @@ export function useHold(attribute: string) {
       onPointerEnter: onPointer,
       onPointerOver: onPointer,
       onPointerLeave: () => setPointer(false),
-      onFocus: (e: FocusEvent<HTMLElement>) => setFocus(placeOf(e.target, attribute)),
+      onFocus,
       onBlur,
     },
   };
