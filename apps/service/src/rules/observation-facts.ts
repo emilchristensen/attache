@@ -12,6 +12,8 @@ export type RuleFacts = Readonly<Record<string, string | readonly string[] | boo
 
 const text = (v: unknown): string | undefined => (typeof v === "string" && v.trim() ? v.trim() : undefined);
 const texts = (...vs: unknown[]): string[] => vs.map(text).filter((v): v is string => v !== undefined);
+const flag = (v: unknown): boolean | undefined => (typeof v === "boolean" ? v : undefined);
+const list = (v: unknown): string[] | undefined => (Array.isArray(v) ? texts(...v) : undefined);
 
 /** The facts each source's connector puts in an observation today (see `connectors/<source>.ts`). */
 export function observationFacts(source: RuleSource, o: Observation): RuleFacts {
@@ -20,23 +22,23 @@ export function observationFacts(source: RuleSource, o: Observation): RuleFacts 
   switch (source) {
     case "gmail": {
       const sender = o.author ? emailAddress(o.author) : undefined;
-      return { ...common, thread: o.externalId, sender, sender_domain: sender?.includes("@") ? sender.slice(sender.lastIndexOf("@") + 1) : undefined };
+      return { ...common, thread: o.externalId, sender, sender_domain: sender?.includes("@") ? sender.slice(sender.lastIndexOf("@") + 1) : undefined, category: text(d.category) };
     }
     case "slack": {
       const channel = text(d.channel);
       // A thread is its channel and its first message's time; a direct message has no thread of its own, so it is its message.
       const threadTs = text(d.threadTs) ?? text(d.ts);
       const name = text(d.channelName);
-      return { ...common, thread: channel && threadTs ? `${channel}:${threadTs}` : o.externalId, person: texts(d.user, d.userName, o.author), channel: texts(channel, name, name ? `#${name}` : undefined) };
+      return { ...common, thread: channel && threadTs ? `${channel}:${threadTs}` : o.externalId, person: texts(d.user, d.userName, o.author), channel: texts(channel, name, name ? `#${name}` : undefined), bot: flag(d.bot), dm: flag(d.dm) };
     }
     case "github":
-      return { ...common, item: o.externalId, author: o.author, repository: text(d.repo), label: Array.isArray(d.labels) ? texts(...d.labels) : undefined };
+      return { ...common, item: o.externalId, author: o.author, repository: text(d.repo), label: list(d.labels), bot: flag(d.authorIsBot) };
     case "jira":
-      return { ...common, item: o.externalId, project: jiraProjectOf(o) };
+      return { ...common, item: o.externalId, project: jiraProjectOf(o), issue_type: text(d.issueType), label: list(d.labels), reporter: texts(d.reporter, d.reporterId) };
     case "confluence":
       return { ...common, item: o.externalId, space: text(d.space), author: o.author };
     case "gcal":
-      return { ...common, organiser: o.author };
+      return { ...common, organiser: o.author, series: text(d.seriesId) };
   }
 }
 

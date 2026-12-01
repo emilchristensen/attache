@@ -129,6 +129,31 @@ describe("Gmail adapter contract (claude.ai Gmail connector)", () => {
     expect(calls("get_thread").map((c) => c.args)).toEqual(["t1", "t2", "t3"].map((threadId) => ({ threadId, messageFormat: "MINIMAL" })));
   });
 
+  it("category: the inbox tab Gmail filed the thread under, from its latest message's category label", async () => {
+    currentConnectorInbox([
+      thread("t1", [m("a", "DSB <dsb@mail.dsb.example>", 3, ["INBOX", "UNREAD", "CATEGORY_PROMOTIONS"])]),
+      thread("t2", [m("b", "notifications@hr.example", 2, ["INBOX", "CATEGORY_UPDATES"])]),
+      thread("t3", [m("c", "friend@social.example", 2, ["INBOX", "CATEGORY_SOCIAL"])]),
+      thread("t4", [m("d", "list@forum.example", 2, ["INBOX", "CATEGORY_FORUMS"])]),
+      thread("t5", [m("e", "mia@client.example", 4, ["INBOX", "CATEGORY_PERSONAL"]), m("f", SELF, 1, ["SENT"])]),
+      thread("t6", [m("g", "bob@client.example", 2, ["INBOX"])]),
+    ]);
+    const r = await gmailAdapter.refresh!(ctx());
+    const category = (id: string) => r.observations.find((o) => o.externalId === id)!.data.category;
+    expect(["t1", "t2", "t3", "t4", "t5", "t6"].map(category)).toEqual(["Promotions", "Updates", "Social", "Forums", "Primary", null]);
+  });
+
+  it("reading the category adds no message body to an observation", async () => {
+    const body = "Dear Alex, the full body of this message";
+    onTool(claude, SERVER, "search_threads", () => jsonAnswer({ threads: [{ id: "t1", messages: [{ id: "a", threadId: "t1", sender: "dsb@mail.dsb.example", subject: "Sale" }] }] }));
+    // A connector that answered more than the format asked for: its body and HTML never reach the observation.
+    onTool(claude, SERVER, "get_thread", () => jsonAnswer({ ...thread("t1", [m("a", "dsb@mail.dsb.example", 3, ["INBOX", "CATEGORY_PROMOTIONS"], "Sale")]), messages: [{ ...m("a", "dsb@mail.dsb.example", 3, ["INBOX", "CATEGORY_PROMOTIONS"], "Sale"), threadId: "t1", plaintextBody: body, htmlBody: `<p>${body}</p>` }] }));
+    const r = await gmailAdapter.refresh!(ctx());
+    expect(calls("get_thread").map((c) => c.args.messageFormat)).toEqual(["MINIMAL"]);
+    expect(r.observations[0]!.data.category).toBe("Promotions");
+    expect(JSON.stringify(r.observations)).not.toContain("full body");
+  });
+
   it("a thread whose details cannot be read stays unread coverage, not a silent drop", async () => {
     currentConnectorInbox([thread("t1", [m("a", "mia@client.example", 3, ["INBOX"])]), thread("t2", [m("b", "bob@client.example", 2, ["INBOX"])])]);
     onTool(claude, SERVER, "get_thread", (a) => (a.threadId === "t2" ? { text: "Backend unavailable 503", isError: true } : jsonAnswer(thread("t1", [m("a", "mia@client.example", 3, ["INBOX"])]))));

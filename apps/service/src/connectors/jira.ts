@@ -33,6 +33,12 @@ export interface JiraIssue {
   priority: string | null;
   assignee: string | null;
   project: string | null;
+  /** The issue type's name, e.g. "Bug". */
+  issueType: string | null;
+  labels: string[];
+  /** The reporter's display name, and their account id when the view gives one. */
+  reporter: string | null;
+  reporterId: string | null;
 }
 
 type DueCategory = "overdue" | "due" | "open";
@@ -64,8 +70,15 @@ export function normalizeIssue(raw: unknown): JiraIssue | null {
     priority: typeof f.priority === "string" ? f.priority : str(pick(f.priority, "name")),
     assignee: typeof f.assignee === "string" ? f.assignee : str(pick(f.assignee, "displayName")),
     project: typeof f.project === "string" ? f.project : str(pick(f.project, "key")),
+    issueType: nameOf(f.issuetype ?? f.issueType),
+    labels: Array.isArray(f.labels) ? f.labels.filter((l): l is string => typeof l === "string" && l.trim() !== "") : [],
+    reporter: typeof f.reporter === "string" ? f.reporter : str(pick(f.reporter, "displayName")),
+    reporterId: str(pick(f.reporter, "accountId")),
   };
 }
+
+/** A field the REST view gives as `{ name }` and the compact view as a plain string. */
+const nameOf = (v: unknown): string | null => (typeof v === "string" ? v : str(pick(v, "name")));
 
 export function dueCategory(duedate: string | null | undefined, today: string): DueCategory {
   if (!duedate) return "open";

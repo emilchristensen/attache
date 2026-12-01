@@ -63,8 +63,8 @@ function snapshots(): Map<string, string> {
 }
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
-function addThread(id: string, from: string, subject: string) {
-  scenario.gmail.threads.set(id, [{ id: `${id}m1`, from, subject, labels: ["INBOX", "UNREAD", "IMPORTANT"], at: clock.now().getTime() - HOUR }]);
+function addThread(id: string, from: string, subject: string, labels: string[] = []) {
+  scenario.gmail.threads.set(id, [{ id: `${id}m1`, from, subject, labels: ["INBOX", "UNREAD", "IMPORTANT", ...labels], at: clock.now().getTime() - HOUR }]);
 }
 
 describe("Noise rules at intake", () => {
@@ -147,5 +147,21 @@ describe("Noise rules at intake", () => {
   it("names this Machine as the one whose caught list holds the matches when it reads the Connections", async () => {
     const view = await audit();
     expect(view.caughtOn).toMatchObject({ thisMachine: true, machine: { name: expect.any(String) } });
+  });
+
+  it("a Noise rule on Gmail's Promotions category keeps a promotion out and lets a primary email in", async () => {
+    const { relPath } = writeRuleNote(svc.app.memory, { words: "Gmail: marketing emails", kind: "noise", source: "gmail", conditions: [{ field: "category", op: "is", value: "Promotions" }], origin: "typed" }, "user");
+    addThread("thr6", "Rail Offers <offers@rail.example>", "Winter fares are here", ["CATEGORY_PROMOTIONS"]);
+    addThread("thr7", "Eva Holm <eva@partner.example>", "Workshop agenda", ["CATEGORY_PERSONAL"]);
+
+    await refreshGmail();
+
+    const open = await openTitles();
+    expect(open).not.toContainEqual(expect.stringContaining("Winter fares"));
+    expect(open).toContainEqual(expect.stringContaining("Workshop agenda"));
+    expect(snapshots().get(dayOf(clock.now()))).not.toContain("Winter fares");
+    const marketing = (await audit()).rules.find((r) => r.relPath === relPath)!;
+    expect(marketing).toMatchObject({ rule: { conditions: [{ field: "category", op: "is", value: "Promotions" }] }, matches: 1, warnings: [] });
+    expect(marketing.caught).toEqual([expect.objectContaining({ from: "offers@rail.example", subject: "Winter fares are here" })]);
   });
 });

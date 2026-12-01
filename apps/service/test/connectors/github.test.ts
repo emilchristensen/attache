@@ -87,6 +87,23 @@ describe("GitHub adapter contract", () => {
     expect(s.coverage.state).toBe("empty");
   });
 
+  it("bot author: GitHub's account type, or an app's [bot] login, marks the author as a bot", async () => {
+    fx.route("GET", "/search/issues", () => ({
+      json: {
+        items: [pr(1, { user: { login: "mia", type: "User" } }), pr(2, { user: { login: "renovate", type: "Bot" } }), pr(3, { user: { login: "dependabot[bot]" } }), pr(4, { user: undefined })],
+        incomplete_results: false,
+      },
+    }));
+    fx.route("GET", /^\/repos\/acme\/web\/pulls\/\d+$/, () => ({ json: { head: { sha: "sha" } } }));
+    const s = await githubAdapter.refresh!(ctx());
+    expect(s.observations.map((o) => [o.externalId, o.data.authorIsBot])).toEqual([
+      ["acme/web#1", false],
+      ["acme/web#2", true],
+      ["acme/web#3", true],
+      ["acme/web#4", false],
+    ]);
+  });
+
   it("empty result: a successful zero is 'empty', distinct from failure", async () => {
     fx.route("GET", "/search/issues", () => ({ json: { items: [], incomplete_results: false } }));
     const s = await githubAdapter.refresh!(ctx());
