@@ -26,7 +26,7 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser }) => {
   buildAll();
-  stack = await startStack();
+  stack = await startStack({ zone: "Europe/Copenhagen" });
   journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: "Europe/Copenhagen" });
   const page = await journeys.newPage();
   await page.goto(stack.pairUrl());

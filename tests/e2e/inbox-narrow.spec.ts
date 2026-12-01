@@ -38,7 +38,7 @@ const notePath = (n: number) => `Orion/orion-regional-migration-${n}.md`;
 
 test.beforeAll(async ({ browser }) => {
   buildAll();
-  stack = await startStack();
+  stack = await startStack({ zone: "UTC" });
   mkdirSync(join(stack.vaultDir, "Orion"), { recursive: true });
   DEADLINES.forEach((title, i) => {
     const n = i + 1;

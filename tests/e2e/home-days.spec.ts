@@ -36,7 +36,7 @@ test.beforeAll(async ({ browser }) => {
   const zone = morningZone();
   // Late in the UTC day the morning zone is already tomorrow: the vault's deadlines count from its date, so the task
   // due tomorrow is not due today in the browser, and the quiet day stays quiet at any hour.
-  stack = await startStack({ vaultToday: new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date()) });
+  stack = await startStack({ zone });
   journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: zone, viewport: DESKTOP });
   const page = await journeys.newPage();
   await page.goto(stack.pairUrl());

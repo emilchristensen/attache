@@ -80,11 +80,19 @@ export function buildAll() {
   if (!existsSync(join(ROOT, "apps/web/dist/index.html")) || process.env.ATTACHE_E2E_REBUILD_WEB !== "0") execFileSync(NODE, [VITE, "build"], { cwd: join(ROOT, "apps/web"), stdio: "ignore" });
 }
 
+/** The zone a browser context runs in when a spec names none: this machine's, as Playwright leaves it. */
+export const HOST_ZONE = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+/** Today's date (YYYY-MM-DD) in the IANA zone `zone`. */
+export function todayIn(zone: string): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: zone }).format(new Date());
+}
+
 /**
- * The fixture vault: a project with one task due tomorrow and one overdue, counted from `today` (YYYY-MM-DD; today in
- * UTC when left out). A spec whose browser is in another zone passes that zone's date, so "tomorrow" is tomorrow there.
+ * The fixture vault: a project with one task due tomorrow and one overdue, counted from `today` (YYYY-MM-DD), the date
+ * in the zone the spec's browser runs in, so "tomorrow" is tomorrow there at any hour of the run.
  */
-export function makeVault(dir: string, today = new Date().toISOString().slice(0, 10)) {
+export function makeVault(dir: string, today: string) {
   const day = (o: number) => new Date(Date.parse(`${today}T12:00:00Z`) + o * 86_400_000).toISOString().slice(0, 10);
   mkdirSync(join(dir, "Projects"), { recursive: true });
   mkdirSync(join(dir, "People"), { recursive: true });
@@ -92,13 +100,18 @@ export function makeVault(dir: string, today = new Date().toISOString().slice(0,
   writeFileSync(join(dir, "People/Priya Shah.md"), "# Priya Shah\n\nEngineering manager for billing. Prefers written updates on Mondays.\n");
 }
 
-export async function startStack(opts: { updates?: UpdatesOptions; vaultToday?: string } = {}): Promise<Stack> {
+/**
+ * `zone` is the IANA zone the spec's browser runs in (its `timezoneId`; this machine's when it names none). The vault
+ * counts its deadlines from today there: late in the UTC day a browser east of UTC is already tomorrow, and a vault
+ * counted in UTC would have its task "due tomorrow" due today in that browser.
+ */
+export async function startStack(opts: { updates?: UpdatesOptions; zone?: string } = {}): Promise<Stack> {
   // A space and non-ASCII letters in every path, as in many owners' home folders.
   const stateDir = mkdtempSync(join(tmpdir(), "attache-e2e-state æøå-"));
   const base = mkdtempSync(join(tmpdir(), "attache-e2e æøå-"));
   const dataDir = join(base, "Attache");
   const vaultDir = join(base, "vault");
-  makeVault(vaultDir, opts.vaultToday);
+  makeVault(vaultDir, todayIn(opts.zone ?? HOST_ZONE));
   const agentHome = join(base, "home");
   mkdirSync(join(agentHome, ".claude"), { recursive: true });
   writeFileSync(join(agentHome, ".claude", "settings.json"), JSON.stringify({ hooks: { PreToolUse: [{ matcher: "Bash", hooks: [{ type: "command", command: "rtk hook claude" }] }] } }, null, 2));

@@ -21,7 +21,7 @@ const isOpenList = (url: URL) => url.pathname === "/api/v1/attention" && url.sea
 
 test.beforeAll(async ({ browser }) => {
   buildAll();
-  stack = await startStack();
+  stack = await startStack({ zone: "Europe/Copenhagen" });
   journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: "Europe/Copenhagen" });
   const page = await journeys.newPage();
   await page.goto(stack.pairUrl());
