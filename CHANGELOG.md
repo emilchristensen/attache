@@ -4,6 +4,36 @@ What changed in each version of Attache, newest first.
 Each section is that release's notes: the release workflow copies it into the GitHub release and into the signed manifest, which the Dashboard shows under What changed.
 Write it for owners, in the words of `GLOSSARY.md`.
 
+## 0.7.0-beta.3
+
+A Machine on 0.7.0-beta.1 or later that follows the Beta channel installs this release as an Update, with no installer to run.
+On an earlier version, run the installer for your platform over your existing install.
+
+### What's new
+
+**Dismiss the line about the last Update.**
+The line under the masthead that says an Update finished, or was rolled back, now has Dismiss.
+This browser remembers it per Update, so the next one still shows, and Settings still tells it under Updates.
+Lines that wait for you, such as Install or Restart now, stay until you act on them.
+
+### Fixed
+
+**Meaning-based search gets past a very long passage.**
+A passage holding one very long line, such as a 1 MB blob pasted into an agent session, stopped meaning-based search from building vectors for everything after it, and search fell back to keywords.
+Attache now reads any passage up to the length the model uses.
+A passage the model still cannot read is found by keywords only, named in the service log, and tried again at the next start.
+
+### Installing
+
+| Platform | File |
+| --- | --- |
+| macOS (Apple silicon) | `Attache-Installer-0.7.0-beta.3-macos-arm64.command`: double-click it |
+| Linux (x86_64 with systemd) | `Attache-Installer-0.7.0-beta.3-linux-x64.sh`: run it with `sh` |
+| Windows 10 or 11 (x86_64) | `Attache-Installer-0.7.0-beta.3-windows-x64.cmd`: double-click it |
+
+The installers are not code-signed by Apple or Microsoft, so macOS may ask you to right-click the installer and choose **Open** the first time, and Windows SmartScreen may ask you to confirm.
+`SHA256SUMS` lists the checksum of every file.
+
 ## 0.7.0-beta.2
 
 A Machine on 0.7.0-beta.1 that follows the Beta channel installs this release as an Update, with no installer to run.
