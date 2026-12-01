@@ -215,6 +215,12 @@ describe("Heads-up occurrence ids", () => {
     expect(meetingPrepOccurrence(handover, { now: Date.parse("2026-11-18T10:00:00Z"), meetingPrepLeadMs: DEFAULT_MEETING_PREP_LEAD_MS })).toMatchObject({ occurrenceId: drawn.occurrenceId, inWindow: false });
   });
 
+  it("says a meeting prep occurrence was outside For you now's window when its prep was already read", () => {
+    const handover = prep("handover", "2026-11-18T09:12:00Z", { startedAt: "2026-11-18T08:30:00Z" });
+    expect(decide([handover]).entries).toEqual([]);
+    expect(meetingPrepOccurrence(handover, { now: Date.parse(NOW), meetingPrepLeadMs: DEFAULT_MEETING_PREP_LEAD_MS }).inWindow).toBe(false);
+  });
+
   it("gives different ids for different items with the same reason", () => {
     const [a, b] = idOf([prep("a"), prep("b")]);
     expect(a).not.toBe(b);

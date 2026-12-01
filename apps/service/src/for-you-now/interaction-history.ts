@@ -75,7 +75,7 @@ export class InteractionHistory {
   /**
    * Record an Inbox decision against the occurrence current for its item: for meeting prep, the meeting's, whether
    * or not For you now showed it yet; otherwise the newest occurrence this Machine showed whose reason has not ended.
-   * Returns the event, or null when there is nothing to record.
+   * `item` is the item as it was before the decision. Returns the event, or null when there is nothing to record.
    */
   recordDecision(item: AttentionItemView, decision: InboxDecisionKind): HeadsUpInteraction | null {
     const event = DECISION_EVENTS[decision];

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
 import { HeadsUpRecorder, type ClientInteraction, type RecordedEntry } from "./heads-up-recorder.ts";
 
-/** How long newly shown entries wait to go out together, so a draw costs no request of its own. */
+/** How long entries opened in place wait to go out together. A draw sends at once: a decision made the moment an entry appears is recorded only against an occurrence the service already heard was shown. */
 const SEND_AFTER_MS = 2000;
 /** A row counts as on screen once this much of it shows. */
 const ON_SCREEN_RATIO = 0.5;
@@ -66,8 +66,8 @@ export function useHeadsUpRecording(enabled: boolean, entries: readonly Recorded
   useEffect(() => {
     if (!enabled || !recorder.current) return;
     recorder.current.draw(entries);
-    later();
-  }, [enabled, entries, later]);
+    flush(false);
+  }, [enabled, entries, flush]);
 
   // Which rows are on screen; observed again whenever the rows change.
   useEffect(() => {

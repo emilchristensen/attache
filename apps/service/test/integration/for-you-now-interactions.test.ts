@@ -152,6 +152,18 @@ describe("interaction history from decisions", () => {
     ]);
   });
 
+  it("does not count snoozing prep already read as snoozed out of For you now, though its meeting is in the window", async () => {
+    // The review's prep was read at 12:30, so For you now leaves it out once its lead time begins at 12:45.
+    await moveTo("2026-11-18T12:50:00.000Z");
+    expect((await forYouNow()).some((e) => e.itemKey === "gcal:review")).toBe(false);
+    await decide(await itemByKey("gcal:review"), "snooze");
+    const review = headsUpOccurrenceId({ itemKey: "gcal:review", reason: "meeting-prep", about: "2026-11-18T13:00:00.000Z" });
+    expect((await history()).filter((e) => e.occurrenceId === review).map((e) => [e.event, e.inForYouNow])).toEqual([
+      ["started", false],
+      ["snoozed", false],
+    ]);
+  });
+
   it("records a decision made in the Inbox on an item For you now shows, against its current occurrence", async () => {
     const task = await itemByTitle("Send the agenda");
     const agenda = (await forYouNow()).find((e) => e.itemId === task.id)!;

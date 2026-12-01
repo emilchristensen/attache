@@ -7,6 +7,8 @@
  * on its own.
  */
 import { test, expect, type Page, type Route } from "@playwright/test";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
 import type { HeadsUpInteraction, InteractionHistoryView } from "@attache/contracts";
 import { api, JourneyBrowser, nextFrames } from "./browser.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
@@ -295,6 +297,24 @@ test("with Adaptive For you now on, the Dashboard tells the service what For you
   await expect(forYou(page).getByRole("heading", { name: "For you now" })).toBeVisible();
   await page.goto(`${stack.url}/settings`);
   expect(sent).toEqual([]);
+});
+
+test("with Adaptive For you now on, Done the moment an entry appears is recorded against what For you now showed", async () => {
+  const page = await journeys.open("/");
+  await setAdaptive(page, true);
+  // A task due today: not meeting prep, so the service holds a decision on it against the occurrence the Dashboard said it showed.
+  const today = new Date().toLocaleDateString("sv-SE", { timeZone: "Europe/Copenhagen" });
+  writeFileSync(join(stack.vaultDir, "Projects/Handouts.md"), `# Handouts\n\n## Tasks\n- [ ] Print the handouts 📅 ${today}\n`);
+  const notes = (await api<Array<{ id: string; kind: string }>>(page, "GET", "/connections")).find((c) => c.kind === "vault" && c.id !== "vault-data")!;
+  await api(page, "POST", `/connections/${notes.id}/refresh`);
+  await page.reload();
+  const entry = forYou(page).locator("[data-inbox-row]", { hasText: "Print the handouts" });
+  await expect(entry).toBeVisible();
+  const key = (await entry.getAttribute("data-item-key"))!;
+  await (await rowAction(entry, "Done")).click();
+  // Leaving the list may send its time on screen as well; the decision is what counts here.
+  await expect.poll(async () => (await historyOf(page, key)).map((e) => e.event).filter((e) => e !== "visible")).toEqual(["shown", "done"]);
+  await setAdaptive(page, false);
 });
 
 test("curated list fits light, dark and narrow captures", async () => {

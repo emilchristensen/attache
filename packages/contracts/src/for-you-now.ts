@@ -170,20 +170,20 @@ export interface MeetingPrepOccurrence {
   about: string;
   /** The meeting's end (UTC ISO). */
   endsAt: string;
-  /** Whether at `now` the lead time had begun and the meeting had not ended. */
+  /** Whether For you now shows it at `now`: open, prep not read, the lead time begun and the meeting not ended. */
   inWindow: boolean;
 }
 
 /**
  * The meeting prep occurrence of an item with a meeting, from the same registry entry For you now draws with, so an
- * occurrence a decision records is the one the Dashboard showed. Whether the prep was started is not asked.
+ * occurrence a decision records is the one the Dashboard showed, whether or not For you now shows it.
  */
 export function meetingPrepOccurrence(item: AttentionItemView, { now, meetingPrepLeadMs }: { now: number; meetingPrepLeadMs: number }): MeetingPrepOccurrence {
   if (!item.meeting) throw new RangeError(`Item ${item.key} has no meeting.`);
   const reason = REASONS.find((r) => r.id === MEETING_PREP_REASON)!;
   const ctx: Context = { briefing: null, now, timeZone: "UTC", meetingPrepLeadMs };
   const { occurrenceId, about, endsAt } = occurrence(reason, item, ctx);
-  return { occurrenceId, about, endsAt: endsAt!, inWindow: prepLeadBegun(item, ctx) && now < Date.parse(item.meeting.end) };
+  return { occurrenceId, about, endsAt: endsAt!, inWindow: item.state === "open" && reason.applies(item, ctx) };
 }
 
 /** "Next: prep for Pilot handover at 13:45", or "tomorrow at 09:00"; null when no meeting prep is ahead. */
