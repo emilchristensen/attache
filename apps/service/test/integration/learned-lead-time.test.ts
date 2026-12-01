@@ -80,6 +80,15 @@ async function openPreps(from: number, leads: number[]) {
   for (const [i, lead] of leads.entries()) await openPrep(from + i, lead);
 }
 
+/** Ten minutes before meeting `n` its prep is in For you now (15 minutes); the owner snoozes it from there. */
+async function snoozeInForYouNow(n: number) {
+  await clock.advance(MEETINGS[n - 1]!.start - 10 * MINUTE - clock.now().getTime());
+  const { items } = await svc!.get<{ items: AttentionItemView[] }>("/attention?state=open");
+  const prep = items.find((i) => i.key === `gcal:m${n}`)!;
+  const until = new Date(clock.now().getTime() + 5 * MINUTE).toISOString();
+  expect((await svc!.call("POST", `/attention/${prep.id}/decision`, { decision: "snooze", until })).status).toBe(200);
+}
+
 /** Whether For you now shows meeting prep now. */
 const prepInForYouNow = async () => ForYouNowAnswer.parse(await svc!.get("/for-you-now?zone=UTC")).entries.some((e) => e.reason === "meeting-prep");
 
@@ -157,14 +166,27 @@ describe("learning the meeting prep lead time", () => {
   it("does not offer an earlier lead time after meeting prep was snoozed out of For you now", async () => {
     await start();
     await openPreps(1, [30, 30]);
-    // Ten minutes before the third meeting its prep is in For you now (15 minutes); the owner snoozes it.
-    await clock.advance(MEETINGS[2]!.start - 10 * MINUTE - clock.now().getTime());
-    const { items } = await svc!.get<{ items: AttentionItemView[] }>("/attention?state=open");
-    const prep = items.find((i) => i.key === "gcal:m3")!;
-    const until = new Date(clock.now().getTime() + 5 * MINUTE).toISOString();
-    expect((await svc!.call("POST", `/attention/${prep.id}/decision`, { decision: "snooze", until })).status).toBe(200);
+    await snoozeInForYouNow(3);
     await openPreps(4, [30]);
     expect(await learned()).toBeNull();
+  });
+
+  it("withdraws a waiting earlier lead time once meeting prep is snoozed out of For you now", async () => {
+    await start();
+    await openPreps(1, [30, 30, 30]);
+    expect(await learned()).toMatchObject({ minutes: 30 });
+    await snoozeInForYouNow(4);
+    expect(await learned()).toBeNull();
+  });
+
+  it("keeps a waiting offer whose evidence only aged out of the seven days", async () => {
+    await start();
+    await openPreps(1, [30, 30, 30]);
+    const offer = await learned();
+    clock.skip(8 * 24 * HOUR);
+    // Housekeeping runs the rule again: too few meetings now, which contradicts nothing.
+    await clock.advance(MINUTE);
+    expect(await learned()).toEqual(offer);
   });
 
   it("Clear history removes a waiting offer and keeps an approved lead time", async () => {
@@ -185,6 +207,25 @@ describe("learning the meeting prep lead time", () => {
     expect(await learned()).not.toBeNull();
     expect(ForYouNowSettings.parse(await svc!.put("/for-you-now/learning", { on: false })).learned).toBeNull();
     await openPreps(4, [40, 40, 40]);
+    expect(await learned()).toBeNull();
+  });
+
+  it("withdraws a waiting offer as soon as Adaptive For you now is turned off, and decides afresh when it is on again", async () => {
+    await start();
+    await openPreps(1, [30, 30, 30]);
+    const offer = await learned();
+    const feature = (on: boolean) => svc!.put("/features", { changes: { "adaptive-for-you-now": on } });
+    await feature(false);
+    await feature(true);
+    // Not the old offer brought back: the rule ran again and made a new one.
+    const again = await learned();
+    expect(again).toMatchObject({ minutes: 30, offeredAt: clock.now().toISOString() });
+    expect(again!.id).not.toBe(offer!.id);
+
+    // Off while the evidence ages: on again, there is nothing to offer, before any housekeeping runs.
+    await feature(false);
+    clock.skip(8 * 24 * HOUR);
+    await feature(true);
     expect(await learned()).toBeNull();
   });
 

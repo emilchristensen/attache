@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { DEFAULT_LEAD_TIME_MINUTES, LeadTimeMinutes, LeadTimeObservation, MINUTE_MS, type EffectiveLeadTime } from "@attache/contracts";
-import type { PreferenceStore } from "./store.ts";
+import { preferencePath, type PreferenceStore } from "./store.ts";
 
 /** The meeting prep lead time Preference: `preferences/meeting-prep-lead-time.json`. */
 export const MEETING_PREP_LEAD_TIME = "meeting-prep-lead-time";
+
+/** Whether `rel` (a Brain-relative path with forward slashes) is the lead time Preference's file. */
+export const isLeadTimePath = (rel: string): boolean => rel === preferencePath(MEETING_PREP_LEAD_TIME);
 
 /**
  * What the file holds besides its stamp: the minutes, and whether the owner set them by hand or approved a learned

@@ -138,11 +138,12 @@ describe("a learned lead time across Machines", () => {
     expect((await m.call("POST", `/attention/${item!.id}/decision`, { decision: "start" })).status).toBe(200);
   }
 
-  it("withdraws a waiting offer for the value the owner approved on the other Machine", async () => {
-    const [mac, pc] = await twoMachines();
+  /**
+   * Six meetings starting a minute apart from 40 minutes from now, so the clocks move little, on Mac's calendar and
+   * replicated to PC.
+   */
+  async function meetingsSoon(mac: TestMachine, pc: TestMachine) {
     const base = mac.clock.now().getTime();
-    // Six meetings starting a minute apart, so the clocks move little: Mac opens the first three's prep 30 minutes
-    // early, PC the last three's.
     const meetings = Array.from({ length: 6 }, (_, i) => ({ id: `m${i + 1}`, start: base + (40 + i) * MINUTE }));
     scenario.gcal.events = meetings.map((m) => ({
       id: m.id,
@@ -156,11 +157,24 @@ describe("a learned lead time across Machines", () => {
     const { job } = await mac.post("/connections/gcal/refresh");
     expect((await mac.waitJob(job.id)).job.status).toBe("succeeded");
     await replicate(mac, pc);
+    return meetings;
+  }
+
+  /** Each of `opener` (by meeting) opens its meeting's prep 30 minutes before it starts. */
+  async function openEach(machines: TestMachine[], meetings: { id: string; start: number }[], opener: (i: number) => TestMachine) {
     for (const [i, meeting] of meetings.entries()) {
-      await both([mac, pc], meeting.start - 30 * MINUTE);
-      await openPrep(i < 3 ? mac : pc, meeting.id);
+      await both(machines, meeting.start - 30 * MINUTE);
+      await openPrep(opener(i), meeting.id);
     }
-    const learned = async (m: TestMachine) => ForYouNowSettings.parse(await m.get("/for-you-now/settings")).learned;
+  }
+
+  const learned = async (m: TestMachine) => ForYouNowSettings.parse(await m.get("/for-you-now/settings")).learned;
+
+  it("withdraws a waiting offer for the value the owner approved on the other Machine", async () => {
+    const [mac, pc] = await twoMachines();
+    const meetings = await meetingsSoon(mac, pc);
+    // Mac opens the first three meetings' prep 30 minutes early, PC the last three's.
+    await openEach([mac, pc], meetings, (i) => (i < 3 ? mac : pc));
     // Each Machine learned from its own history only.
     const macOffer = await learned(mac);
     expect(macOffer).toMatchObject({ minutes: 30 });
@@ -169,5 +183,21 @@ describe("a learned lead time across Machines", () => {
     await mac.post(`/for-you-now/learned/${macOffer!.id}/use`);
     await replicate(mac, pc);
     expect(ForYouNowSettings.parse(await pc.get("/for-you-now/settings"))).toMatchObject({ leadTime: { minutes: 30, source: "learned" }, learned: null });
+  });
+
+  it("counts a Reset made on the other Machine as a change by hand here: nothing is offered for seven days", async () => {
+    const [mac, pc] = await twoMachines();
+    // A value set by hand more than seven days ago, so only the Reset below can stop an offer.
+    await setLeadTime(mac, 20);
+    await replicate(mac, pc);
+    for (const m of [mac, pc]) m.clock.skip(8 * 24 * 60 * MINUTE);
+    await replicate(mac, pc);
+    const meetings = (await meetingsSoon(mac, pc)).slice(0, 3);
+
+    await mac.call("DELETE", "/for-you-now/lead-time");
+    await replicate(mac, pc);
+    expect(await leadTime(pc)).toMatchObject({ source: "default" });
+    await openEach([mac, pc], meetings, () => pc);
+    expect(await learned(pc)).toBeNull();
   });
 });

@@ -1,14 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { LeadTimeObservation, MINUTE_MS, type LearnedLeadTime } from "@attache/contracts";
+import { DAY_MS, LeadTimeObservation, type LearnedLeadTime } from "@attache/contracts";
 import { z } from "zod";
 import { tx, type Db } from "../core/db.ts";
 import type { Clock } from "../replication/clock.ts";
 import type { PreferenceStore } from "../preferences/store.ts";
 import { effectiveLeadTime, saveLeadTime } from "../preferences/lead-time.ts";
 import type { InteractionHistory } from "./interaction-history.ts";
-import { learnLeadTime, LEARN_WINDOW_DAYS, type LeadTimeRejection } from "./learn-lead-time.ts";
+import { contradicts, learnLeadTime, LEARN_WINDOW_DAYS, type LeadTimeRejection } from "./learn-lead-time.ts";
 
-const WINDOW_MS = LEARN_WINDOW_DAYS * 24 * 60 * MINUTE_MS;
+const WINDOW_MS = LEARN_WINDOW_DAYS * DAY_MS;
 const Evidence = z.array(LeadTimeObservation).min(1);
 
 export interface LearnedLeadTimesDeps {
@@ -59,15 +59,24 @@ export class LearnedLeadTimes {
   /**
    * Run the learning rule and keep the waiting offer in step: a new value replaces it, the same value keeps its id
    * (so a Use it in flight still names it) with the newest evidence, and it is withdrawn once the lead time in force
-   * equals it (approved on another Machine), while the lead time is set by hand, or while recording is off. Otherwise
-   * an offer stays until the owner decides it, even after its evidence ages. Returns whether the offer changed.
+   * equals it (approved on another Machine), when the owner did something that contradicts it (set or changed the
+   * lead time by hand, or snoozed meeting prep against an earlier value), or while recording is off. An offer whose
+   * evidence merely aged out of the window stays until the owner decides it. Returns whether the offer changed.
    */
   refresh(): boolean {
     const current = this.waiting();
     if (!this.d.featureOn() || !this.d.history.learningOn()) return this.withdraw();
     const lead = effectiveLeadTime(this.d.preferences);
-    const offer = learnLeadTime({ history: this.d.history.events(), now: this.now(), lead, handChanges: this.handChanges(), rejections: this.rejections() });
-    if (!offer) return current !== null && (current.minutes === lead.minutes || lead.source === "set") ? this.withdraw() : false;
+    const outcome = learnLeadTime({
+      history: this.d.history.events(),
+      now: this.now(),
+      lead,
+      handChanges: this.handChanges(),
+      rejections: this.rejections(),
+      waiting: current?.minutes ?? null,
+    });
+    const { offer } = outcome;
+    if (!offer) return current !== null && (contradicts(outcome.why) || current.minutes === lead.minutes) ? this.withdraw() : false;
     const evidence = JSON.stringify(offer.evidence);
     if (current?.minutes === offer.minutes) {
       if (JSON.stringify(current.evidence) === evidence) return false;
@@ -103,12 +112,26 @@ export class LearnedLeadTimes {
     return offer;
   }
 
-  /** The owner set or reset the lead time by hand: a contradiction for the rule's window, and the end of any offer. */
-  noteHandChange(): void {
+  /**
+   * The owner set or reset the lead time by hand, at `at` (ISO 8601, now unless given): a contradiction for the rule's
+   * window, and the end of any offer.
+   */
+  noteHandChange(at: string = this.now().toISOString()): void {
     tx(this.d.db, () => {
-      this.d.db.prepare("insert into lead_time_hand_changes (at) values (?)").run(this.now().toISOString());
+      this.d.db.prepare("insert into lead_time_hand_changes (at) values (?)").run(at);
       this.withdraw();
     });
+  }
+
+  /**
+   * A lead time another Machine changed arrived. Hand changes count from any Machine: a value set by hand there is one
+   * here at the time it was saved, and a Reset there (no Preference in force any more) is one here at the time it
+   * arrived. An approved learned value is not.
+   */
+  notePulledLeadTime(): void {
+    const lead = effectiveLeadTime(this.d.preferences);
+    if (lead.source === "set") this.noteHandChange(lead.updatedAt ?? undefined);
+    else if (lead.source === "default") this.noteHandChange();
   }
 
   /** Housekeeping: rejections and hand changes older than the rule's window no longer change what it offers. */

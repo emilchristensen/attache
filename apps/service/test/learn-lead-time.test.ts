@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { HeadsUpInteraction, LeadTimeSource } from "@attache/contracts";
-import { learnLeadTime, type LearnLeadTimeInput } from "../src/for-you-now/learn-lead-time.ts";
+import { contradicts, learnLeadTime, type LearnLeadTimeInput, type NoOfferReason } from "../src/for-you-now/learn-lead-time.ts";
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -40,16 +40,21 @@ function learn(history: HeadsUpInteraction[], over: Partial<LearnLeadTimeInput> 
   const { minutes = 15, source = "default", ...rest } = over;
   return learnLeadTime({ history, now: NOW, lead: { minutes, source }, handChanges: [], rejections: [], ...rest });
 }
-const offered = (history: HeadsUpInteraction[], over: Parameters<typeof learn>[1] = {}) => learn(history, over)?.minutes ?? null;
+const offered = (history: HeadsUpInteraction[], over: Parameters<typeof learn>[1] = {}) => learn(history, over).offer?.minutes ?? null;
+/** Why the rule offers nothing, or null when it offers something. */
+const why = (history: HeadsUpInteraction[], over: Parameters<typeof learn>[1] = {}) => {
+  const outcome = learn(history, over);
+  return outcome.offer ? null : outcome.why;
+};
 
 describe("learning the meeting prep lead time", () => {
   it("offers the median of three consistent early opens, with the observations as evidence", () => {
     const history = week([28, 31, 30]);
-    expect(learn(history)).toEqual({
+    expect(learn(history).offer).toEqual({
       minutes: 30,
       evidence: [...history].reverse().map((e) => ({ meetingStart: e.about, openedAt: e.at, leadMinutes: Math.round((Date.parse(e.about!) - Date.parse(e.at)) / MINUTE) })),
     });
-    expect(learn(history)!.evidence.map((o) => o.leadMinutes)).toEqual([30, 31, 28]);
+    expect(learn(history).offer!.evidence.map((o) => o.leadMinutes)).toEqual([30, 31, 28]);
   });
 
   it.each([
@@ -175,5 +180,26 @@ describe("learning the meeting prep lead time", () => {
     expect(offered([...week([30, 30]), { ...started(4 * DAY, 30), reason: "due-today" }])).toBeNull();
     expect(offered([...week([30, 30]), { ...started(4 * DAY, 30), about: null }])).toBeNull();
     expect(offered([...week([30, 30]), { ...started(4 * DAY, 30), event: "done" }])).toBeNull();
+  });
+
+  it.each([
+    ["the lead time is set by hand", week([30, 30, 30]), { source: "set" as const }, "set-by-hand", true],
+    ["the owner changed it by hand this week", week([30, 30, 30]), { handChanges: [iso(NOW - DAY)] }, "changed-by-hand", true],
+    ["prep was snoozed out of For you now", [...week([30, 30, 30]), snoozed(DAY, true)], {}, "snoozed", true],
+    ["too few meetings", week([30, 30]), {}, "too-few", false],
+    ["scattered opens", week([20, 30, 45]), {}, "scattered", false],
+    ["the value is already in force", week([15, 15, 15]), {}, "too-close", false],
+    ["the value was rejected", week([30, 30, 30]), { rejections: [{ minutes: 30, at: iso(NOW - MINUTE) }] }, "rejected", false],
+  ] satisfies [string, HeadsUpInteraction[], Parameters<typeof learn>[1], NoOfferReason, boolean][])("says why it offers nothing, and whether that contradicts a waiting offer: %s", (_, history, over, expected, contradiction) => {
+    expect(why(history, over)).toBe(expected);
+    expect(contradicts(expected)).toBe(contradiction);
+  });
+
+  it("counts a snooze against the waiting earlier value even once its evidence aged out of the window", () => {
+    const aged = [8, 8.5, 9].map((d) => started(d * DAY, 30));
+    expect(why(aged, { waiting: 30 })).toBe("too-few");
+    expect(why([...aged, snoozed(DAY, true)], { waiting: 30 })).toBe("snoozed");
+    // A snooze says nothing against a waiting later lead time.
+    expect(why([...aged, snoozed(DAY, true)], { waiting: 5 })).toBe("too-few");
   });
 });
