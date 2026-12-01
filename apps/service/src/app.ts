@@ -12,6 +12,7 @@ import { DesktopNotifications, notifierFor, type Notifier } from "./platform/not
 import { ConfigStore } from "./core/config.ts";
 import { retireVoice } from "./core/retire-voice.ts";
 import { MemoryStore } from "./memory/store.ts";
+import { isPreferencePath, PreferenceStore } from "./preferences/store.ts";
 import { FolderWatcher } from "./memory/watcher.ts";
 import { MeaningSearch, type MeaningOptions } from "./meaning/service.ts";
 import { configuredMeaningModel } from "./meaning/model.ts";
@@ -116,6 +117,8 @@ export class App {
   readonly proposals: Proposals;
   /** Meeting captures that arrive in the Brain on this Machine, each consolidated once. */
   readonly captures: CaptureArrivals;
+  /** The owner's Preferences (ADR 0005), kept in the Brain so they replicate, outside recall and the change log. */
+  readonly preferences: PreferenceStore;
   /** Finds and installs Updates for this Machine. */
   readonly updater: Updater;
   private readonly adapters: typeof ADAPTERS;
@@ -204,6 +207,7 @@ export class App {
     });
     this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite() });
     this.captures = new CaptureArrivals({ db: this.db, log: this.log, clock: this.clock, dataRoot: () => this.memory.dataRoot, arrived: (rel) => queueCaptureConsolidation(this, rel) });
+    this.preferences = new PreferenceStore({ dataRoot: () => this.memory.dataRoot, now: () => this.clock.now(), machine: () => this.machine.get(), log: this.log, onWrite: () => this.replication.noteWrite() });
     // First, so a capture another Machine sent is recorded as theirs before anything looks for new captures.
     this.replication.onPulled((paths) => this.captures.pulled(paths));
     this.replication.onPulled((paths) => this.reindexPulled(paths));
@@ -211,6 +215,10 @@ export class App {
     // The Reader's briefing arrives as a deliverable; Dashboards show the newest one (`latestBriefing`).
     this.replication.onPulled((paths) => {
       if (paths.some((p) => p.startsWith("deliverables/briefings/"))) this.bus.emit("event", { type: "briefing.created" });
+    });
+    // Another Machine's lead time applies at the route's next answer; open Dashboards ask again.
+    this.replication.onPulled((paths) => {
+      if (paths.some(isPreferencePath)) this.bus.emit("event", { type: "for-you-now.changed" });
     });
     this.replication.onMergeNotice((notices) => {
       if (raiseMergeNotices(this.inbox, notices, this.clock.now()).length) this.bus.emit("event", { type: "attention.changed" });

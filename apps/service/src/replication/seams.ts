@@ -13,6 +13,7 @@ import { deletedAndChangedRule } from "./deleted-and-changed.ts";
 import { githubCredentials } from "./github-credentials.ts";
 import { brainFormatRule } from "./brain-format.ts";
 import { machineRecordRule } from "./machine-record-rule.ts";
+import { preferenceMergeRule } from "../preferences/merge-rule.ts";
 import { NO_GITHUB, type GitHubAccess } from "./github.ts";
 import { keepBothVersions } from "./note-merge/prose-versions.ts";
 import { noteMergeRule } from "./note-merge/rule.ts";
@@ -143,14 +144,17 @@ export function mergeByRules(rules: readonly MergeRule[], input: MergeInput): Me
  *    whose path pattern it matches.
  * 3. Machine records (`machines/*.json`): the later `updatedAt` wins; a
  *    deletion loses (#35).
- * 4. Review state (`review/inbox/`, then `review/proposals/`, JSON): latest
+ * 4. Preferences (`preferences/*.json`): the later `updatedAt` wins whole,
+ *    a tie to the Machine id that sorts last; a deletion (a Reset) loses to
+ *    a save (ADR 0005).
+ * 5. Review state (`review/inbox/`, then `review/proposals/`, JSON): latest
  *    decision wins; a deletion wins over a change there.
- * 5. Notes both sides changed (`memory/**.md`): facts, History and frontmatter
+ * 6. Notes both sides changed (`memory/**.md`): facts, History and frontmatter
  *    merge (#26), prose by a three-way line merge that keeps both versions of
  *    lines both sides changed (#27).
  */
 function mergeRules(): readonly MergeRule[] {
-  return [deletedAndChangedRule, brainFormatRule, machineRecordRule, inboxMergeRule, proposalMergeRule, noteMergeRule({ prose: keepBothVersions })];
+  return [deletedAndChangedRule, brainFormatRule, machineRecordRule, preferenceMergeRule, inboxMergeRule, proposalMergeRule, noteMergeRule({ prose: keepBothVersions })];
 }
 
 /** What the service hands the seams that need more than the files. */

@@ -2,7 +2,7 @@
  * For you now as the curated list (spec #82): meeting prep with its reason and Suggested now on its Inbox row, Open
  * prep taking it off, Done with Undo and the hold while focus is inside, a failed Inbox with Retry, and the Daily
  * Briefing's picks when it could not be read, and Adaptive For you now: the service's answer drawn, and the Dashboard's
- * own answer when the switch is off or the route fails. It sets itself up through the API, so it runs on its own.
+ * own answer when the switch is off or the route fails, with meeting prep at the lead time set in Settings. It sets itself up through the API, so it runs on its own.
  */
 import { test, expect, type Page, type Route } from "@playwright/test";
 import { api, JourneyBrowser, nextFrames } from "./browser.ts";
@@ -228,6 +228,30 @@ test("with Adaptive For you now off, or its route failing or answering nonsense,
     expect(await looks(page), what).toBe(asOff);
   }
   await page.unrouteAll({ behavior: "ignoreErrors" });
+  await setAdaptive(page, false);
+});
+
+test("with Adaptive For you now on, meeting prep comes at the lead time set in Settings, while Your day's Join stays at 15 minutes", async () => {
+  const page = await journeys.open("/");
+  await setAdaptive(page, true);
+  await setCalendar(page, [{ id: "lead", summary: "Lead time check", start: 25, end: 55, meetLink: "https://meet.google.com/lead" }]);
+  await page.reload();
+  const prep = forYou(page).locator("[data-inbox-row]").filter({ hasText: "Lead time check" });
+  const day = page.getByRole("region", { name: "Your day" });
+  const join = day.getByRole("link", { name: /Join/ });
+  // 25 minutes ahead: outside the default 15 minutes.
+  await expect(day).toContainText("Lead time check");
+  await expect(prep).toHaveCount(0);
+  await expect(join).toHaveCount(0);
+
+  // Set on any Dashboard (here the API), open Dashboards ask again: prep comes without a reload, Join does not.
+  await api(page, "PUT", "/for-you-now/lead-time", { minutes: 30 });
+  await expect(prep).toContainText("prep not read");
+  await expect(join).toHaveCount(0);
+
+  await api(page, "DELETE", "/for-you-now/lead-time");
+  await page.mouse.move(2, 2);
+  await expect(prep).toHaveCount(0);
   await setAdaptive(page, false);
 });
 

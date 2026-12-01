@@ -4,6 +4,7 @@ import { patch, post } from "../api.ts";
 import { useResource } from "../live.ts";
 import { ErrorState, Loading, useAction } from "../components/ui.tsx";
 import { FeatureList, type Caps } from "./FeatureList.tsx";
+import { ForYouNowSettingsPart } from "./ForYouNowSettings.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
 
 /** GET /config, as Schedules and Identity read it. */
@@ -61,6 +62,7 @@ export function SchedulesSection() {
       {cfg.loading && !cfg.data && <Loading lines={2} />}
       <ErrorState error={cfg.error} retry={cfg.reload} />
       {cfg.data && <SchedulesForm config={cfg.data.config} onSaved={cfg.reload} />}
+      <ForYouNowSettingsPart />
     </SettingsSection>
   );
 }

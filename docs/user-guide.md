@@ -224,6 +224,7 @@ Each area responds to the space it is given, so an area in a narrow column looks
   With Attention and briefings switched off, the area says so with a link to Settings.
   With **Adaptive For you now** on in Settings → Features, the service works the list out and the Dashboard draws its answer, so a new kind of reason reaches you without a Dashboard update.
   The list looks the same either way: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
+  With the feature on, meeting prep comes at the lead time set in Settings → Schedules and notifications (15 minutes unless you change it), on every Machine; Your day's **Join** still shows 15 minutes before a meeting.
 - **Your day** is the ruled band between Home's upper areas.
   It shows today's calendar meetings in start order in your computer's current time zone, with all-day events on one compact line above timed meetings.
   The meeting in progress is marked, ended meetings are dimmed, declined meetings are left out, and an invitation you have not answered says **Not answered**, all-day ones included.
@@ -404,7 +405,7 @@ When a Connection needs you to sign in again, a **Needs you** group comes first 
 
 **Settings** lists its sections on the left, in four groups, and shows one section at a time beside the list:
 
-- **Attache:** *Features*, *Schedules and notifications* and *Identity*.
+- **Attache:** *Features*, *Schedules and notifications* (with For you now's meeting prep lead time) and *Identity*.
 - **Brain:** *Saving and review* (Auto-accept for each connected Harness, and Consolidation), *Meaning-based search* and *Backup and export*.
 - **Machines:** *Machines and Replication* (this Machine's name, then Replication with every state and action it has) and *Paired clients*.
 - **Service:** *Service health*, with the credential store, *Rebuild index* and, under *Diagnostics*, the process, the jobs and when each schedule runs next; and *Updates* (see [Updates](#updates)).
@@ -415,6 +416,13 @@ On a narrow window Settings opens on the list; a section then fills the screen, 
 Every feature is on in a new install except **Adaptive For you now**, which needs Attention and briefings and starts off.
 A feature switch says nothing more while the feature works or is off; one that is on but not fully working shows **needs setup**, **partly working** or **unavailable** with the reason.
 Changing your identity record still asks you to confirm it first.
+
+*Schedules and notifications* ends with **For you now**, while **Adaptive For you now** is on.
+**Meeting prep lead time (minutes)** is how long before a meeting its prep comes into For you now, from 5 to 120 whole minutes, with where the value comes from beside it: **Default** (15 minutes) or **Set by you**.
+Type the minutes and select **Save lead time**, or press Enter; **Reset** returns it to the default.
+The lead time is a Preference: it is kept in your Brain, so it follows you to every Machine through Replication, but it is not a note, so it never shows in Recent saves or in search and cannot be reverted there.
+When two Machines change it before hearing of each other, the later save wins; a Reset on one Machine loses to a save another Machine made before the two replicated, so reset again if that happens.
+With the feature off, meeting prep comes 15 minutes before a meeting and the lead time you set waits, unchanged, until you turn the feature back on.
 
 ### Jobs
 
@@ -868,6 +876,8 @@ The inbox replicates with the Brain:
 - Inbox items live in the Brain's `review/inbox/` folder, one small file per item, and never show up in search.
 
 Proposals replicate the same way, from the Brain's `review/proposals/` folder, which search never reads either.
+
+Preferences, such as For you now's meeting prep lead time, replicate from the Brain's `preferences/` folder, one small file each, which search never reads; when two Machines changed one, the later save wins whole.
 
 Files that belong to one computer stay out of the repository: Attache's own `.attache/` folder, temporary files, `.DS_Store` and Obsidian's workspace layout.
 
