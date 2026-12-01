@@ -5,7 +5,7 @@ import { EffectCheckError, JobBlockedError } from "./queue.ts";
 import { composeBriefing, deterministicSummary, renderBriefingMarkdown, saveBriefing, type Briefing, type SourceCoverage } from "../attention/briefing.ts";
 import { applyModelWords, askForBriefingWords } from "../attention/briefing-words.ts";
 import { briefingFrontmatter } from "../attention/replicated-briefing.ts";
-import { getItem } from "../attention/engine.ts";
+import { getItem } from "../attention/item-view.ts";
 import { RECALL_EXCLUDE, search, type SearchHit } from "../memory/search.ts";
 import { complete } from "../models/providers.ts";
 import { toCitation } from "../memory/citation.ts";

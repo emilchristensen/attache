@@ -1,7 +1,7 @@
 import { DECISION_COUNT_PATH, type DecisionTotals } from "@attache/contracts";
 import type { Router } from "./router.ts";
 import type { App } from "../app.ts";
-import { countOpenDecisions } from "../attention/engine.ts";
+import { countOpenDecisions } from "../attention/item-view.ts";
 
 /**
  * The Decision count's four inputs as totals, so the Dashboard's count is exact above any list limit. A part whose

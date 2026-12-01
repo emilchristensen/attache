@@ -4,15 +4,14 @@ import type { AttentionItemView } from "@attache/contracts";
 import type { Db } from "../core/db.ts";
 import type { Logger } from "../core/log.ts";
 import { isReviewPath, listReviewFiles, readReviewFile, removeReviewFile, reviewPath, writeReviewFile } from "../review-state/files.ts";
+import { allRecords, recordByKey } from "./item-rows.ts";
 import {
-  allRecords,
   applyCandidates,
   decide,
   deleteConnection,
   forgetItem,
   nextMeetingEnd,
   passTime,
-  recordByKey,
   rederiveStates,
   resolveConnection,
   resolveItems,

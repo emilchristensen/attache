@@ -5,7 +5,7 @@ import type { Router } from "./router.ts";
 import { HttpError } from "./router.ts";
 import type { App } from "../app.ts";
 import { requireFeature } from "./routes-data.ts";
-import { getItem } from "../attention/engine.ts";
+import { getItem } from "../attention/item-view.ts";
 import { DELIVERY_UNCONFIRMED_MESSAGE } from "../actions/service.ts";
 import { FEATURES } from "../capabilities/registry.ts";
 import type { SignInState } from "../connectors/manager.ts";

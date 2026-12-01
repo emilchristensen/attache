@@ -1,4 +1,5 @@
-import { isRuleSource, RULE_SOURCE_LABELS, type RuleCondition, type RuleSource } from "@attache/contracts";
+import { isRuleSource, rowText, RULE_SOURCE_LABELS, type RuleCondition, type RuleSource } from "@attache/contracts";
+import type { InboxRecord } from "../attention/inbox-record.ts";
 import type { RuleFacts } from "./observation-facts.ts";
 
 /**
@@ -87,4 +88,9 @@ export function notForMeScopes(source: string, facts: RuleFacts | null, subject:
     const [one, many] = kindWords(fact.value);
     return [{ id: field, words: `Everything of this type from ${name}: ${many}`, rule: `every ${one} from ${name}`, title: `${name}: every ${one} is noise`, conditions: [{ field, op: "is", value: fact.value }] }];
   });
+}
+
+/** The Not for me scopes an Inbox record offers, with the rule each would make; the item's subject names a thread. */
+export function scopesOfRecord(rec: Pick<InboxRecord, "item">): NotForMeScopeOption[] {
+  return notForMeScopes(rec.item.sourceKind, rec.item.facts, rowText(rec.item).subject);
 }

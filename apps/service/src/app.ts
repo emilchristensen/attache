@@ -65,7 +65,7 @@ import { CaughtList } from "./rules/caught-list.ts";
 import { NotForMe } from "./rules/not-for-me.ts";
 import { TypedRules } from "./rules/typed.ts";
 import { RuleLearner } from "./rules/learner-job.ts";
-import { getItem } from "./attention/engine.ts";
+import { getItem } from "./attention/item-view.ts";
 
 export interface AppOptions {
   stateDir?: string;

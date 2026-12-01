@@ -1,5 +1,5 @@
 import { conditionsText, isRuleSource, parseConditions, RULE_BRAIN_FORMAT_WORDS, type AttentionItemView, type NotForMeAnswer, type RuleCondition, type RuleSource } from "@attache/contracts";
-import { scopesOfRecord } from "../attention/engine.ts";
+import { scopesOfRecord } from "./not-for-me-scopes.ts";
 import type { Inbox } from "../attention/inbox.ts";
 import type { Logger } from "../core/log.ts";
 import type { MemoryStore } from "../memory/store.ts";

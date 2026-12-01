@@ -15,7 +15,7 @@ import type { Router } from "./router.ts";
 import { HttpError } from "./router.ts";
 import type { App } from "../app.ts";
 import { requireFeature } from "./routes-data.ts";
-import { listItems } from "../attention/engine.ts";
+import { listItems } from "../attention/item-view.ts";
 import { latestBriefings } from "../attention/briefing.ts";
 import { effectiveLeadTime, leadTimeMs, resetLeadTime, saveLeadTime } from "../preferences/lead-time.ts";
 import { UnknownLearnedLeadTimeError } from "../for-you-now/learned-lead-times.ts";

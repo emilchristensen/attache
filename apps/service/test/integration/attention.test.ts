@@ -3,7 +3,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startTestService, type TestService } from "./harness.ts";
 import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-server.ts";
-import { applyCandidates, decide, listItems } from "../../src/attention/engine.ts";
+import { applyCandidates, decide } from "../../src/attention/engine.ts";
+import { listItems } from "../../src/attention/item-view.ts";
 import { fingerprint } from "../../src/attention/fingerprint.ts";
 import { openDb } from "../../src/core/db.ts";
 

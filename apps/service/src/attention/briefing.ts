@@ -11,7 +11,7 @@ import {
   WAITING_ACTION_STATUSES,
 } from "@attache/contracts";
 import { type Db, json, nowIso, placeholders } from "../core/db.ts";
-import { listItems } from "./engine.ts";
+import { listItems } from "./item-view.ts";
 import { FACT_REVIEW_KIND } from "./fact-reviews.ts";
 import { search } from "../memory/search.ts";
 import { ProposalIndex } from "../memory/proposal-index.ts";

@@ -11,7 +11,9 @@ import type { AdapterContext, ConnectionRecord, ConnectorAdapter, Observation, R
 import { CoverageTracker } from "./types.ts";
 import { resolveEndpoint } from "./test-endpoints.ts";
 import type { ClaudeConnectorRunner } from "./claude/runner.ts";
-import { countOpenDecisions, recordByKey, toCandidate, type ApplyResult } from "../attention/engine.ts";
+import { toCandidate, type ApplyResult } from "../attention/engine.ts";
+import { recordByKey } from "../attention/item-rows.ts";
+import { countOpenDecisions } from "../attention/item-view.ts";
 import type { Inbox } from "../attention/inbox.ts";
 import { fingerprint } from "../attention/fingerprint.ts";
 import { scanDeadlines } from "./vault.ts";

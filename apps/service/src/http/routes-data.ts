@@ -3,7 +3,7 @@ import type { Router } from "./router.ts";
 import { HttpError } from "./router.ts";
 import type { App } from "../app.ts";
 import { RECALL_EXCLUDE, searchByMeaning } from "../memory/search.ts";
-import { getItem, listItems } from "../attention/engine.ts";
+import { getItem, listItems } from "../attention/item-view.ts";
 import { latestBriefing, latestBriefings } from "../attention/briefing.ts";
 import { readFileSync, existsSync, statSync } from "node:fs";
 import { isAbsolute, join, relative, resolve, sep } from "node:path";

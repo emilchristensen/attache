@@ -1,11 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { rowText, WAITING_ACTION_STATUSES, type ActionStatus, type AttentionItemView, type Coverage } from "@attache/contracts";
-import { type Db, json, nowIso, placeholders, tx } from "../core/db.ts";
+import type { AttentionItemView, Coverage } from "@attache/contracts";
+import { type Db, json, nowIso, tx } from "../core/db.ts";
 import { fingerprint } from "./fingerprint.ts";
-import { notForMeScopes, type NotForMeScopeOption } from "../rules/not-for-me-scopes.ts";
 import type { AttentionCandidate } from "../connectors/types.ts";
 import { isFullyCovered } from "../connectors/types.ts";
-import { deriveState, INBOX_RECORD_VERSION, unknownFieldsOf, type InboxUnknownFields, type InboxDecisionKind, type InboxDecisionPart, type InboxItemPart, type InboxRuleFacts, type InboxMachine, type InboxRecord } from "./inbox-record.ts";
+import { deriveState, INBOX_RECORD_VERSION, type InboxDecisionKind, type InboxDecisionPart, type InboxItemPart, type InboxRuleFacts, type InboxMachine, type InboxRecord } from "./inbox-record.ts";
+import { allRows, recordOfRow, rowByKey, storeRecord, type ItemRow } from "./item-rows.ts";
+import { getItem } from "./item-view.ts";
 
 export interface CandidateWithSource extends AttentionCandidate {
   sourceKind: string;
@@ -49,123 +50,6 @@ export interface InboxContext {
 
 const SYSTEM: InboxContext = { now: nowIso, machine: () => null };
 
-interface ItemRow {
-  id: string;
-  item_key: string;
-  fingerprint: string;
-  kind: string;
-  title: string;
-  summary: string;
-  why: string | null;
-  source_kind: string;
-  connection_id: string | null;
-  evidence: string;
-  url: string | null;
-  due_at: string | null;
-  priority: number;
-  state: AttentionItemView["state"];
-  snooze_until: string | null;
-  decided_fingerprint: string | null;
-  first_seen_at: string;
-  updated_at: string;
-  last_briefing_id: string | null;
-  action_id: string | null;
-  draftable: string | null;
-  resolved_at: string | null;
-  decision: string | null;
-  machine: string | null;
-  meeting: string | null;
-  rule_facts: string | null;
-  signal_rule: string | null;
-  unknown_fields: string | null;
-}
-
-/**
- * An item row with the status of the draft it links to. The link is never cleared: a finished draft keeps it,
- * and the next draft prepared for the item replaces it, so the status is read here instead of being copied onto the row.
- */
-const SELECT_VIEW = "select i.*, a.status as action_status from attention_items i left join actions a on a.id = i.action_id";
-
-function rowByKey(db: Db, key: string): ItemRow | undefined {
-  return db.prepare("select * from attention_items where item_key = ?").get(key) as unknown as ItemRow | undefined;
-}
-
-/** The replicated record of a row: everything but this Machine's own links (drafts, briefings). */
-export function recordOfRow(r: ItemRow): InboxRecord {
-  const unknown = json<InboxUnknownFields | null>(r.unknown_fields, null) ?? { record: {}, item: {} };
-  return {
-    ...unknown.record,
-    version: INBOX_RECORD_VERSION,
-    id: r.id,
-    key: r.item_key,
-    item: {
-      ...unknown.item,
-      fingerprint: r.fingerprint,
-      kind: r.kind,
-      title: r.title,
-      summary: r.summary,
-      why: r.why ?? null,
-      sourceKind: r.source_kind,
-      connectionId: r.connection_id ?? null,
-      url: r.url ?? null,
-      dueAt: r.due_at ?? null,
-      priority: Number(r.priority),
-      evidence: json(r.evidence, []),
-      draftable: json(r.draftable, null),
-      firstSeenAt: r.first_seen_at,
-      updatedAt: r.updated_at,
-      resolvedAt: r.resolved_at ?? null,
-      machine: json(r.machine, null),
-      meeting: json(r.meeting, null),
-      facts: json(r.rule_facts, null),
-      signalRule: r.signal_rule ?? null,
-    },
-    decision: json<InboxDecisionPart | null>(r.decision, null),
-  };
-}
-
-export function recordByKey(db: Db, key: string): InboxRecord | null {
-  const r = rowByKey(db, key);
-  return r ? recordOfRow(r) : null;
-}
-
-function allRows(db: Db): ItemRow[] {
-  return db.prepare("select * from attention_items order by item_key").all() as unknown as ItemRow[];
-}
-
-export function allRecords(db: Db): InboxRecord[] {
-  return allRows(db).map(recordOfRow);
-}
-
-/**
- * Store a record as this Machine's row, with its state worked out at `now`.
- * The row keeps its local links to drafts and briefings; `briefingId` replaces the briefing link when given.
- */
-export function storeRecord(db: Db, rec: InboxRecord, now: string, briefingId?: string | null): AttentionItemView["state"] {
-  const { item, decision } = rec;
-  const derived = deriveState(item, decision, now);
-  const values = [
-    rec.id, item.fingerprint, item.kind, item.title, item.summary, item.why, item.sourceKind, item.connectionId, JSON.stringify(item.evidence), item.url, item.dueAt, item.priority,
-    derived.state, derived.snoozeUntil, derived.decidedFingerprint, item.firstSeenAt, item.updatedAt, item.draftable ? JSON.stringify(item.draftable) : null,
-    item.resolvedAt, decision ? JSON.stringify(decision) : null, item.machine ? JSON.stringify(item.machine) : null, item.meeting ? JSON.stringify(item.meeting) : null,
-    item.facts ? JSON.stringify(item.facts) : null, item.signalRule, jsonOrNull(unknownFieldsOf(rec)),
-  ] as const;
-  const prev = rowByKey(db, rec.key);
-  if (!prev) {
-    db.prepare(
-      `insert into attention_items (id, fingerprint, kind, title, summary, why, source_kind, connection_id, evidence, url, due_at, priority, state, snooze_until, decided_fingerprint, first_seen_at, updated_at, draftable, resolved_at, decision, machine, meeting, rule_facts, signal_rule, unknown_fields, item_key, last_briefing_id)
-       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(...values, rec.key, briefingId ?? null);
-  } else {
-    db.prepare(
-      `update attention_items set id = ?, fingerprint = ?, kind = ?, title = ?, summary = ?, why = ?, source_kind = ?, connection_id = ?, evidence = ?, url = ?, due_at = ?, priority = ?,
-         state = ?, snooze_until = ?, decided_fingerprint = ?, first_seen_at = ?, updated_at = ?, draftable = ?, resolved_at = ?, decision = ?, machine = ?, meeting = ?, rule_facts = ?, signal_rule = ?, unknown_fields = ?, last_briefing_id = ?
-       where item_key = ?`,
-    ).run(...values, briefingId === undefined ? prev.last_briefing_id : briefingId, rec.key);
-  }
-  return derived.state;
-}
-
 function itemOf(c: CandidateWithSource, firstSeenAt: string, now: string, machine: InboxMachine | null): InboxItemPart {
   return {
     fingerprint: c.fingerprint,
@@ -188,10 +72,6 @@ function itemOf(c: CandidateWithSource, firstSeenAt: string, now: string, machin
     facts: c.facts ?? null,
     signalRule: c.signalRule ?? null,
   };
-}
-
-function jsonOrNull(value: unknown): string | null {
-  return value === null ? null : JSON.stringify(value);
 }
 
 /** The meeting the source reports, keeping fields a later release added to the one the record holds. */
@@ -393,11 +273,6 @@ export function resolveConnection(db: Db, connectionId: string, ctx: InboxContex
   return resolveRows(db, rows, ctx);
 }
 
-/** A source's items it has not resolved yet, whatever the owner decided about them. */
-export function unresolvedItems(db: Db, sourceKind: string): AttentionItemView[] {
-  return (db.prepare(`${SELECT_VIEW} where i.source_kind = ? and i.resolved_at is null order by i.first_seen_at`).all(sourceKind) as Array<Record<string, unknown>>).map((r) => toView(r));
-}
-
 /** Resolve items whose cause is gone, by key. Returns the keys of the items it resolved. */
 export function resolveItems(db: Db, keys: readonly string[], ctx: InboxContext = SYSTEM): string[] {
   const rows = keys.map((k) => rowByKey(db, k)).filter((r): r is ItemRow => r !== undefined && r.resolved_at === null);
@@ -409,80 +284,6 @@ export function deleteConnection(db: Db, connectionId: string): string[] {
   const keys = (db.prepare("select item_key from attention_items where connection_id = ?").all(connectionId) as Array<{ item_key: string }>).map((r) => r.item_key);
   db.prepare("delete from attention_items where connection_id = ?").run(connectionId);
   return keys;
-}
-
-/**
- * How an item is served. `notForMe`: whether its Not for me scopes are offered, which only the Dashboard's routes ask
- * for, and only while this Machine may write rules (ADR 0008); otherwise an item offers none.
- */
-export interface ViewOptions {
-  notForMe?: boolean;
-}
-
-export function getItem(db: Db, id: string, view: ViewOptions = {}): AttentionItemView | null {
-  const r = db.prepare(`${SELECT_VIEW} where i.id = ?`).get(id) as Record<string, unknown> | undefined;
-  return r ? toView(r, view) : null;
-}
-
-export function listItems(db: Db, opts: { states?: string[]; limit?: number } & ViewOptions = {}): AttentionItemView[] {
-  const states = opts.states ?? ["open"];
-  const rows = db
-    .prepare(`${SELECT_VIEW} where i.state in (${placeholders(states)}) order by i.priority desc, coalesce(i.due_at, '9999') asc, i.updated_at desc limit ?`)
-    .all(...states, opts.limit ?? 200) as Array<Record<string, unknown>>;
-  return rows.map((r) => toView(r, opts));
-}
-
-/**
- * How many open items are decisions in the Inbox: every open item except those whose Draft waits, since that
- * decision is the Draft's. The Decision count's Inbox part, exact however many items there are.
- */
-export function countOpenDecisions(db: Db): number {
-  const waiting = placeholders(WAITING_ACTION_STATUSES);
-  const row = db
-    .prepare(`select count(*) n from attention_items i left join actions a on a.id = i.action_id where i.state = 'open' and (a.status is null or a.status not in (${waiting}))`)
-    .get(...WAITING_ACTION_STATUSES) as { n: number };
-  return Number(row.n);
-}
-
-function toView(r: Record<string, unknown>, opts: ViewOptions = {}): AttentionItemView {
-  const rec = recordOfRow(r as unknown as ItemRow);
-  const derived = deriveState(rec.item, rec.decision, String(r.updated_at));
-  const view: Omit<AttentionItemView, "notForMe" | "notForMeRule" | "signalRule"> = {
-    id: String(r.id),
-    key: String(r.item_key),
-    kind: String(r.kind),
-    title: String(r.title),
-    summary: String(r.summary),
-    why: (r.why as string) ?? null,
-    sourceKind: String(r.source_kind),
-    connectionId: (r.connection_id as string) ?? null,
-    url: (r.url as string) ?? null,
-    dueAt: (r.due_at as string) ?? null,
-    priority: Number(r.priority),
-    state: r.state as AttentionItemView["state"],
-    snoozeUntil: (r.snooze_until as string) ?? null,
-    startedAt: derived.startedAt,
-    evidence: json(r.evidence, []),
-    firstSeenAt: String(r.first_seen_at),
-    updatedAt: String(r.updated_at),
-    actionId: (r.action_id as string) ?? null,
-    actionStatus: (r.action_status as ActionStatus) ?? null,
-    changedSinceDecision: !!r.decided_fingerprint && r.decided_fingerprint !== r.fingerprint,
-    draftable: json(r.draftable, null),
-    meeting: json(r.meeting, null),
-  };
-  const closedBy = r.state === "dismissed" && rec.decision?.decision === "not_for_me" ? rec.decision.rule : undefined;
-  return {
-    ...view,
-    notForMe: opts.notForMe ? notForMeScopes(view.sourceKind, rec.item.facts, rowText(view).subject).map(({ id, words, rule }) => ({ id, words, rule })) : [],
-    notForMeRule: closedBy ? { id: closedBy.id, rule: closedBy.rule } : null,
-    signalRule: rec.item.signalRule,
-  };
-}
-
-/** The Not for me scopes an item's record offers, with the rule each would make; the item's subject names a thread. */
-export function scopesOfRecord(rec: InboxRecord): NotForMeScopeOption[] {
-  return notForMeScopes(rec.item.sourceKind, rec.item.facts, rowText(rec.item).subject);
 }
 
 export function toCandidate(c: AttentionCandidate, obs: { fingerprintParts: Array<string | number | boolean | null>; url?: string; title: string; occurredAt?: string }, sourceKind: string, connectionId: string | null, observedAt: string): CandidateWithSource {
