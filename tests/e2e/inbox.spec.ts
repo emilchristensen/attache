@@ -322,7 +322,7 @@ test("type picker and views: counts in the options, one type, Newest first, Grou
   expect(await deadlines.locator("[data-inbox-row]").first().evaluate((r) => getComputedStyle(r).borderLeftWidth)).toBe("0px");
 
   // Hidden lists snoozed and dismissed items, with Reopen.
-  await inboxView(page, "Priority order");
+  await inboxView(page, "Priority");
   const row = inboxRow(page, "Prepare release note 24");
   await openRow(row);
   await row.getByRole("button", { name: "Dismiss" }).click();
@@ -333,7 +333,7 @@ test("type picker and views: counts in the options, one type, Newest first, Grou
   await openRow(hidden);
   await hidden.getByRole("button", { name: "Reopen" }).click();
   await expect(hidden).toContainText("Back in the Inbox");
-  await inboxView(page, "Priority order");
+  await inboxView(page, "Priority");
   await page.getByRole("button", { name: "Load more" }).click();
   await expect(inboxRow(page, "Prepare release note 24")).not.toHaveAttribute("data-decided");
   await page.close();
@@ -415,7 +415,10 @@ test("decided rows: a refresh that lands while the decision is sent keeps the re
     const refreshed = page.waitForResponse((r) => r.url().includes("/api/v1/attention?state=open") && r.ok());
     await api(page, "POST", `/attention/${other}/decision`, { decision: "dismiss" });
     await refreshed;
-    // Home shows that answer (the Inbox and Drafts pair has settled) before the decision is let through.
+    // Home shows that answer (the Inbox and Drafts pair has settled) before the decision is let through, once the
+    // pointer and focus leave the Inbox, which holds every row in place until then.
+    await page.mouse.move(2, 2);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await expect(inboxRow(page, "Prepare release note 22")).toHaveCount(0);
     // The decision is still on its way, so the row is still open, as that answer has it.
     await expect(row).not.toHaveAttribute("data-decided");
@@ -473,7 +476,10 @@ test("decided rows: an older answer Home publishes after a failed reload keeps t
     // Drafts answers, so Home publishes the pair: the older answer that still has the row, beside the failure.
     drafts.release();
     await expect(page.getByRole("alert").filter({ hasText: "busy" })).toBeVisible();
-    // The older answer is published once the other dismissed row has left the list.
+    // The older answer is published once the other dismissed row has left the list, which waits for the pointer and
+    // focus to leave the Inbox.
+    await page.mouse.move(2, 2);
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
     await expect(inboxRow(page, "Prepare release note 22")).toHaveCount(0);
     await nextFrames(page);
     await expect(row).toHaveAttribute("data-decided", "dismiss");
@@ -605,7 +611,7 @@ test("narrow: at 360 px the pickers work, the stamp and kind come first, the who
   await inboxView(page, "Newest first");
   await inboxView(page, "Group by type");
   await expect(viewMenu(page)).toHaveText(/^View: Group by type · Deadline/);
-  await inboxView(page, "Priority order");
+  await inboxView(page, "Priority");
   const long = inboxRow(page, LONG);
   await long.scrollIntoViewIfNeeded();
   const subject = long.locator("[data-row-toggle]");
@@ -656,7 +662,7 @@ test("captures: Home's first viewport, an open row, a decided row and Group by t
     await inboxView(page, "Group by type");
     await page.locator("#inbox").scrollIntoViewIfNeeded();
     await page.screenshot({ path: `test-results/screens/${scheme}-home-inbox-grouped.png` });
-    await inboxView(page, "Priority order");
+    await inboxView(page, "Priority");
   }
   await page.emulateMedia({ colorScheme: null });
   await page.close();

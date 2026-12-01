@@ -248,7 +248,8 @@ test("Done from the keyboard leaves the other meeting's Inbox item untouched", a
   await triage.locator(".inbox-row-actions").getByRole("button", { name: /^Done:/ }).focus();
   await page.keyboard.press("Enter");
   await expect(triage).toHaveCount(0);
-  await expect(page.locator('#inbox [data-inbox-row][data-item-key="gcal:triage"]')).toHaveCount(0);
+  // Its only row is the line with Undo in For you now: Everything else never lists it.
+  await expect(page.locator('#inbox [data-inbox-row][data-item-key="gcal:triage"]')).toHaveAttribute("data-decided", "done");
   // The other meeting's item is untouched: still in the Inbox, open and undecided (its prep, opened above, was read).
   const handover = page.locator('#inbox [data-inbox-row][data-item-key="gcal:handover"]');
   await expect(handover).toBeVisible();
@@ -258,7 +259,7 @@ test("Done from the keyboard leaves the other meeting's Inbox item untouched", a
 
 test("arrangement: one column on a phone, the Daily Briefing folds after Got it, and Recently added is in the Library", async () => {
   const page = await journeys.open("/");
-  const AREAS = [".home-search", ".daily-briefing-area", ".your-day", ".for-you-now", "#inbox"] as const;
+  const AREAS = [".home-search", ".daily-briefing-area", ".your-day", "#inbox"] as const;
   await expect(page.locator("#inbox [data-inbox-row]").first()).toBeVisible();
   for (const width of [375, 320]) {
     await page.setViewportSize({ width, height: PHONE.height });
@@ -269,6 +270,10 @@ test("arrangement: one column on a phone, the Daily Briefing folds after Got it,
     }
     const documentOrder = await page.evaluate((selectors) => [...document.querySelectorAll(selectors.join(", "))].map((el) => selectors.find((s) => el.matches(s))), [...AREAS]);
     expect(documentOrder, `${width} px: read in the order drawn`).toEqual([...AREAS]);
+    // For you now is the Inbox's top section, Everything else under it, both across the column.
+    const sections = await page.evaluate(() => ["#inbox .inbox-head", "#inbox .for-you-now", "#inbox [data-everything-else]"].map((s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect));
+    for (const n of [1, 2]) expect(sections[n]!.top, `${width} px: Inbox section ${n} under the one before`).toBeGreaterThanOrEqual(sections[n - 1]!.bottom - 1);
+    expect(sections[1]!.width, `${width} px: For you now spans the column`).toBeCloseTo(boxes[0]!.width, 0);
   }
   await page.setViewportSize(PHONE);
   await expect(page.getByRole("region", { name: "Recently added" })).toHaveCount(0);

@@ -34,7 +34,7 @@ export const viewMenu = (page: Page): Locator => page.locator("#inbox .inbox-too
 /** One group of the open View menu: "View" or "Type". */
 const menuGroup = (page: Page, name: "View" | "Type"): Locator => page.locator("#inbox .choice-menu-pop").getByRole("group", { name, exact: true });
 
-/** Picks one of the Inbox views from the View menu: "Priority order", "Newest first", "Group by type" or "Hidden". */
+/** Picks one of the Inbox views from the View menu: "Priority", "Newest first", "Group by type" or "Hidden". */
 export async function inboxView(page: Page, label: string): Promise<void> {
   await viewMenu(page).click();
   await menuGroup(page, "View").getByRole("button", { name: label, exact: true }).click();
