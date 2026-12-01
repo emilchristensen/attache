@@ -103,8 +103,23 @@ function withDecided(entries: readonly DrawnEntry[], decided: readonly Decided[]
  * when the page becomes visible and when the Inbox changes; nothing moves or leaves while the pointer or focus is
  * inside it. `onShown` hears which items it shows, so their Inbox rows carry "Suggested now". With Adaptive For you
  * now on, it tells the service which entries it showed, for how long, and which opened (`useHeadsUpRecording`).
+ * `onLeadTime` hears the meeting prep lead time the list was worked out with, for Home's clock.
  */
-export function ForYouNow({ attentionOn, adaptiveOn, draftsOn, clock, onShown }: { attentionOn: boolean; adaptiveOn: boolean; draftsOn: boolean; clock: HeadsUpClock; onShown: (ids: readonly string[]) => void }) {
+export function ForYouNow({
+  attentionOn,
+  adaptiveOn,
+  draftsOn,
+  clock,
+  onShown,
+  onLeadTime,
+}: {
+  attentionOn: boolean;
+  adaptiveOn: boolean;
+  draftsOn: boolean;
+  clock: HeadsUpClock;
+  onShown: (ids: readonly string[]) => void;
+  onLeadTime: (meetingPrepLeadMs: number) => void;
+}) {
   const headingId = useId();
   const openInbox = useSignals().openInbox;
   const briefings = useBriefings(attentionOn);
@@ -113,6 +128,7 @@ export function ForYouNow({ attentionOn, adaptiveOn, draftsOn, clock, onShown }:
   const items = useMemo(() => openInbox.data?.items ?? [], [openInbox.data]);
   const answer = useForYouNowAnswer({ enabled: attentionOn && adaptiveOn, timeZone: clock.timeZone, now: clock.now, inboxAnsweredAt: openInbox.answeredAt, briefingAnsweredAt: briefings.answeredAt });
   const live = useMemo(() => forYouNowToDraw({ answer, items, briefing: briefings.data?.daily ?? null, now: clock.now, timeZone: clock.timeZone }), [answer, items, briefings.data, clock.now, clock.timeZone]);
+  useEffect(() => onLeadTime(live.meetingPrepLeadMs), [live.meetingPrepLeadMs, onLeadTime]);
   const { held, holdProps } = useHold("data-item-key");
   const shown = useHeldResult(live, items, held);
   const askedAt = openInbox.askedAt;

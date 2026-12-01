@@ -435,7 +435,8 @@ The card shows the lead time now, the learned one, and what it was learned from 
 Nothing changes until you select **Use it**; the lead time then changes on every Machine, and its source reads **Learned on** that day.
 **Reject** keeps your lead time, and the same value is offered again only after three more meetings point to it.
 While an offer waits, **Settings** in the navigation and *Schedules and notifications* in its list say **1 to review**; it is not a decision, so it never adds to the count or lights the dot.
-Attache offers nothing while you have set the lead time yourself, for a week after you set or reset it, or when the times you open prep are scattered; it offers an earlier lead time only if you did not snooze meeting prep out of For you now that week.
+Attache offers nothing while you have set the lead time yourself, for a week after you set or reset it on any of your Machines, or when the times you open prep are scattered; it offers an earlier lead time only if you did not snooze meeting prep out of For you now that week.
+A waiting offer goes away when you set or reset the lead time, when you snooze meeting prep out of For you now while it offers an earlier lead time, and when you switch **Learn my timing** or **Adaptive For you now** off; one whose meetings are more than a week old still waits for you.
 An approved lead time stays until you approve another or change it yourself; a later habit only brings a new offer.
 An offer belongs to the Machine that learned it, and it goes away by itself when you approve the same value on another Machine.
 With the feature off, meeting prep comes 15 minutes before a meeting and the lead time you set waits, unchanged, until you turn the feature back on.

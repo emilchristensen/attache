@@ -116,12 +116,23 @@ export function orderMark(): number {
 /** How long a resource waits after a live event before it asks again, so a burst of events asks once. */
 export const REFRESH_DELAY_MS = 120;
 
+export interface ResourceOptions {
+  /**
+   * Ask again, keeping what was answered until the new answer comes, whenever one of these values changes (a clock
+   * that moved, another read that answered). Compared by value, so pass numbers, strings or null.
+   */
+  askAgainWhen?: readonly (number | string | null)[];
+  /** Give up on an ask after this long; it then counts as failed (`error`). */
+  timeoutMs?: number;
+}
+
 /**
- * Fetch a resource and refetch when a matching live event arrives or the
- * stream reconnects. Loading, error and data are kept separately so views can
- * render honest states.
+ * Fetch a resource and refetch when a matching live event arrives, the
+ * stream reconnects or a value in `askAgainWhen` changes. Loading, error and
+ * data are kept separately so views can render honest states; an answer to an
+ * older ask that comes back after a newer one is ignored.
  */
-export function useResource<T>(path: string | null, refreshOn: string[] = []): Resource<T> {
+export function useResource<T>(path: string | null, refreshOn: string[] = [], { askAgainWhen = [], timeoutMs }: ResourceOptions = {}): Resource<T> {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState<ApiError | null>(null);
   const [loading, setLoading] = useState(!!path);
@@ -133,7 +144,7 @@ export function useResource<T>(path: string | null, refreshOn: string[] = []): R
     const mine = ++seq.current;
     const asked = orderMark();
     setLoading(true);
-    api<T>(path)
+    api<T>(path, timeoutMs === undefined ? {} : { signal: AbortSignal.timeout(timeoutMs) })
       .then((d) => {
         if (mine !== seq.current) return;
         setData(d);
@@ -148,12 +159,20 @@ export function useResource<T>(path: string | null, refreshOn: string[] = []): R
       .finally(() => {
         if (mine === seq.current) setLoading(false);
       });
-  }, [path]);
+  }, [path, timeoutMs]);
   useEffect(() => {
     setData(null);
     setAnsweredAt(null);
     load();
   }, [load]);
+  // A change of `askAgainWhen` asks again without clearing; a new path is asked by the effect above.
+  const again = JSON.stringify(askAgainWhen);
+  const lastAgain = useRef(again);
+  useEffect(() => {
+    if (lastAgain.current === again) return;
+    lastAgain.current = again;
+    load();
+  }, [again, load]);
   const timer = useRef<number | null>(null);
   useLiveEvent((ev) => {
     if (ev.type === "reconnected" || refreshOn.includes(ev.type) || (ev.type === "job.event" && refreshOn.includes("job"))) {

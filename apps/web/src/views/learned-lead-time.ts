@@ -1,6 +1,5 @@
-import { dayKey, type LeadTimeObservation } from "@attache/contracts";
+import { DAY_MS, dayKey, type LeadTimeObservation } from "@attache/contracts";
 
-const DAY_MS = 24 * 60 * 60 * 1000;
 const COUNT_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
 /** "a", "a and b", "a, b and c". */

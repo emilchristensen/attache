@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import type { Logger } from "../core/log.ts";
-import { replaceWith } from "../platform/replace-file.ts";
+import { writeFileWhole } from "../platform/replace-file.ts";
 
 /**
  * Preferences (ADR 0005): the owner's choices about how Attache behaves, kept in the Brain so they follow the owner
@@ -30,9 +29,11 @@ export function preferencePath(name: string): string {
   return `${PREFERENCES_DIR}/${name}.json`;
 }
 
+const PREFERENCE_PATH = new RegExp(`^${PREFERENCES_DIR}/[^/]+\\.json$`);
+
 /** Whether `rel` (a Brain-relative path with forward slashes) is a Preference file. */
 export function isPreferencePath(rel: string): boolean {
-  return /^preferences\/[^/]+\.json$/.test(rel);
+  return PREFERENCE_PATH.test(rel);
 }
 
 export interface PreferenceStoreDeps {
@@ -93,10 +94,8 @@ export class PreferenceStore {
     const record = { ...value, updatedAt: this.deps.now().toISOString(), machine: this.deps.machine().id };
     const abs = join(root, preferencePath(name));
     mkdirSync(dirname(abs), { recursive: true });
-    // Written beside the target and renamed over it, so git never sees half a file; `.*.tmp` is in the Brain's .gitignore.
-    const tmp = join(dirname(abs), `.${randomUUID()}.tmp`);
-    writeFileSync(tmp, `${JSON.stringify(record)}\n`);
-    replaceWith(tmp, abs);
+    // Whole, so git never sees half a file; its temporary file matches `.*.tmp` in the Brain's .gitignore.
+    writeFileWhole(abs, `${JSON.stringify(record)}\n`);
     this.deps.onWrite();
     return record;
   }

@@ -52,11 +52,6 @@ function decideLearned(app: App, decide: () => void): ForYouNowSettings {
   return changed(app);
 }
 
-/** A Preference lives in the data folder, so saving or resetting one needs it open. */
-function requireDataFolder(app: App) {
-  if (!app.memory.dataRoot) throw new HttpError(409, "needs_data_folder", "Choose a data folder first.");
-}
-
 /** Something For you now's settings show changed: open Dashboards ask For you now and its settings again. */
 function changed(app: App): ForYouNowSettings {
   app.bus.emit("event", { type: "for-you-now.changed" });
@@ -108,7 +103,7 @@ export function registerForYouNowRoutes(r: Router, app: App) {
   r.put("/for-you-now/lead-time", async (c): Promise<ForYouNowSettings> => {
     requireFeature(app, FEATURE);
     const { minutes } = await c.body(SetLeadTimeRequest);
-    requireDataFolder(app);
+    // A Preference lives in the data folder: without one the store refuses (409 `needs_data_folder`).
     saveLeadTime(app.preferences, { minutes, source: "set" });
     app.learnedLeadTimes.noteHandChange();
     return changed(app);
@@ -117,7 +112,6 @@ export function registerForYouNowRoutes(r: Router, app: App) {
   /** Reset: delete the Preference, so the default lead time applies again on every Machine. */
   r.delete("/for-you-now/lead-time", (): ForYouNowSettings => {
     requireFeature(app, FEATURE);
-    requireDataFolder(app);
     resetLeadTime(app.preferences);
     app.learnedLeadTimes.noteHandChange();
     return changed(app);
@@ -126,7 +120,6 @@ export function registerForYouNowRoutes(r: Router, app: App) {
   /** Use it: the waiting learned lead time becomes the Preference (source learned, with its evidence) on every Machine. */
   r.post("/for-you-now/learned/:id/use", (c): ForYouNowSettings => {
     requireFeature(app, FEATURE);
-    requireDataFolder(app);
     return decideLearned(app, () => app.learnedLeadTimes.use(c.params.id!));
   });
 
@@ -161,7 +154,7 @@ export function registerForYouNowRoutes(r: Router, app: App) {
     const { on } = await c.body(ForYouNowLearningInput);
     app.interactionHistory.setLearning(on);
     // Off, nothing is offered: a waiting offer is withdrawn. On again, the rule reads what the history still holds.
-    app.refreshLearnedLeadTime();
-    return changed(app);
+    app.refreshLearnedLeadTime({ changed: true });
+    return settings(app);
   });
 }

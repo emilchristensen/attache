@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_MEETING_PREP_LEAD_MS, MINUTE_MS } from "@attache/contracts";
 import { meetingBoundaries } from "../src/heads-up-clock.ts";
-import { meetingPrepLeadMs } from "../src/for-you-now-route.ts";
 import { JOIN_WINDOW_MS } from "../src/heads-up-rules.ts";
 import { item, prep } from "../../../packages/contracts/test/fixtures/for-you-now.ts";
 
@@ -23,22 +22,5 @@ describe("meetingBoundaries", () => {
   it("has no boundaries for items without a meeting, or before the Inbox is read", () => {
     expect(meetingBoundaries([item("reply")], 30 * MINUTE_MS)).toEqual([]);
     expect(meetingBoundaries(null, 30 * MINUTE_MS)).toEqual([]);
-  });
-});
-
-describe("meetingPrepLeadMs", () => {
-  const settings = (minutes: number) => ({ leadTime: { minutes, source: "set", updatedAt: "2026-11-18T08:00:00.000Z" }, learning: true, learned: null });
-
-  it("is the lead time For you now's settings route answers", () => {
-    expect(meetingPrepLeadMs(settings(30))).toBe(30 * MINUTE_MS);
-  });
-
-  it.each([
-    ["no answer (the feature is off, or not read yet)", null],
-    ["an answer without a lead time", { learning: true }],
-    ["a lead time out of range", settings(4)],
-    ["a page that is not JSON", "<html>Bad gateway</html>"],
-  ])("is the default for %s, as the Dashboard's own answer draws", (_, answer) => {
-    expect(meetingPrepLeadMs(answer)).toBe(DEFAULT_MEETING_PREP_LEAD_MS);
   });
 });

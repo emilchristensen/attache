@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import type { ConnectionKind, FeatureId, HarnessUninstallResult, JobView, ReplicationPause } from "@attache/contracts";
+import { MEETING_PREP_REASON, type AttentionItemView, type ConnectionKind, type FeatureId, type HarnessUninstallResult, type JobView, type ReplicationPause } from "@attache/contracts";
 import { openDb, type Db, nowIso } from "./core/db.ts";
 import { createLogger, type Logger } from "./core/log.ts";
 import { defaultLocksDir, resolvePaths, type ServicePaths } from "./core/paths.ts";
@@ -13,7 +13,7 @@ import { ConfigStore } from "./core/config.ts";
 import { retireVoice } from "./core/retire-voice.ts";
 import { MemoryStore } from "./memory/store.ts";
 import { isPreferencePath, PreferenceStore } from "./preferences/store.ts";
-import { effectiveLeadTime, leadTimeMs } from "./preferences/lead-time.ts";
+import { effectiveLeadTime, isLeadTimePath, leadTimeMs } from "./preferences/lead-time.ts";
 import { FolderWatcher } from "./memory/watcher.ts";
 import { MeaningSearch, type MeaningOptions } from "./meaning/service.ts";
 import { configuredMeaningModel } from "./meaning/model.ts";
@@ -29,6 +29,7 @@ import { providerFor } from "./connectors/model.ts";
 import type { ModelProvider } from "./models/providers.ts";
 import { registerRunners } from "./jobs/runners.ts";
 import { Inbox } from "./attention/inbox.ts";
+import type { InboxDecisionKind } from "./attention/inbox-record.ts";
 import { AgentSessions } from "./agents/sessions.ts";
 import { agentAdapter } from "./connectors/agent.ts";
 import { harnessAdapters, type HarnessAdapter } from "./agents/harness-adapters.ts";
@@ -231,12 +232,12 @@ export class App {
     this.replication.onPulled((paths) => {
       if (paths.some((p) => p.startsWith("deliverables/briefings/"))) this.bus.emit("event", { type: "briefing.created" });
     });
-    // Another Machine's lead time applies at the route's next answer; open Dashboards ask again. An offer for the value
-    // the owner approved there is withdrawn here.
+    // Another Machine's lead time applies at the route's next answer; open Dashboards ask again. A Reset or a value set
+    // by hand there is a change by hand here too, and an offer for the value the owner approved there is withdrawn here.
     this.replication.onPulled((paths) => {
       if (!paths.some(isPreferencePath)) return;
-      this.refreshLearnedLeadTime();
-      this.bus.emit("event", { type: "for-you-now.changed" });
+      if (paths.some(isLeadTimePath)) this.notePulledLeadTime();
+      this.refreshLearnedLeadTime({ changed: true });
     });
     this.replication.onMergeNotice((notices) => {
       if (raiseMergeNotices(this.inbox, notices, this.clock.now()).length) this.bus.emit("event", { type: "attention.changed" });
@@ -413,6 +414,8 @@ export class App {
     }
     this.sessions.refreshContext();
     this.scheduler.reconcile(this.config.get());
+    // Off, a waiting learned lead time is withdrawn at once; on again, the rule decides afresh from the history.
+    if (before["adaptive-for-you-now"] !== after["adaptive-for-you-now"]) this.refreshLearnedLeadTime();
     this.bus.emit("event", { type: "config.changed" });
     return { cancelledJobs: cancelled, disabled: disabled.map((f) => f.id), enabled: FEATURES.filter((f) => !before[f.id] && after[f.id]).map((f) => f.id) };
   }
@@ -661,20 +664,48 @@ export class App {
     } catch (e) {
       this.log.warn("Could not delete old rejections and hand changes of the lead time", { error: (e as Error).message });
     }
-    if (this.refreshLearnedLeadTime()) this.bus.emit("event", { type: "for-you-now.changed" });
+    this.refreshLearnedLeadTime();
   }
 
   /**
-   * Run the meeting prep learning rule and keep the waiting learned lead time in step. Never throws: a rule that cannot
-   * run is logged, and For you now goes on with the lead time in force. Returns whether the waiting offer changed.
+   * Run the meeting prep learning rule and keep the waiting learned lead time in step, then tell open Dashboards to
+   * ask For you now and its settings again: when the offer changed, or always when the caller already changed
+   * something they show (`changed`). Never throws: a rule that cannot run is logged, and For you now goes on with the
+   * lead time in force.
    */
-  refreshLearnedLeadTime(): boolean {
+  refreshLearnedLeadTime(opts: { changed?: boolean } = {}): void {
+    let offerChanged = false;
     try {
-      return this.learnedLeadTimes.refresh();
+      offerChanged = this.learnedLeadTimes.refresh();
     } catch (e) {
       this.log.warn("Could not run the meeting prep lead time rule", { error: (e as Error).message });
-      return false;
     }
+    if (offerChanged || opts.changed) this.bus.emit("event", { type: "for-you-now.changed" });
+  }
+
+  /** A lead time another Machine changed arrived: note a Reset or a value set by hand there. Never throws. */
+  private notePulledLeadTime(): void {
+    try {
+      this.learnedLeadTimes.notePulledLeadTime();
+    } catch (e) {
+      this.log.warn("Could not note the lead time another Machine changed", { error: (e as Error).message });
+    }
+  }
+
+  /**
+   * Record an Inbox decision this Machine just made in its interaction history, and after a meeting prep decision run
+   * the lead time rule. Never throws: the decision already stands, and a history that cannot be written is logged, not
+   * reported to the owner.
+   */
+  recordHeadsUpDecision(item: AttentionItemView, decision: InboxDecisionKind): void {
+    let recorded;
+    try {
+      recorded = this.interactionHistory.recordDecision(item, decision);
+    } catch (e) {
+      this.log.warn("Could not record a decision in the interaction history", { itemKey: item.key, decision, error: (e as Error).message });
+      return;
+    }
+    if (recorded?.reason === MEETING_PREP_REASON) this.refreshLearnedLeadTime();
   }
 
   /** A refresh or another Machine's record can bring a meeting that ends before the armed run: run housekeeping at that end instead. */

@@ -1,12 +1,10 @@
-import { headsUpOccurrenceId, type AttentionItemView, type HeadsUpInteraction, type HeadsUpInteractionInput, type InteractionEvent } from "@attache/contracts";
+import { DAY_MS, MEETING_PREP_REASON, meetingPrepOccurrence, utcInstant as utc, type AttentionItemView, type HeadsUpInteraction, type HeadsUpInteractionInput, type InteractionEvent } from "@attache/contracts";
 import { tx, type Db } from "../core/db.ts";
 import type { Clock } from "../replication/clock.ts";
 import type { InboxDecisionKind } from "../attention/inbox-record.ts";
 
 /** How long this Machine keeps an interaction: housekeeping deletes older events, so no long record of habits stays. */
 export const INTERACTION_HISTORY_KEEP_DAYS = 90;
-const DAY_MS = 24 * 60 * 60 * 1000;
-const MEETING_PREP = "meeting-prep";
 
 /** The decisions that are evidence, by the history's word for them; reopening is not one. */
 const DECISION_EVENTS: Partial<Record<InboxDecisionKind, InteractionEvent>> = { start: "started", snooze: "snoozed", done: "done", dismiss: "dismissed" };
@@ -32,8 +30,6 @@ interface Row {
   ends_at: string | null;
   in_for_you_now: number | null;
 }
-
-const utc = (value: string) => new Date(Date.parse(value)).toISOString();
 
 /**
  * This Machine's interaction history: what the owner did with each Heads-up occurrence. It lives in the service
@@ -93,18 +89,8 @@ export class InteractionHistory {
   }
 
   private meetingOccurrence(item: AttentionItemView, at: string): Omit<HeadsUpInteraction, "event" | "at" | "visibleMs"> {
-    const start = Date.parse(item.meeting!.start);
-    const end = Date.parse(item.meeting!.end);
-    const now = Date.parse(at);
-    const about = utc(item.meeting!.start);
-    return {
-      occurrenceId: headsUpOccurrenceId({ itemKey: item.key, reason: MEETING_PREP, about }),
-      itemKey: item.key,
-      reason: MEETING_PREP,
-      about,
-      endsAt: utc(item.meeting!.end),
-      inForYouNow: now >= start - this.d.meetingPrepLeadMs() && now < end,
-    };
+    const { occurrenceId, about, endsAt, inWindow } = meetingPrepOccurrence(item, { now: Date.parse(at), meetingPrepLeadMs: this.d.meetingPrepLeadMs() });
+    return { occurrenceId, itemKey: item.key, reason: MEETING_PREP_REASON, about, endsAt, inForYouNow: inWindow };
   }
 
   private shownOccurrence(itemKey: string, at: string): Omit<HeadsUpInteraction, "event" | "at" | "visibleMs"> | null {

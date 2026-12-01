@@ -1,8 +1,7 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { replaceWith } from "../platform/replace-file.ts";
+import { writeFileWhole } from "../platform/replace-file.ts";
 import type { MachineRecord } from "./machine-records.ts";
 import type { MergeInput, MergeOutcome, MergeRule } from "./seams.ts";
 
@@ -99,9 +98,7 @@ export function renderBrainFormat(record: BrainFormatRecord): string {
 export function writeBrainFormatFile(root: string, record: BrainFormatRecord): void {
   const abs = join(root, BRAIN_FORMAT_FILE);
   mkdirSync(dirname(abs), { recursive: true });
-  const tmp = join(dirname(abs), `.${randomUUID()}.tmp`);
-  writeFileSync(tmp, renderBrainFormat(BrainFormatRecord.parse(record)));
-  replaceWith(tmp, abs);
+  writeFileWhole(abs, renderBrainFormat(BrainFormatRecord.parse(record)));
 }
 
 /** A record from a release before Machine records carried `readsBrainFormat` reads format 1, the only one there was. */

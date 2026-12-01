@@ -83,7 +83,7 @@ describe("GET /for-you-now", () => {
   it("answers the quiet line, with the next meeting prep, when no reason applies", async () => {
     await briefing("manual");
     const answer = await forYouNow(LA);
-    expect(answer).toEqual({ entries: [], moreInInbox: 0, quiet: "Nothing right now. Next: prep for Pilot handover tomorrow at 03:10" });
+    expect(answer).toEqual({ entries: [], moreInInbox: 0, quiet: "Nothing right now. Next: prep for Pilot handover tomorrow at 03:10", meetingPrepLeadMs: 15 * 60_000 });
     expect(answer).toEqual(await rulesFor(LA));
   });
 

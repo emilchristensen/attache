@@ -1,3 +1,5 @@
+import { DAY_MS } from "@attache/contracts";
+
 /**
  * The paintings behind The Daily Briefing: a small set of public-domain works shipped with Attache in
  * `apps/web/public/paintings/` and served by it, never fetched at run time, so the area works offline. Each was
@@ -84,7 +86,6 @@ export const PAINTINGS: readonly Painting[] = [
   }),
 ];
 
-const DAY_MS = 86_400_000;
 
 /**
  * The painting for a briefing's day ("2026-11-20"): the same on every browser and Machine that day, and the next one

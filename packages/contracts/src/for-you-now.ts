@@ -14,7 +14,7 @@ import type { AttentionItemView, BriefingView } from "./attention.ts";
 import { headsUpOccurrenceId } from "./heads-up-occurrence.ts";
 import { rowContext, rowText } from "./inbox-row-text.ts";
 import { plural } from "./wording.ts";
-import { clockTime, dayKey, dueDayKey, HOUR_MS, isDateOnly, isWeekend, MINUTE_MS, startOfDay } from "./zoned-time.ts";
+import { clockTime, dayKey, dueDayKey, HOUR_MS, isDateOnly, isWeekend, MINUTE_MS, startOfDay, utcInstant as utc } from "./zoned-time.ts";
 
 /** Meeting prep is in For you now from this long before its meeting starts, unless the input names another lead time. */
 export const DEFAULT_MEETING_PREP_LEAD_MS = 15 * MINUTE_MS;
@@ -26,6 +26,8 @@ export const REPLY_DUE_SOON_MS = 2 * HOUR_MS;
 export const FOR_YOU_NOW_LIMIT = 5;
 
 export type ForYouNowReason = "meeting-prep" | "reply-nearly-late" | "due-today" | "picked-this-morning";
+/** The reason meeting prep is in For you now: the one the lead time and its learning are about. */
+export const MEETING_PREP_REASON = "meeting-prep" satisfies ForYouNowReason;
 
 export interface ForYouNowEntry {
   item: AttentionItemView;
@@ -53,6 +55,8 @@ export interface ForYouNowResult {
   moreInInbox: number;
   /** The one quiet line when no reason applies, else null. */
   quiet: string | null;
+  /** The meeting prep lead time the list was worked out with, in milliseconds. */
+  meetingPrepLeadMs: number;
 }
 
 interface Context {
@@ -75,9 +79,6 @@ interface Reason {
 const REPLY_KINDS: ReadonlySet<string> = new Set(["pending_reply", "mention"]);
 /** Any four calendar days hold at least one working day, so a wait that long needs no counting. */
 const DAYS_HOLDING_A_WORKING_DAY = 4;
-
-/** An instant as one spelling ("2026-11-18T09:12:00.000Z"), so "+00:00" and "Z" give the same occurrence. */
-const utc = (value: string) => new Date(Date.parse(value)).toISOString();
 
 /** Whether the working time (Monday to Friday, in `timeZone`) between two instants reaches one working day. */
 function waitedWorkingDay(from: number, to: number, timeZone: string): boolean {
@@ -108,7 +109,7 @@ const endOfToday = (_: AttentionItemView, { now, timeZone }: Context) => startOf
 /** The registry, most urgent first. */
 export const REASONS: readonly Reason[] = [
   {
-    id: "meeting-prep",
+    id: MEETING_PREP_REASON,
     applies: (item, ctx) => item.kind === "meeting_prep" && !!item.meeting && !item.startedAt && prepLeadBegun(item, ctx) && ctx.now < Date.parse(item.meeting.end),
     text: (item, { now }) => {
       const minutes = Math.ceil((Date.parse(item.meeting!.start) - now) / MINUTE_MS);
@@ -147,18 +148,42 @@ export const REASONS: readonly Reason[] = [
   },
 ];
 
+/** The occurrence of `reason` for `item`: its id, the instant it is about and when it ends (ISO, or null). */
+function occurrence(reason: Reason, item: AttentionItemView, ctx: Context): { occurrenceId: string; about: string; endsAt: string | null } {
+  const about = reason.about(item, ctx);
+  const endsAt = reason.endsAt(item, ctx);
+  return { occurrenceId: headsUpOccurrenceId({ itemKey: item.key, reason: reason.id, about }), about, endsAt: endsAt === null ? null : new Date(endsAt).toISOString() };
+}
+
 function entryFor(item: AttentionItemView, ctx: Context): ForYouNowEntry | null {
   if (item.state !== "open") return null;
   const reason = REASONS.find((r) => r.applies(item, ctx));
   if (!reason) return null;
-  const endsAt = reason.endsAt(item, ctx);
-  return {
-    item,
-    reason: reason.id,
-    reasonText: reason.text(item, ctx),
-    occurrenceId: headsUpOccurrenceId({ itemKey: item.key, reason: reason.id, about: reason.about(item, ctx) }),
-    endsAt: endsAt === null ? null : new Date(endsAt).toISOString(),
-  };
+  const { occurrenceId, endsAt } = occurrence(reason, item, ctx);
+  return { item, reason: reason.id, reasonText: reason.text(item, ctx), occurrenceId, endsAt };
+}
+
+/** A meeting prep item's Heads-up occurrence, as For you now names it, and whether it was in For you now's window. */
+export interface MeetingPrepOccurrence {
+  occurrenceId: string;
+  /** The meeting's start (UTC ISO). */
+  about: string;
+  /** The meeting's end (UTC ISO). */
+  endsAt: string;
+  /** Whether at `now` the lead time had begun and the meeting had not ended. */
+  inWindow: boolean;
+}
+
+/**
+ * The meeting prep occurrence of an item with a meeting, from the same registry entry For you now draws with, so an
+ * occurrence a decision records is the one the Dashboard showed. Whether the prep was started is not asked.
+ */
+export function meetingPrepOccurrence(item: AttentionItemView, { now, meetingPrepLeadMs }: { now: number; meetingPrepLeadMs: number }): MeetingPrepOccurrence {
+  if (!item.meeting) throw new RangeError(`Item ${item.key} has no meeting.`);
+  const reason = REASONS.find((r) => r.id === MEETING_PREP_REASON)!;
+  const ctx: Context = { briefing: null, now, timeZone: "UTC", meetingPrepLeadMs };
+  const { occurrenceId, about, endsAt } = occurrence(reason, item, ctx);
+  return { occurrenceId, about, endsAt: endsAt!, inWindow: prepLeadBegun(item, ctx) && now < Date.parse(item.meeting.end) };
 }
 
 /** "Next: prep for Pilot handover at 13:45", or "tomorrow at 09:00"; null when no meeting prep is ahead. */
@@ -181,5 +206,5 @@ export function curateForYouNow({ items, briefing, now, timeZone, meetingPrepLea
   const all = items.flatMap((item) => entryFor(item, ctx) ?? []).toSorted((a, b) => rank(a) - rank(b));
   const entries = all.slice(0, FOR_YOU_NOW_LIMIT);
   const quiet = entries.length ? null : ["Nothing right now.", nextPrep(items, ctx)].filter(Boolean).join(" ");
-  return { entries, moreInInbox: all.length - entries.length, quiet };
+  return { entries, moreInInbox: all.length - entries.length, quiet, meetingPrepLeadMs };
 }

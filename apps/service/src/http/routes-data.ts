@@ -16,7 +16,6 @@ import { auditMemory } from "../memory/audit.ts";
 import { expandHome } from "../platform/locations.ts";
 import { recentChanges, unreviewedChanges } from "../memory/recent-changes.ts";
 import { revertChange } from "../memory/revert.ts";
-import { recordHeadsUpDecision } from "../for-you-now/record-decision.ts";
 
 const PROPOSAL_STATUSES = ["proposed", "applied", "rejected"];
 
@@ -225,7 +224,7 @@ export function registerDataRoutes(r: Router, app: App) {
     }
     app.bus.emit("event", { type: "attention.changed" });
     // After the decision is made and outside its try: recording never fails or undoes it.
-    recordHeadsUpDecision(app, item, body.decision);
+    app.recordHeadsUpDecision(item, body.decision);
     return item;
   });
   r.get("/briefings/latest", () => {

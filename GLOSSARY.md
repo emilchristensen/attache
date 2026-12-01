@@ -231,6 +231,7 @@ The Learn my timing switch turns recording off on this Machine, and Clear histor
 A meeting prep lead time Attache offers for the owner's review in Settings, worked out from this Machine's interaction history when the owner opened prep at about the same time before at least three meetings within seven days.
 Nothing changes until the owner selects Use it, which saves it as the lead time Preference with what it was learned from; Reject keeps the lead time in force.
 It waits on the Machine that learned it, at most one at a time, and is never part of the Decision count.
+A set or Reset of the lead time on any Machine, or a snooze that contradicts it, withdraws it; evidence that only grew old does not.
 It is not a Proposal: a Proposal changes the Brain, and a learned lead time changes a Preference.
 
 **Meeting prep**:
