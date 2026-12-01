@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { MemoryAuditReport, RulesAuditView } from "@attache/contracts";
-import { caughtOnWords, conditionsHelpWords, factGroups, groupCountWords, keptOutWords, originWords, type FactGroup } from "../src/rules-audit.ts";
+import { caughtOnWords, conditionsHelpWords, factGroups, groupCountWords, keptOutWords, matchesWords, originWords, type FactGroup } from "../src/rules-audit.ts";
 
 describe("keptOutWords: how often a Noise rule matched, as its row says it", () => {
   it.each([
@@ -14,6 +14,18 @@ describe("keptOutWords: how often a Noise rule matched, as its row says it", () 
   });
 });
 
+describe("matchesWords: how often a rule matched, as its row says it, and what its list is called", () => {
+  it.each([
+    ["noise", 0, 7, { count: "Kept nothing out in 7 days", list: "Kept out" }],
+    ["noise", 3, 7, { count: "Kept 3 things out in 7 days", list: "Kept out" }],
+    ["signal", 0, 7, { count: "Brought nothing forward in 7 days", list: "Brought forward" }],
+    ["signal", 1, 7, { count: "Brought 1 thing forward in 7 days", list: "Brought forward" }],
+    ["signal", 4, 1, { count: "Brought 4 things forward in 1 day", list: "Brought forward" }],
+  ] as const)("a %s rule with %i matches in %i days", (kind, matches, days, words) => {
+    expect(matchesWords(kind, matches, days)).toEqual(words);
+  });
+});
+
 describe("conditionsHelpWords: what the conditions of a rule from a source may say, under the Audit's field", () => {
   it.each([
     ["gmail", "Gmail reads thread, sender, sender domain, category, kind. Put each value in backticks and join conditions with “and”; every condition must hold."],
@@ -24,13 +36,13 @@ describe("conditionsHelpWords: what the conditions of a rule from a source may s
   });
 });
 
-describe("caughtOnWords: where what rules kept out is listed", () => {
+describe("caughtOnWords: where what rules matched is listed", () => {
   const view = (caughtOn: RulesAuditView["caughtOn"]): RulesAuditView => ({ rules: [], caughtOn, keptDays: 7 });
 
   it.each([
-    ["this Machine reads the Connections", { thisMachine: true, machine: { id: "m1", name: "Mac" } }, { here: true, words: "Rules run on this Machine, which reads your Connections. What a Noise rule kept out is listed here for 7 days." }],
-    ["another Machine reads them", { thisMachine: false, machine: { id: "m2", name: "Office PC" } }, { here: false, words: "Rules run on Office PC, which reads your Connections. What a Noise rule kept out is listed in the Audit there." }],
-    ["no Machine reads them yet", { thisMachine: false, machine: null }, { here: false, words: "No Machine reads your Connections yet, so no rule has kept anything out." }],
+    ["this Machine reads the Connections", { thisMachine: true, machine: { id: "m1", name: "Mac" } }, { here: true, words: "Rules run on this Machine, which reads your Connections. What a rule kept out or brought forward is listed here for 7 days." }],
+    ["another Machine reads them", { thisMachine: false, machine: { id: "m2", name: "Office PC" } }, { here: false, words: "Rules run on Office PC, which reads your Connections. What a rule kept out or brought forward is listed in the Audit there." }],
+    ["no Machine reads them yet", { thisMachine: false, machine: null }, { here: false, words: "No Machine reads your Connections yet, so no rule has matched anything." }],
   ] as const)("%s", (_, caughtOn, expected) => {
     expect(caughtOnWords(view(caughtOn))).toEqual(expected);
   });

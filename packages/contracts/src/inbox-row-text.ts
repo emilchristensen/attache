@@ -76,6 +76,8 @@ const RULES: Readonly<Record<string, Rule>> = {
     const m = after(/^Respond to invite: (.*)$/s, i.title);
     return m ? { subject: m[1]!, context: null } : null;
   },
+  // A Followed item's summary names who or where it came from ("From Google Calendar", "From #bolia-releases").
+  signal_match: (i) => ({ subject: i.title, context: after(/^From (.+)$/s, i.summary)?.[1]?.trim() ?? null }),
   meeting_prep: (i) => {
     const m = after(/^Prepare for (.*)$/s, i.title);
     return m ? { subject: m[1]!, context: null } : null;

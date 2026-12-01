@@ -14,6 +14,8 @@ export const FIRST_STEP: Readonly<Record<InboxKind, FirstStep>> = {
   overdue_work_item: "source",
   due_work_item: "source",
   "fact-review": "row",
+  // A Followed item is something to read where it lives.
+  signal_match: "source",
   replication_blocked: "row",
   replication_unauthorized: "row",
   replication_prose_versions: "row",

@@ -471,7 +471,7 @@ test("brain: on a Machine that does not read Connections the Audit names the Rea
     await route.fulfill({ json: { ...view, rules: view.rules.map((r) => ({ ...r, matches: 0, caught: [] })), caughtOn: { thisMachine: false, machine: { id: "pc", name: "Office PC" } } } });
   });
   await page.goto(`${stack.url}/brain/audit?rule=${encodeURIComponent(MIA_RULE)}`);
-  await expect(audit(page).getByText("Rules run on Office PC, which reads your Connections. What a Noise rule kept out is listed in the Audit there.")).toBeVisible();
+  await expect(audit(page).getByText("Rules run on Office PC, which reads your Connections. What a rule kept out or brought forward is listed in the Audit there.")).toBeVisible();
   const row = ruleRow(page, MIA_WORDS);
   await expect(row).toBeVisible();
   await expect(row).not.toContainText("Kept");

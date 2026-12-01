@@ -264,7 +264,7 @@ Each area responds to the space it is given, so an area in a narrow column looks
   While your pointer or keyboard focus is in the Inbox the line waits to appear (a screen reader hears that new items wait), so the row you are reading never moves and stays open.
   Up to 20 rows show at a time, with the range ("1–20 of 34") and **Load more**.
   One **View** menu sits at the right of the Inbox heading, beside how many need you there.
-  Its **View** group offers **Priority** (the default: For you now, then **Everything else** with its count), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed, dismissed and Not for me items, where **Reopen** brings one back.
+  Its **View** group offers **Priority** (the default: For you now, then **Everything else** with its count, what your Signal rules matched first), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Followed, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed, dismissed and Not for me items, where **Reopen** brings one back.
   Its **Type** group lists **All types** and every type with its count, and shows one type at a time.
   Newest first, Group by type, Hidden and any type shows one plain list of every matching item, urgent ones included, without For you now and without reasons; choose **All types** again in Priority and For you now comes back.
   `j` and `k` move through For you now and Everything else as one list, and the decision keys work on a For you now row as on any other.
@@ -336,9 +336,9 @@ If two Machines decided the same Proposal while apart, the later decision stands
 The **Audit** checks the Brain's health in two parts.
 
 - **Rules** lists every Noise and Signal rule (see Noise and Signal rules below): Noise or Signal, the rule in plain words, its conditions, who made it and when, and why.
-  On the Reader, a Noise rule says how many things it kept out in the last 7 days; select that line to list them, each with its source, sender or channel, subject and time, and **Open in the source** to read the one that mattered where it lives.
+  On the Reader, a Noise rule says how many things it kept out in the last 7 days and a Signal rule how many it brought forward; select that line to list them, each with its source, sender or channel, subject and time, and **Open in the source** to read the one that mattered where it lives.
   The rule you opened is part of the address (`/brain/audit?rule=…`).
-  On a Machine that does not read your Connections, the Audit names the Machine that does, since only it lists what was kept out.
+  On a Machine that does not read your Connections, the Audit names the Machine that does, since only it lists what rules kept out or brought forward.
   **Add a rule** makes one in your own words (see [Typed rules](#typed-rules)).
   **Edit** changes a rule's words and conditions, to narrow a rule that keeps out too much; conditions Attache cannot read are refused with the reason, and nothing changes.
   **Remove** deletes the rule's note.
@@ -695,7 +695,7 @@ Give the fact a new Review date with a later save if it still needs one.
 
 A Noise rule keeps things you already know are useless out of Attache entirely: what it matches is not stored, not indexed, not in your briefings and not in the Inbox.
 The quickest way to make one is **Not for me** on an Inbox row.
-A Signal rule names what matters to you; this release reads Signal rules but does not act on them yet.
+A Signal rule names what matters to you, such as "Slack: everything in #bolia-releases".
 Rules are notes in the Rules area of your Brain, `memory/rules/`, so they replicate to every Machine and you can read them like any note:
 
 ```markdown
@@ -731,10 +731,21 @@ A Jira **reporter** is matched by display name or account id; a Google Calendar 
 
 When several rules match, the narrowest decides: a thread or item, then a person, sender or reporter, then a place (channel, repository, project, space, domain, series, organiser), then a category, label, issue type, flag or kind; Signal wins a tie.
 A rule note Attache cannot read is ignored, never guessed at, and the Brain's Audit says why.
-Things stored before a rule existed stay as they are; the Inbox item of something the rule now matches closes at the next complete Source refresh.
+Things stored before a rule existed stay as they are; the Inbox item of something a Noise rule now matches closes at the next complete Source refresh.
+
+### Followed items
+
+What a Signal rule matches is stored as usual and always has an Inbox item.
+When its Connection raised one (a pending reply, a review request), that item keeps its type; otherwise the rule raises a **Followed** item.
+A Followed item's type reads as what its source holds: Email, Slack message, Pull request, Jira issue or Confluence page.
+Group by type lists them together under **Followed**, and the type filter offers each source's type on its own.
+In the Priority view every item a Signal rule matched sorts first in Everything else; Newest first, Group by type and a type filter keep their usual order.
+The Daily Briefing leans the same way: its picks put what your Signal rules matched first, and with a model connected the model is told your Signal rules in their own words.
+A Followed item closes at the next complete Source refresh once no Signal rule matches it, for example after you remove the rule.
+A Signal rule acts only on what your Connections already read: a channel or repository you have not chosen in Connections matches nothing.
 
 Rules run on the Reader, the Machine that reads your Connections.
-For 7 days the Reader keeps a caught list of what each Noise rule kept out (source, sender or channel, subject, link and time, never the message itself), so you can spot a rule that keeps out too much and open the one message that mattered in its source.
+For 7 days the Reader keeps a caught list of what each rule matched (source, sender or channel, subject, link and time, never the message itself): what a Noise rule kept out, so you can spot a rule that keeps out too much and open the one message that mattered in its source, and what a Signal rule brought forward.
 The caught list never leaves that Machine and never enters your Brain; the Brain's Audit shows it.
 You can add, narrow or remove a rule in the Audit, and Revert in Recent saves undoes each; you can also write a rule note by hand in your editor.
 

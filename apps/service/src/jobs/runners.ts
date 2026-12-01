@@ -103,7 +103,8 @@ async function modelWords(app: App, ctx: JobContext, base: ReturnType<typeof com
   const model = await app.model();
   if (!model) return { lead: base.lead, updates: base.updates, summary: null };
   try {
-    const words = applyModelWords(base, await askForBriefingWords(model, base, ctx.signal));
+    const followed = app.rules.rules().flatMap((r) => (r.kind === "signal" ? [r.words] : []));
+    const words = applyModelWords(base, await askForBriefingWords(model, base, ctx.signal, followed));
     if (words.rejected.length) ctx.event("model_words_rejected", { rejected: words.rejected });
     return words;
   } catch (e) {

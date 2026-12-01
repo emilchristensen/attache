@@ -29,6 +29,7 @@ describe("the kind-to-type map", () => {
       overdue_work_item: "work",
       due_work_item: "work",
       "fact-review": "facts",
+      signal_match: "followed",
       replication_blocked: "system",
       replication_unauthorized: "system",
       replication_prose_versions: "system",
@@ -37,7 +38,7 @@ describe("the kind-to-type map", () => {
   });
 
   it("orders the families for Group by type", () => {
-    expect(FAMILIES.map((f) => f.label)).toEqual(["Deadlines", "Reviews", "Replies", "Mentions", "Meetings", "Work items", "Facts to check", "System", "Other"]);
+    expect(FAMILIES.map((f) => f.label)).toEqual(["Deadlines", "Reviews", "Replies", "Mentions", "Meetings", "Work items", "Followed", "Facts to check", "System", "Other"]);
   });
 });
 
@@ -56,6 +57,12 @@ describe("a row's type", () => {
     ["overdue_work_item", "jira", "Jira work item", "ticket", "blue"],
     ["due_work_item", "jira", "Jira work item", "ticket", "blue"],
     ["fact-review", "vault", "Fact to check", "dated-page", "green"],
+    ["signal_match", "gmail", "Email", "envelope", "blue"],
+    ["signal_match", "slack", "Slack message", "bubble", "blue"],
+    ["signal_match", "github", "Pull request", "pull-request", "blue"],
+    ["signal_match", "jira", "Jira issue", "ticket", "blue"],
+    ["signal_match", "confluence", "Confluence page", "document", "blue"],
+    ["signal_match", "gcal", "Calendar event", "calendar", "blue"],
     ["replication_blocked", "replication", "Replication blocked", "blocked-arrows", "rust"],
     ["replication_unauthorized", "replication", "Replication refused", "blocked-arrows", "rust"],
     ["replication_prose_versions", "replication_merge", "Two versions", "split-page", "rust"],
@@ -63,6 +70,14 @@ describe("a row's type", () => {
   ];
   it.each(cases)("%s from %s reads %s with the %s glyph in %s", (kind, sourceKind, word, icon, hue) => {
     expect(inboxType({ kind, sourceKind })).toMatchObject({ word, icon, hue });
+  });
+
+  it("puts every Followed item in the Followed family, each source's type apart for the type picker", () => {
+    const types = ["gmail", "slack", "github", "jira", "confluence", "gcal", "a-later-source"].map((sourceKind) => inboxType({ kind: "signal_match", sourceKind }));
+    expect(types.map((t) => t.family)).toEqual(Array(types.length).fill("followed"));
+    expect(new Set(types.map((t) => t.id)).size).toBe(types.length);
+    expect(types.at(-1)).toMatchObject({ word: "Followed", icon: "document", hue: "blue" });
+    expect(typeWord(types[0]!.id)).toBe("Email");
   });
 
   it("keeps a review request and a pending reply apart in colour, glyph and word", () => {

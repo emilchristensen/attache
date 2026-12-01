@@ -64,7 +64,7 @@ export function emailAddress(from: string): string {
   return (m ? m[1]! : from).trim().toLowerCase();
 }
 
-function displayName(from: string): string {
+export function displayName(from: string): string {
   const m = /^\s*"?([^"<]+?)"?\s*</.exec(from);
   return m ? m[1]!.trim() : emailAddress(from);
 }

@@ -1,4 +1,4 @@
-import { plural, RULE_FIELDS, RULE_ORIGIN_WORDS, RULE_SOURCE_LABELS, type MemoryAuditReport, type Rule, type RuleSource, type RulesAuditView } from "@attache/contracts";
+import { plural, RULE_FIELDS, RULE_ORIGIN_WORDS, RULE_SOURCE_LABELS, type MemoryAuditReport, type Rule, type RuleKind, type RuleSource, type RulesAuditView } from "@attache/contracts";
 
 /** How often a Noise rule kept something out on this Machine, e.g. "Kept 2 things out in 7 days". */
 export function keptOutWords(matches: number, keptDays: number): string {
@@ -6,15 +6,26 @@ export function keptOutWords(matches: number, keptDays: number): string {
   return matches === 0 ? `Kept nothing out in ${days}` : `Kept ${plural(matches, "thing")} out in ${days}`;
 }
 
+/** How often a Signal rule brought something forward on this Machine, e.g. "Brought 2 things forward in 7 days". */
+function broughtForwardWords(matches: number, keptDays: number): string {
+  const days = plural(keptDays, "day");
+  return matches === 0 ? `Brought nothing forward in ${days}` : `Brought ${plural(matches, "thing")} forward in ${days}`;
+}
+
+/** A rule's count as its row says it, and the name of the list it opens: what a Noise rule kept out, or what a Signal rule brought forward. */
+export function matchesWords(kind: RuleKind, matches: number, keptDays: number): { count: string; list: string } {
+  return kind === "noise" ? { count: keptOutWords(matches, keptDays), list: "Kept out" } : { count: broughtForwardWords(matches, keptDays), list: "Brought forward" };
+}
+
 /**
- * Where what rules kept out is listed: rules run on the Reader, so only the Reader
+ * Where what rules matched is listed: rules run on the Reader, so only the Reader
  * has a caught list; another Machine names it instead.
  */
 export function caughtOnWords(view: RulesAuditView): { here: boolean; words: string } {
   const { thisMachine, machine } = view.caughtOn;
-  if (thisMachine) return { here: true, words: `Rules run on this Machine, which reads your Connections. What a Noise rule kept out is listed here for ${plural(view.keptDays, "day")}.` };
-  if (!machine) return { here: false, words: "No Machine reads your Connections yet, so no rule has kept anything out." };
-  return { here: false, words: `Rules run on ${machine.name}, which reads your Connections. What a Noise rule kept out is listed in the Audit there.` };
+  if (thisMachine) return { here: true, words: `Rules run on this Machine, which reads your Connections. What a rule kept out or brought forward is listed here for ${plural(view.keptDays, "day")}.` };
+  if (!machine) return { here: false, words: "No Machine reads your Connections yet, so no rule has matched anything." };
+  return { here: false, words: `Rules run on ${machine.name}, which reads your Connections. What a rule kept out or brought forward is listed in the Audit there.` };
 }
 
 /**

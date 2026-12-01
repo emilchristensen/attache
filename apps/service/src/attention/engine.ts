@@ -75,6 +75,7 @@ interface ItemRow {
   machine: string | null;
   meeting: string | null;
   rule_facts: string | null;
+  signal_rule: string | null;
   unknown_fields: string | null;
 }
 
@@ -116,6 +117,7 @@ export function recordOfRow(r: ItemRow): InboxRecord {
       machine: json(r.machine, null),
       meeting: json(r.meeting, null),
       facts: json(r.rule_facts, null),
+      signalRule: r.signal_rule ?? null,
     },
     decision: json<InboxDecisionPart | null>(r.decision, null),
   };
@@ -145,18 +147,18 @@ export function storeRecord(db: Db, rec: InboxRecord, now: string, briefingId?: 
     rec.id, item.fingerprint, item.kind, item.title, item.summary, item.why, item.sourceKind, item.connectionId, JSON.stringify(item.evidence), item.url, item.dueAt, item.priority,
     derived.state, derived.snoozeUntil, derived.decidedFingerprint, item.firstSeenAt, item.updatedAt, item.draftable ? JSON.stringify(item.draftable) : null,
     item.resolvedAt, decision ? JSON.stringify(decision) : null, item.machine ? JSON.stringify(item.machine) : null, item.meeting ? JSON.stringify(item.meeting) : null,
-    item.facts ? JSON.stringify(item.facts) : null, jsonOrNull(unknownFieldsOf(rec)),
+    item.facts ? JSON.stringify(item.facts) : null, item.signalRule, jsonOrNull(unknownFieldsOf(rec)),
   ] as const;
   const prev = rowByKey(db, rec.key);
   if (!prev) {
     db.prepare(
-      `insert into attention_items (id, fingerprint, kind, title, summary, why, source_kind, connection_id, evidence, url, due_at, priority, state, snooze_until, decided_fingerprint, first_seen_at, updated_at, draftable, resolved_at, decision, machine, meeting, rule_facts, unknown_fields, item_key, last_briefing_id)
-       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      `insert into attention_items (id, fingerprint, kind, title, summary, why, source_kind, connection_id, evidence, url, due_at, priority, state, snooze_until, decided_fingerprint, first_seen_at, updated_at, draftable, resolved_at, decision, machine, meeting, rule_facts, signal_rule, unknown_fields, item_key, last_briefing_id)
+       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
     ).run(...values, rec.key, briefingId ?? null);
   } else {
     db.prepare(
       `update attention_items set id = ?, fingerprint = ?, kind = ?, title = ?, summary = ?, why = ?, source_kind = ?, connection_id = ?, evidence = ?, url = ?, due_at = ?, priority = ?,
-         state = ?, snooze_until = ?, decided_fingerprint = ?, first_seen_at = ?, updated_at = ?, draftable = ?, resolved_at = ?, decision = ?, machine = ?, meeting = ?, rule_facts = ?, unknown_fields = ?, last_briefing_id = ?
+         state = ?, snooze_until = ?, decided_fingerprint = ?, first_seen_at = ?, updated_at = ?, draftable = ?, resolved_at = ?, decision = ?, machine = ?, meeting = ?, rule_facts = ?, signal_rule = ?, unknown_fields = ?, last_briefing_id = ?
        where item_key = ?`,
     ).run(...values, briefingId === undefined ? prev.last_briefing_id : briefingId, rec.key);
   }
@@ -183,6 +185,7 @@ function itemOf(c: CandidateWithSource, firstSeenAt: string, now: string, machin
     machine,
     meeting: meetingOf(c),
     facts: c.facts ?? null,
+    signalRule: c.signalRule ?? null,
   };
 }
 
@@ -198,7 +201,7 @@ function meetingOf(c: CandidateWithSource, held: InboxItemPart["meeting"] = null
 /** Whether the source said something new about the item, beyond when it last looked. */
 function reworded(prev: InboxItemPart, c: CandidateWithSource): boolean {
   const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
-  return prev.title !== c.title || prev.summary !== c.summary || differs(prev.draftable, c.draftable ?? null) || differs(prev.meeting, c.meeting ?? null) || differs(prev.facts, c.facts ?? null);
+  return prev.title !== c.title || prev.summary !== c.summary || differs(prev.draftable, c.draftable ?? null) || differs(prev.meeting, c.meeting ?? null) || differs(prev.facts, c.facts ?? null) || prev.signalRule !== (c.signalRule ?? null);
 }
 
 /**
@@ -239,7 +242,7 @@ export function applyCandidates(
       if (prev.fingerprint === c.fingerprint && !rec.item.resolvedAt) {
         // Same evidence: refresh what it says without alerting again; it replicates only when its wording changed.
         const again = reworded(rec.item, c);
-        storeRecord(db, { ...rec, item: { ...rec.item, title: c.title, summary: c.summary, evidence: c.evidence, draftable: c.draftable ?? null, meeting: meetingOf(c, rec.item.meeting), facts: c.facts ?? null, ...(again ? { updatedAt: now, machine } : {}) } }, now);
+        storeRecord(db, { ...rec, item: { ...rec.item, title: c.title, summary: c.summary, evidence: c.evidence, draftable: c.draftable ?? null, meeting: meetingOf(c, rec.item.meeting), facts: c.facts ?? null, signalRule: c.signalRule ?? null, ...(again ? { updatedAt: now, machine } : {}) } }, now);
         if (again) out.touched.push(c.key);
         out.unchanged.push(c.key);
         if (prev.state === "dismissed") out.keptDismissed.push(c.key);
@@ -434,7 +437,7 @@ export function countOpenDecisions(db: Db): number {
 function toView(r: Record<string, unknown>, opts: ViewOptions = {}): AttentionItemView {
   const rec = recordOfRow(r as unknown as ItemRow);
   const derived = deriveState(rec.item, rec.decision, String(r.updated_at));
-  const view: Omit<AttentionItemView, "notForMe" | "notForMeRule"> = {
+  const view: Omit<AttentionItemView, "notForMe" | "notForMeRule" | "signalRule"> = {
     id: String(r.id),
     key: String(r.item_key),
     kind: String(r.kind),
@@ -463,6 +466,7 @@ function toView(r: Record<string, unknown>, opts: ViewOptions = {}): AttentionIt
     ...view,
     notForMe: opts.notForMe ? notForMeScopes(view.sourceKind, rec.item.facts, rowText(view).subject).map(({ id, words, rule }) => ({ id, words, rule })) : [],
     notForMeRule: closedBy ? { id: closedBy.id, rule: closedBy.rule } : null,
+    signalRule: rec.item.signalRule,
   };
 }
 

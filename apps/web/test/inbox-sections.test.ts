@@ -60,6 +60,29 @@ describe("the Inbox's sections", () => {
   });
 });
 
+describe("Signal-matched items in Everything else", () => {
+  // Rows in the list's order: the service's priority. Two of them a Signal rule matched.
+  const plain = item("plain", { priority: 80 });
+  const followedReply = item("followed-reply", { priority: 70, signalRule: "rule-releases" });
+  const other = item("other", { kind: "deadline", sourceKind: "vault", priority: 60 });
+  const followed = item("followed", { kind: "signal_match", sourceKind: "slack", priority: 50, signalRule: "rule-releases" });
+  const urgent = item("urgent", { priority: 40 });
+  const listed = [plain, followedReply, other, followed, urgent].map((i) => ({ item: i }));
+  const forYouNow = decide([urgent], { briefing: briefing([urgent.id]) }).entries;
+  const drawn = (view: InboxViewId, type: string) => inboxSections({ view, type, forYouNow, rows: listed }).rows.map((r) => r.item.id);
+
+  it.each<[InboxViewId, string, string[]]>([
+    ["priority", ALL_TYPES, ["followed-reply", "followed", "plain", "other"]],
+    ["priority", "deadline", ["other"]],
+    ["priority", "pending_reply", ["plain", "followed-reply", "urgent"]],
+    ["newest", ALL_TYPES, ["plain", "followed-reply", "other", "followed", "urgent"]],
+    ["grouped", ALL_TYPES, ["plain", "followed-reply", "other", "followed", "urgent"]],
+    ["hidden", ALL_TYPES, ["plain", "followed-reply", "other", "followed", "urgent"]],
+  ])("%s with type %s", (view, type, expected) => {
+    expect(drawn(view, type)).toEqual(expected);
+  });
+});
+
 describe("Everything else while the Inbox area is held", () => {
   const row = (id: string, over: Partial<AttentionItemView> = {}) => ({ item: item(id, over) });
 

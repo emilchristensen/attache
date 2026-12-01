@@ -8,10 +8,10 @@ import { Disclosure } from "../components/Disclosure.tsx";
 import { AuditRule } from "./AuditRule.tsx";
 import { AddRule } from "./AddRule.tsx";
 
-/** What changes the rules and what they kept out: a rule note, a Source refresh, the Reader moving. */
+/** What changes the rules and what they matched: a rule note, a Source refresh, the Reader moving. */
 const RULES_EVENTS = ["rules.changed", "memory.changed", "connections.changed", "reader.changed"];
 
-/** Every rule note, Noise and Signal, with what each kept out on the Reader. */
+/** Every rule note, Noise and Signal, with what each kept out or brought forward on the Reader. */
 function Rules({ open }: { open: string | null }) {
   const res = useResource<RulesAuditView>("/audit/rules", RULES_EVENTS);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -79,7 +79,7 @@ function Facts() {
   );
 }
 
-/** The Audit, the Brain's third view: its rules and what they kept out, and the facts worth checking. */
+/** The Audit, the Brain's third view: its rules and what they matched, and the facts worth checking. */
 export function Audit({ rule }: { rule: string | null }) {
   return (
     <div className="brain-audit">

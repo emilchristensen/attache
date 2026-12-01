@@ -30,6 +30,7 @@ export function item(id: string, over: Partial<AttentionItemView> = {}): Attenti
     meeting: null,
     notForMe: [],
     notForMeRule: null,
+    signalRule: null,
     ...over,
   };
 }

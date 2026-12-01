@@ -69,8 +69,10 @@ export function composeBriefing(db: Db, input: { kind: Briefing["kind"]; since: 
   const items = listItems(db, { states: ["open"], limit: 200 });
   const last = db.prepare("select created_at from briefings order by created_at desc limit 1").get() as { created_at: string } | undefined;
   const since = input.since ?? last?.created_at ?? null;
-  // The picks and their order are the Inbox's, by fixed rules; a model only words them later (`applyModelWords`).
-  const topPicks = items.slice(0, BRIEFING_TOP_PICKS).map((item) => item.id);
+  // The picks and their order are the Inbox's, by fixed rules, with what a Signal rule matched first; a model only
+  // words them later (`applyModelWords`).
+  const ranked = [...items.filter((item) => item.signalRule), ...items.filter((item) => !item.signalRule)];
+  const topPicks = ranked.slice(0, BRIEFING_TOP_PICKS).map((item) => item.id);
   const picked = new Set(topPicks);
   const sections = new Map<string, BriefingSection>();
   let newCount = 0;
@@ -94,7 +96,7 @@ export function composeBriefing(db: Db, input: { kind: Briefing["kind"]; since: 
   const proposals = new ProposalIndex(db).list({ statuses: ["proposed"], limit: 20 });
   if (proposals.length) sections.set("memory", { id: "memory", title: "Memory changes to review", items: proposals.map((p) => ({ id: p.id, title: proposalHeadline(p), summary: `Proposed for ${p.target}`, url: null, isNew: false, changed: false })) });
   const order = ["deadlines", "reviews", "meetings", "replies", "prepared", "memory", "facts", "other"];
-  const leadItem = items[0];
+  const leadItem = ranked[0];
   const flagged = items.filter((item) => !!since && (item.firstSeenAt > since || item.updatedAt > since));
   return {
     id: randomUUID(),

@@ -59,6 +59,8 @@ export interface AttentionCandidate {
   draftable?: { actionKind: string; target: Record<string, unknown>; context: Record<string, unknown> };
   /** Meeting prep only: the meeting's times, call and attendees. */
   meeting?: MeetingTimes;
+  /** The id of the Signal rule that matched the observation; set by intake, never by a connector. */
+  signalRule?: string;
 }
 
 export interface RefreshResult {

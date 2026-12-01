@@ -317,6 +317,10 @@ export const MIGRATIONS: readonly string[] = [
   `
   alter table attention_items add column rule_facts text;
   `,
+  // Spec #158 Signal rules: the id of the Signal rule that matched an Inbox item's observation at its last Source refresh.
+  `
+  alter table attention_items add column signal_rule text;
+  `,
 ];
 
 const fitsInNumber = (v: number | bigint): number | bigint => (typeof v === "bigint" && v <= BigInt(Number.MAX_SAFE_INTEGER) && v >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(v) : v);
