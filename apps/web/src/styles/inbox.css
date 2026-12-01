@@ -98,6 +98,10 @@
   position: relative;
   z-index: 1;
 }
+/* A row whose popover is open lifts it over the rows below it, whose own actions would otherwise paint over it. */
+.inbox-row-actions:has(> .inbox-snooze, > .inbox-not-for-me) {
+  z-index: 3;
+}
 /* A row's own icons are quiet until hovered, 28 px so the row keeps its two lines' height; Done is a green check. */
 .inbox-row-actions .icon-action:not(.with-word) {
   width: 28px;
@@ -262,6 +266,68 @@ a.source-chip {
   gap: var(--s-2);
 }
 
+/* ---- Not for me's panel: in place under an opened row, or hung under the collapsed row's icon ----------------- */
+
+.inbox-not-for-me {
+  flex-basis: 100%;
+  font-size: var(--fs-control);
+  color: var(--ink);
+}
+.inbox-not-for-me form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  max-width: 44ch;
+}
+.inbox-not-for-me fieldset {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.inbox-not-for-me legend {
+  padding: 0;
+  margin-bottom: var(--s-1);
+  font-weight: 600;
+}
+.inbox-not-for-me-scope span {
+  overflow-wrap: anywhere;
+}
+.inbox-not-for-me-why {
+  font-weight: 600;
+}
+.inbox-not-for-me-optional {
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.inbox-not-for-me-note {
+  margin: 0;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--ink-2);
+}
+.inbox-not-for-me-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.inbox-row-actions .inbox-not-for-me {
+  position: absolute;
+  right: 0;
+  top: calc(100% + var(--s-1));
+  z-index: 2;
+  width: max-content;
+  max-width: min(360px, 100cqi);
+  padding: var(--s-3);
+  border: 1px solid var(--rule);
+  border-radius: var(--r-sm);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+}
+
 /* ---- a decided row: one line with Undo, in the row's place ---------------------------------------- */
 
 .inbox-decided {
@@ -274,6 +340,9 @@ a.source-chip {
 .inbox-decided strong {
   color: var(--ink);
   font-weight: 600;
+}
+.inbox-decided-rule {
+  color: var(--ink-2);
 }
 .inbox-undo {
   justify-self: end;

@@ -38,7 +38,7 @@ import { Replication } from "./replication/replication.ts";
 import { pausedNotification } from "./replication/pause-notice.ts";
 import { Proposals } from "./memory/proposals.ts";
 import { defaultSeams } from "./replication/seams.ts";
-import type { BrainFormatSupport } from "./replication/brain-format.ts";
+import { RULES_BRAIN_FORMAT, type BrainFormatSupport } from "./replication/brain-format.ts";
 import type { GitHubAccess } from "./replication/github.ts";
 import { connectionSecretKey } from "./connectors/manager.ts";
 import { resolveEndpoint } from "./connectors/test-endpoints.ts";
@@ -61,6 +61,8 @@ import { InteractionHistory } from "./for-you-now/interaction-history.ts";
 import { LearnedLeadTimes } from "./for-you-now/learned-lead-times.ts";
 import { RuleSet } from "./rules/rule-set.ts";
 import { CaughtList } from "./rules/caught-list.ts";
+import { NotForMe } from "./rules/not-for-me.ts";
+import { getItem } from "./attention/engine.ts";
 
 export interface AppOptions {
   stateDir?: string;
@@ -135,6 +137,8 @@ export class App {
   readonly rules: RuleSet;
   /** What Noise rules kept out of this Machine's Source refreshes in the last 7 days; never in the Brain. */
   readonly caught: CaughtList;
+  /** Not for me: a Noise rule from an Inbox item, and its Undo. */
+  readonly notForMe: NotForMe;
   private readonly adapters: typeof ADAPTERS;
   /** Service-wide event bus for the client SSE stream. */
   readonly bus = new EventEmitter();
@@ -261,6 +265,14 @@ export class App {
     // Whatever changed the index (a rule saved here, a note edited by hand, a note another Machine's Replication brought
     // and `onPulled` re-indexed), the rules are read again before the next observation meets them.
     this.memory.indexer.onChange(() => this.rules.reload());
+    this.notForMe = new NotForMe({
+      inbox: this.inbox,
+      memory: this.memory,
+      rules: this.rules,
+      log: this.log,
+      writable: () => this.memory.dataRoot !== null && this.replication.mayWriteFormat(RULES_BRAIN_FORMAT),
+      item: (id) => getItem(this.db, id, { notForMe: this.notForMe.offered() }),
+    });
     this.sessions = new AgentSessions(this);
     // Agent connections install hooks for this instance's state folder, so they are built per App.
     this.adapters = new Map([...ADAPTERS, ...harnessAdapters(this.sessions.hooks, () => this.sessions.contextText()).map((h) => [h.kind as ConnectionKind, agentAdapter(h)] as const)]);

@@ -154,7 +154,7 @@ test("from Home after the send: Check destination opens the destination and chan
   await openRow(row);
   await expect(row.locator(".draft-notice")).toContainText("The outcome could not be verified. The request may have reached GitHub. Check the pull request before you do anything else.");
   await expect(firstControl(row)).toHaveText("Check destination");
-  expect(await actionNames(row)).toEqual(["Check destination", "View the Draft", "Open in GitHub", "Prepare a replacement", "Done", "Snooze", "Dismiss"]);
+  expect(await actionNames(row)).toEqual(["Check destination", "View the Draft", "Open in GitHub", "Prepare a replacement", "Done", "Snooze", "Dismiss", "Not for me"]);
   await expect(row.getByRole("button", { name: "Prepare draft" })).toHaveCount(0);
 
   // Check destination opens where the comment was posted, in a new tab, and decides nothing.

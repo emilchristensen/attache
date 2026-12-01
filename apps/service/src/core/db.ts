@@ -312,6 +312,11 @@ export const MIGRATIONS: readonly string[] = [
   create index caught_observations_rule on caught_observations(rule_id, caught_at);
   create index caught_observations_at on caught_observations(caught_at);
   `,
+  // Spec #158 Not for me: an Inbox item keeps what its observation reported, by the rule vocabulary's fields (JSON),
+  // so any Machine can offer its scopes and match the rule a decision makes against the other open items.
+  `
+  alter table attention_items add column rule_facts text;
+  `,
 ];
 
 const fitsInNumber = (v: number | bigint): number | bigint => (typeof v === "bigint" && v <= BigInt(Number.MAX_SAFE_INTEGER) && v >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(v) : v);

@@ -74,12 +74,58 @@ export interface AttentionItemView {
   draftable: { actionKind: string; target: Record<string, unknown>; context: Record<string, unknown> } | null;
   /** Set on meeting prep: when the meeting runs and how to join it; null for every other kind. */
   meeting: MeetingTimes | null;
+  /**
+   * The scopes Not for me offers on this item, narrowest first; empty when it offers none: an item from no Connection
+   * (Facts to check, Replication notices, System items), or while the Brain format does not let this Machine write rules.
+   */
+  notForMe: NotForMeScope[];
+  /** Set while the item is closed as Not for me: the Noise rule that decision made. */
+  notForMeRule: NotForMeRuleRef | null;
 }
 
-export const AttentionDecision = z.object({
-  decision: z.enum(["start", "dismiss", "snooze", "reopen", "done"]),
-  until: z.string().datetime().optional(),
-});
+/** One scope Not for me offers on an item. */
+export interface NotForMeScope {
+  /** What `POST /attention/:id/decision` takes as `scope`. */
+  id: string;
+  /** As the panel offers it: "This sender: mia@client.example". */
+  words: string;
+  /** The rule in a few words, as the decided row says it: "sender mia@client.example". */
+  rule: string;
+}
+
+/** The Noise rule a Not for me decision made, as an item closed by it names it. */
+export interface NotForMeRuleRef {
+  /** The rule note's `id`. */
+  id: string;
+  /** The rule in a few words: "sender mia@client.example". */
+  rule: string;
+}
+
+/** The longest reason Not for me keeps, in characters. */
+export const NOT_FOR_ME_REASON_MAX = 500;
+
+/**
+ * `POST /attention/:id/decision`. `not_for_me` takes one of the item's offered `scope`s and an optional `reason`
+ * ("Why?"); `reopen` on an item closed as Not for me also removes the rule it made and reopens every item it closed.
+ */
+export const AttentionDecision = z
+  .object({
+    decision: z.enum(["start", "dismiss", "snooze", "reopen", "done", "not_for_me"]),
+    until: z.string().datetime().optional(),
+    scope: z.string().min(1).max(64).optional(),
+    reason: z.string().trim().max(NOT_FOR_ME_REASON_MAX).optional(),
+  })
+  .refine((d) => d.decision !== "not_for_me" || d.scope !== undefined, { message: "Not for me needs a scope: one the item offers", path: ["scope"] });
+
+export type AttentionDecisionBody = z.infer<typeof AttentionDecision>;
+
+/** What `POST /attention/:id/decision` answers for `not_for_me`: the item, the rule it made and every other item it closed. */
+export interface NotForMeAnswer {
+  item: AttentionItemView;
+  rule: { id: string; relPath: string; title: string; rule: string };
+  /** The ids of the other open items the rule matched, now closed as Not for me too. */
+  closed: string[];
+}
 
 /**
  * `POST /attention/:id/draft`. While the item's last Draft has a send of unknown outcome (`actionStatus` "unknown"),

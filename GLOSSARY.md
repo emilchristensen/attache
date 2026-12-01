@@ -177,6 +177,12 @@ A rule in the Brain that keeps matching things out of Attache entirely: what it 
 Things stored before the rule existed stay as they are (ADR 0009).
 _Avoid_: Spam filter, mute rule
 
+**Not for me**:
+The owner's decision that an Inbox item from a Connection should never have been there: it makes a Noise rule at a scope the item offers (this thread, sender, channel, repository, everything of this type) and closes the item and every other open item the rule matches.
+Undo removes the rule and reopens what it closed.
+Unlike Dismiss, which is about one item, it is about everything like it.
+_Avoid_: Hide forever, ignore sender
+
 **Signal rule**:
 A rule in the Brain that brings matching things forward, even when their Connection alone would not raise them.
 When a Noise rule and a Signal rule both match, the narrower one decides, and Signal wins a tie.

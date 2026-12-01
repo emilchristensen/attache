@@ -12,8 +12,10 @@ const CHECK = 60_000;
 const AFTER_WRITE = 30_000;
 const DAY = 24 * 60 * 60_000;
 const FORMAT_FILE = "machines/brain-format.json";
-/** The newest Brain format this release reads; it still writes format 1. */
+/** The newest Brain format this release reads. */
 const READS = RELEASE_BRAIN_FORMAT.reads;
+/** The Brain format this release writes once every Machine reads it: what a Brain of Machines on this release is in. */
+const WRITES = RELEASE_BRAIN_FORMAT.writes;
 /** The Brain format after the newest one this release reads. */
 const NEXT = READS + 1;
 /** What a later release that reads and writes the next Brain format says; no release does yet. */
@@ -49,10 +51,10 @@ function handNote(m: TestMachine, name: string) {
 }
 
 describe("The Brain format rises only when every Machine can read it", () => {
-  it("is written as format 1 when Replication is set up, and a Machine that joins replicates on it", async () => {
+  it("is written when Replication is set up, at the format this release writes since its one Machine reads it, and a Machine that joins replicates on it", async () => {
     world = await startMachines(["Mac", "PC"]);
     const [mac, pc] = world.machines as [TestMachine, TestMachine];
-    expect(pushedFormat(world)).toMatchObject({ format: 1 });
+    expect(pushedFormat(world)).toMatchObject({ format: WRITES });
 
     handNote(pc, "from-pc");
     await settle([pc, mac]);
@@ -60,7 +62,7 @@ describe("The Brain format rises only when every Machine can read it", () => {
     expect(readFileSync(join(mac.dataDir, "memory/notes/from-pc.md"), "utf8")).toContain("Written on PC");
   });
 
-  it("stays at format 1 while a Machine heard from in the last 30 days cannot read the next format, and rises once every Machine can", async () => {
+  it("stays at this release's format while a Machine heard from in the last 30 days cannot read the next format, and rises once every Machine can", async () => {
     world = await startMachines(["Mac", "PC"]);
     let [mac, pc] = world.machines as [TestMachine, TestMachine];
     await settle([pc, mac]);
@@ -68,7 +70,7 @@ describe("The Brain format rises only when every Machine can read it", () => {
     mac = await world.restart(mac, { brainFormat: READS_NEXT });
     await settle([mac, pc]);
     expect(pushedRecord(world, await idOf(mac))).toMatchObject({ readsBrainFormat: NEXT });
-    expect(pushedFormat(world)).toMatchObject({ format: 1 });
+    expect(pushedFormat(world)).toMatchObject({ format: WRITES });
     expect((await pc.get("/replication")).status).toBe("up_to_date");
 
     pc = await world.restart(pc, { brainFormat: READS_NEXT });
@@ -87,12 +89,12 @@ describe("The Brain format rises only when every Machine can read it", () => {
     writeFileSync(file, `${JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), laterField: { kept: true } }, null, 2)}\n`);
     mac = await world.restart(mac, { brainFormat: READS_NEXT });
     await settle([mac, pc]);
-    expect(pushedFormat(world)).toMatchObject({ format: 1, laterField: { kept: true } });
+    expect(pushedFormat(world)).toMatchObject({ format: WRITES, laterField: { kept: true } });
 
     // PC is put away: its clock stands still, so its record is not refreshed.
     mac.clock.skip(29 * DAY);
     await settle([mac]);
-    expect(pushedFormat(world)).toMatchObject({ format: 1 });
+    expect(pushedFormat(world)).toMatchObject({ format: WRITES });
     mac.clock.skip(2 * DAY);
     await settle([mac]);
     expect(pushedFormat(world)).toMatchObject({ format: NEXT, laterField: { kept: true } });
@@ -122,7 +124,7 @@ describe("The Brain format rises only when every Machine can read it", () => {
     expect(paused).toMatchObject({ status: "paused", pause: { reason: "newer_brain_format", brainFormat: NEXT, readsBrainFormat: READS } });
     expect(paused.cause).toContain("Update this Machine to keep replicating");
     // Nothing of the newer Brain was merged into PC's copy.
-    expect(JSON.parse(readFileSync(join(pc.dataDir, FORMAT_FILE), "utf8"))).toMatchObject({ format: 1 });
+    expect(JSON.parse(readFileSync(join(pc.dataDir, FORMAT_FILE), "utf8"))).toMatchObject({ format: WRITES });
     // The owner's changes to the Machines are refused rather than kept back silently.
     expect((await pc.call("PUT", "/replication/standby", { standby: true })).status).toBe(409);
 
@@ -222,7 +224,7 @@ describe("The Brain format rises only when every Machine can read it", () => {
     await settle([pc]);
     mac = await world.restart(mac, { brainFormat: READS_NEXT, after: 31 * DAY });
     await settle([mac, pc]);
-    expect(pushedFormat(world)).toMatchObject({ format: 1 });
+    expect(pushedFormat(world)).toMatchObject({ format: WRITES });
     expect((await pc.get("/replication")).status).toBe("up_to_date");
   });
 
@@ -260,7 +262,7 @@ describe("The Brain format rises only when every Machine can read it", () => {
     pc = await world.restart(pc, { after: 31 * DAY });
     await settle([pc]);
     expect((await pc.get("/replication")).status).toBe("paused");
-    expect(JSON.parse(readFileSync(join(pc.dataDir, FORMAT_FILE), "utf8"))).toMatchObject({ format: 1 });
+    expect(JSON.parse(readFileSync(join(pc.dataDir, FORMAT_FILE), "utf8"))).toMatchObject({ format: WRITES });
 
     rmSync(join(pc.dataDir, "README.md"));
     pc = await world.restart(pc);

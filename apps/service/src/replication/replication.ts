@@ -12,7 +12,7 @@ import { cloneBrain, isEmptyFolder, notEmptyRefusal, prepareRepository, refusalO
 import { ReplicationSettingsStore, type ReplicationSettings } from "./settings.ts";
 import { ReplicatedMachines } from "./machines.ts";
 import { isMachineRecordPath, MachineRecords } from "./machine-records.ts";
-import { BRAIN_FORMAT_FILE, brainFormatHold, nextBrainFormat, readBrainFormat, readBrainFormatFile, RELEASE_BRAIN_FORMAT, writeBrainFormatFile, type BrainFormatSupport } from "./brain-format.ts";
+import { BRAIN_FORMAT_FILE, brainFormatHold, formatOf, nextBrainFormat, readBrainFormat, readBrainFormatFile, RELEASE_BRAIN_FORMAT, writeBrainFormatFile, type BrainFormatSupport } from "./brain-format.ts";
 import { ReaderLease } from "./reader-lease.ts";
 import type { LeaseRecord } from "../reader/lease.ts";
 import type { MergeNotice, RemoteVerdict, ReplicationSeams } from "./seams.ts";
@@ -158,6 +158,19 @@ export class Replication {
     const status = moved ? "blocked" : s.status;
     const pause = status === "paused" && s.pausedFormat !== null ? { reason: "newer_brain_format" as const, brainFormat: s.pausedFormat, readsBrainFormat: this.brainFormat.reads } : null;
     return { status, remote: s.remote, cause: moved ?? s.cause, lastCheckedAt: s.checkedAt, lastPushedAt: s.pushedAt, upToDateAt: s.upToDateAt, pause };
+  }
+
+  /**
+   * Whether this Machine may write files of Brain format `format` now (ADR 0008): its release writes that format and,
+   * with Replication on, the Brain is already in it, so every Machine heard from in the last 30 days reads it.
+   * With Replication off, this Machine's is the only copy of the Brain.
+   */
+  mayWriteFormat(format: number): boolean {
+    if (this.brainFormat.writes < format) return false;
+    const s = this.settings.get();
+    if (!s) return true;
+    if (this.folderMoved(s)) return false;
+    return (formatOf(readBrainFormatFile(s.dataFolder)) ?? 0) >= format;
   }
 
   /** The Reader lease as this Machine last heard it; null while Replication is off or no Machine holds it yet. */

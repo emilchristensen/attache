@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { plural, uninstallProblem, WAITING_ACTION_STATUSES, type ConnectionKind, type ConnectionStatus, type Coverage, type DisconnectEffects, type HarnessUninstallResult } from "@attache/contracts";
+import { isRuleSource, plural, uninstallProblem, WAITING_ACTION_STATUSES, type ConnectionKind, type ConnectionStatus, type Coverage, type DisconnectEffects, type HarnessUninstallResult } from "@attache/contracts";
 import { type Db, json, nowIso, placeholders, tx } from "../core/db.ts";
 import type { SecretStore } from "../platform/secret-store/index.ts";
 import type { Logger } from "../core/log.ts";
@@ -21,6 +21,7 @@ import type { MemoryStore } from "../memory/store.ts";
 import type { Rule } from "@attache/contracts";
 import type { CaughtList } from "../rules/caught-list.ts";
 import { screenObservations } from "../rules/intake.ts";
+import { keptFacts } from "../rules/observation-facts.ts";
 
 export const SINGLETON_KINDS: ConnectionKind[] = ["github", "jira", "confluence", "slack", "gmail", "gcal", "model", "claude-code", "codex", "antigravity", "claude-desktop", "pi", "opencode", "copilot-cli"];
 
@@ -414,7 +415,9 @@ export class ConnectionManager {
     if (ok) this.newestStoredRead.set(id, order);
     const weightBefore = this.decisionWeight();
     const kept = this.screen(current, result.observations);
-    const attention = this.store(current, { ...result, observations: kept }, this.previousCoverage(id));
+    const stored = new Set(kept);
+    const keptOut = result.observations.flatMap((o) => (o.attention && !stored.has(o) ? [o.attention.key] : []));
+    const attention = this.store(current, { ...result, observations: kept }, this.previousCoverage(id), keptOut);
     const now = nowIso();
     const errText = result.coverage.state === "complete" || result.coverage.state === "empty" ? null : redact(result.coverage.scopes.filter((s) => s.note).map((s) => `${s.scope}: ${s.note}`).join("; ") || result.coverage.state);
     this.d.db.prepare("update sync_runs set finished_at = ?, outcome = ?, coverage = ?, item_count = ?, error = ? where id = ?").run(now, result.coverage.state, JSON.stringify(result.coverage), kept.length, errText, runId);
@@ -490,7 +493,7 @@ export class ConnectionManager {
     return { ...found, observations: found.observations.map(withoutNewItems) };
   }
 
-  private store(rec: ConnectionRecord, result: RefreshResult, previous: Coverage | null): ApplyResult {
+  private store(rec: ConnectionRecord, result: RefreshResult, previous: Coverage | null, keptOut: readonly string[] = []): ApplyResult {
     const now = nowIso();
     const complete = result.coverage.state === "complete" || result.coverage.state === "empty";
     tx(this.d.db, () => {
@@ -518,13 +521,15 @@ export class ConnectionManager {
       .filter((o): o is Observation & { attention: NonNullable<Observation["attention"]> } => !!o.attention)
       .map((o) => {
         const c = toCandidate(o.attention, o, rec.kind, rec.id, now);
+        // What Not for me's scopes, and the rule it makes, are worked out from on every Machine.
+        if (isRuleSource(rec.kind)) c.facts = keptFacts(rec.kind, o);
         if (rec.kind === "vault") {
           const d = o.data as { relPath: string; line: number; root: string };
           c.evidence = [{ label: `${d.relPath} line ${d.line}`, relPath: d.relPath, lines: [d.line, d.line], observedAt: now }];
         }
         return c;
       });
-    return this.d.inbox.apply({ sourceKind: rec.kind, connectionId: rec.id, coverage: result.coverage, previousCoverage: previous }, candidates);
+    return this.d.inbox.apply({ sourceKind: rec.kind, connectionId: rec.id, coverage: result.coverage, previousCoverage: previous, keptOut }, candidates);
   }
 
   /** Archive remote observations as evidence Markdown so recall can cite them. */

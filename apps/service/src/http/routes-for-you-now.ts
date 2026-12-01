@@ -87,7 +87,7 @@ export function registerForYouNowRoutes(r: Router, app: App) {
     const zone = c.query("zone") ?? "";
     if (!zone || !knownZone(zone)) throw new HttpError(400, "invalid_zone", "Name an IANA time zone, such as Europe/Copenhagen, in zone.");
     // The open items in the Inbox's own order, as the Dashboard reads them, so the order within a reason agrees.
-    const items = listItems(app.db, { states: ["open"] });
+    const items = listItems(app.db, { states: ["open"], notForMe: app.notForMe.offered() });
     const briefing = latestBriefings(app.db).daily;
     // Read on every answer, so a lead time another Machine saved applies as soon as it is pulled.
     const meetingPrepLeadMs = leadTimeMs(effectiveLeadTime(app.preferences));
