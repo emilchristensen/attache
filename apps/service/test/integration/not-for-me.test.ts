@@ -1,10 +1,12 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AttentionItemView, DecisionTotals, NotForMeAnswer, RulesAuditView } from "@attache/contracts";
 import { DECISION_COUNT_PATH } from "@attache/contracts";
 import { brainFile, startTestService, type TestService } from "./harness.ts";
 import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-server.ts";
+import { ATLASSIAN_SITE, ATLASSIAN_TOKEN, installScenarios, type ScenarioState } from "../fixtures/scenarios.ts";
+import { useFakeClaude } from "../fixtures/claude-connectors.ts";
 
 /** What GitHub's search answers: pull requests waiting for the owner's review, and issues assigned to them. */
 const PRS: Array<{ repo: string; number: number; title: string; author: string }> = [
@@ -217,3 +219,107 @@ describe("Not for me and the Brain format", () => {
     }
   });
 });
+
+describe("Not for me through the decision route, at every scope of every source", () => {
+  // Every Source refresh through claude.ai starts a fake Claude Code process, which is slow while other suites share the machine.
+  vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
+  const HOUR = 3_600_000;
+  let all: TestService;
+  let fixtures: FixtureServer;
+
+  /** The scenario's items, plus a second one for each scope wider than one item, so each rule has another item to close. */
+  function widen(s: ScenarioState) {
+    const now = Date.now();
+    s.gmail.threads.set("thr8", [{ id: "msg8", from: "Mia Jensen <mia@client.example>", subject: "Contract follow-up", labels: ["INBOX", "UNREAD", "IMPORTANT"], at: now - HOUR }]);
+    s.gmail.threads.set("thr9", [{ id: "msg9", from: "Ida <ida@client.example>", subject: "Invoice question", labels: ["INBOX", "UNREAD", "IMPORTANT"], at: now - HOUR }]);
+    s.github.prs = [...s.github.prs, { repo: "acme/api", number: 8, title: "Speed up search", author: "mia", headSha: "0a0b0c", draft: false, body: "", files: [] }];
+    s.jira.issues = [...s.jira.issues, { key: "ABC-3", summary: "Prepare demo", status: "To Do", duedate: s.jira.issues[0]!.duedate, priority: "High" }];
+    s.confluence.pages = [...s.confluence.pages, { id: "1003", title: "Release notes", version: 1, space: "ENG", mentionsMe: true }, { id: "1004", title: "On-call rota", version: 1, space: "OPS", mentionsMe: true }];
+    const at = (h: number) => new Date(now + h * HOUR).toISOString();
+    const people = [{ email: "alex@example.com", self: true, responseStatus: "accepted" }, { email: "ole@studio.example", displayName: "Ole", responseStatus: "accepted" }];
+    s.gcal.events = [
+      ...s.gcal.events,
+      { id: "evt4", summary: "Studio standup", start: { dateTime: at(5) }, end: { dateTime: at(6) }, attendees: people, recurringEventId: "standup", organizer: { email: "ole@studio.example" } },
+      { id: "evt5", summary: "Studio standup", start: { dateTime: at(20) }, end: { dateTime: at(21) }, attendees: people, recurringEventId: "standup", organizer: { email: "ole@studio.example" } },
+      { id: "evt6", summary: "Studio budget", start: { dateTime: at(7) }, end: { dateTime: at(8) }, attendees: people, organizer: { email: "ole@studio.example" } },
+    ];
+  }
+
+  beforeAll(async () => {
+    fixtures = await startFixtureServer();
+    widen(installScenarios(fixtures, { selfEmail: "alex@example.com" }).state);
+    useFakeClaude(fixtures.url);
+    process.env.ATTACHE_TEST_ENDPOINTS = "1";
+    process.env.ATTACHE_FIXTURE_URL = fixtures.url;
+    all = await startTestService();
+    await all.post("/setup/identity", { name: "Alex", email: "alex@example.com", confirm: true });
+    const connect = async (kind: string, body: Record<string, unknown>) => expect((await all.post(`/connections/${kind}/configure`, body)).test).toMatchObject({ ok: true });
+    for (const kind of ["gmail", "gcal"]) await connect(kind, { method: "claude-ai", fields: {} });
+    await connect("slack", { method: "claude-ai", fields: { channels: "C0000001" }, readScopes: ["dms", "mentions", "channels"] });
+    await connect("github", { method: "token", fields: { token: "ghp_fixturetokenfixturetoken12345678" } });
+    for (const kind of ["jira", "confluence"]) await connect(kind, { method: "api-token", fields: { siteUrl: ATLASSIAN_SITE, email: "alex@example.com", apiToken: ATLASSIAN_TOKEN } });
+    for (const kind of ["gmail", "gcal", "slack", "github", "jira", "confluence"]) {
+      for (;;) {
+        const busy = ((await all.get("/jobs")) as Array<{ id: string; status: string }>).find((j) => j.status === "queued" || j.status === "running");
+        if (!busy) break;
+        await all.waitJob(busy.id);
+      }
+      const { job } = await all.post(`/connections/${kind}/refresh`);
+      expect((await all.waitJob(job.id)).job.status).toBe("succeeded");
+    }
+  });
+  afterAll(async () => {
+    await all.stop();
+    await fixtures.close();
+    delete process.env.ATTACHE_TEST_ENDPOINTS;
+    delete process.env.ATTACHE_FIXTURE_URL;
+  });
+
+  const listed = async (state: string) => (await all.get<{ items: AttentionItemView[] }>(`/attention?state=${state}`)).items;
+  const count = async () => (await all.get<DecisionTotals>(DECISION_COUNT_PATH)).inbox as number;
+
+  // [source, scope, the item decided on, every item the rule closes]
+  it.each<[string, string, string, string[]]>([
+    ["gmail", "thread", "Contract renewal", ["Contract renewal"]],
+    ["gmail", "sender", "Contract renewal", ["Contract renewal", "Contract follow-up"]],
+    ["gmail", "sender_domain", "Contract renewal", ["Contract renewal", "Contract follow-up", "Invoice question"]],
+    ["gmail", "kind", "Contract renewal", ["Contract renewal", "Contract follow-up", "Invoice question"]],
+    ["slack", "thread", "Reply to Mia Jensen in Slack", ["Reply to Mia Jensen in Slack"]],
+    ["slack", "person", "Reply to Mia Jensen in Slack", ["Reply to Mia Jensen in Slack", "Mentioned in #general"]],
+    ["slack", "channel", "Mentioned in #general", ["Mentioned in #general"]],
+    ["slack", "kind", "Reply to Mia Jensen in Slack", ["Reply to Mia Jensen in Slack"]],
+    ["github", "item", "Add checkout retry", ["Add checkout retry"]],
+    ["github", "author", "Add checkout retry", ["Add checkout retry", "Speed up search"]],
+    ["github", "repository", "Rate limit search", ["Rate limit search", "Speed up search"]],
+    ["github", "kind", "Rate limit search", ["Rate limit search", "Speed up search", "Add checkout retry"]],
+    ["jira", "item", "Finish quarterly report", ["Finish quarterly report"]],
+    ["jira", "project", "Finish quarterly report", ["Finish quarterly report", "Prepare demo"]],
+    ["jira", "kind", "Finish quarterly report", ["Finish quarterly report", "Prepare demo"]],
+    ["confluence", "item", "Q4 planning", ["Q4 planning"]],
+    ["confluence", "space", "Q4 planning", ["Q4 planning", "Release notes"]],
+    ["confluence", "kind", "Q4 planning", ["Q4 planning", "Release notes", "On-call rota"]],
+    ["gcal", "series", "Studio standup", ["Studio standup"]],
+    ["gcal", "organiser", "Studio standup", ["Studio standup", "Studio budget"]],
+  ])("%s at the %s scope closes the item and each other open item its rule matches, and Undo brings them back", async (source, scope, title, closes) => {
+    const open = (await listed("open")).filter((i) => i.sourceKind === source);
+    const item = open.find((i) => i.title.includes(title))!;
+    expect(item.notForMe.map((s) => s.id)).toContain(scope);
+    const expected = open.filter((i) => closes.some((t) => i.title.includes(t))).map((i) => i.id).sort();
+    expect(expected.length).toBeGreaterThanOrEqual(closes.length);
+    const before = await count();
+
+    const answer = await all.post<NotForMeAnswer>(`/attention/${item.id}/decision`, { decision: "not_for_me", scope });
+
+    expect(answer.item).toMatchObject({ id: item.id, state: "dismissed", notForMeRule: { id: answer.rule.id } });
+    expect([item.id, ...answer.closed].sort()).toEqual(expected);
+    expect((await listed("dismissed")).filter((i) => i.notForMeRule?.id === answer.rule.id).map((i) => i.id).sort()).toEqual(expected);
+    expect(await count()).toBe(before - expected.length);
+    expect(brainFile(all, answer.rule.relPath)).toContain("**Conditions**");
+
+    expect(await all.post<AttentionItemView>(`/attention/${item.id}/decision`, { decision: "reopen" })).toMatchObject({ id: item.id, state: "open" });
+    expect(existsSync(join(all.dataDir, answer.rule.relPath))).toBe(false);
+    expect((await all.get<RulesAuditView>("/audit/rules")).rules).toEqual([]);
+    expect(await count()).toBe(before);
+  });
+});
+

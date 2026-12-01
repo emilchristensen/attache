@@ -61,6 +61,10 @@ interface CalendarEvent {
   status?: string;
   /** The call to join, as Google lists a Meet or other conference link. */
   conferenceUrl?: string;
+  /** The recurring series an occurrence belongs to. */
+  recurringEventId?: string;
+  /** Who organised it; the fixture says Mia when it is left out. */
+  organizer?: { email: string };
 }
 
 export interface ScenarioState {
