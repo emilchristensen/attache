@@ -247,9 +247,10 @@ export function registerDataRoutes(r: Router, app: App) {
     // After the decision is made and outside its try: recording never fails or undoes it. It is held against the item
     // as it was when the owner decided, so meeting prep counts as in For you now only if For you now showed it.
     app.recordHeadsUpDecision(before, body.decision);
-    // After each Not for me, the Reader looks for a wider rule the owner's decisions point to; the answer waits only
-    // until the learner job is queued, never for the model.
-    if (body.decision === "not_for_me") await app.ruleLearner.nudge();
+    // After each Not for me, the Reader looks for a wider rule the owner's decisions point to, and after an Undo it
+    // withdraws a learned rule that lost its support; the answer waits only until the learner job is queued, never for
+    // the model.
+    if (body.decision === "not_for_me" || body.decision === "reopen") await app.ruleLearner.nudge();
     return answer;
   });
   r.get("/briefings/latest", () => {

@@ -68,10 +68,9 @@ interface Option {
 }
 
 export function learnRules(input: LearnerInput): LearnedCandidate[] {
-  const since = input.now.getTime() - LEARNER_WINDOW_DAYS * DAY_MS;
-  const recent = input.decisions.filter((d) => Date.parse(d.at) >= since && Date.parse(d.at) <= input.now.getTime());
+  const recent = recentDecisions(input.decisions, input.now);
   const supported = [...options(recent).values()].flatMap((o) => {
-    const behind = recent.filter((d) => factsOf(d).some((facts) => matchFacts(o.source, facts, [{ id: "candidate", kind: "noise", source: o.source, conditions: [o.condition] }]).verdict !== "none"));
+    const behind = decisionsBehind(recent, { source: o.source, conditions: [o.condition] });
     return narrowerRules(behind).size >= LEARNER_MIN_DECISIONS ? [{ option: o, behind }] : [];
   });
   // One Proposal per set of decisions: the narrowest condition they all support.
@@ -92,6 +91,26 @@ export function learnRules(input: LearnerInput): LearnedCandidate[] {
     })
     .sort((a, b) => a.option.order - b.option.order)
     .map(({ option, behind }) => ({ source: option.source, conditions: [option.condition], decisions: [...behind].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) }));
+}
+
+/**
+ * Whether a learned rule waiting in Approvals still has the support it was proposed on: `LEARNER_MIN_DECISIONS`
+ * different narrower rules among the recent decisions. An Undo of Not for me removes a decision, so it can fall below.
+ */
+export function stillSupported(decisions: readonly LearnerDecision[], rule: LearnedRuleRef, now: Date): boolean {
+  return narrowerRules(decisionsBehind(recentDecisions(decisions, now), rule)).size >= LEARNER_MIN_DECISIONS;
+}
+
+/** The decisions inside the learner's window. */
+function recentDecisions(decisions: readonly LearnerDecision[], now: Date): LearnerDecision[] {
+  const since = now.getTime() - LEARNER_WINDOW_DAYS * DAY_MS;
+  return decisions.filter((d) => Date.parse(d.at) >= since && Date.parse(d.at) <= now.getTime());
+}
+
+/** The decisions whose items a rule matches. */
+function decisionsBehind(decisions: readonly LearnerDecision[], rule: LearnedRuleRef): LearnerDecision[] {
+  const matchable = [{ id: "candidate", kind: "noise" as const, source: rule.source, conditions: [...rule.conditions] }];
+  return decisions.filter((d) => d.rule.source === rule.source && factsOf(d).some((facts) => matchFacts(rule.source, facts, matchable).verdict !== "none"));
 }
 
 /** The narrower rules behind decisions, by their conditions: two notes saying the same rule are one. */

@@ -5,7 +5,7 @@ import type { Logger } from "../core/log.ts";
 import type { JobQueue } from "../jobs/queue.ts";
 import type { Proposals } from "../memory/proposals.ts";
 import type { ModelProvider } from "../models/providers.ts";
-import { learnedRuleKey, learnRules, LEARNER_MIN_DECISIONS, LEARNER_WINDOW_DAYS, type LearnedCandidate, type LearnedRuleRef, type LearnerDecision } from "./learner.ts";
+import { learnedRuleKey, learnRules, stillSupported, LEARNER_MIN_DECISIONS, LEARNER_WINDOW_DAYS, type LearnedCandidate, type LearnedRuleRef, type LearnerDecision } from "./learner.ts";
 import { askAboutLearnedRule, readLearnedRuleAnswer } from "./learner-model.ts";
 import type { RuleFacts } from "./observation-facts.ts";
 import { previewRule } from "./preview.ts";
@@ -56,10 +56,15 @@ export class RuleLearner {
     this.d = deps;
   }
 
-  /** Queue a learner run when there is a candidate the model has not answered for. Never throws. */
+  /**
+   * Withdraw waiting learned rules that lost their support, and queue a learner run when there is a candidate the
+   * model has not answered for. Never throws.
+   */
   async nudge(): Promise<void> {
     try {
-      if (!this.mayLearn() || !(await this.d.model()) || !this.fresh().length) return;
+      if (!this.mayLearn()) return;
+      this.withdrawUnsupported();
+      if (!(await this.d.model()) || !this.fresh().length) return;
       if (this.d.jobs.list({ status: ["queued"], kind: RULE_LEARNER_JOB, limit: 1 }).length) return;
       this.d.jobs.create({ kind: RULE_LEARNER_JOB, title: "Learn Noise rules from Not for me", input: {}, maxAttempts: 1 });
     } catch (e) {
@@ -77,6 +82,7 @@ export class RuleLearner {
   private async learn(signal?: AbortSignal): Promise<{ proposed: number; contradicted: number }> {
     const out = { proposed: 0, contradicted: 0 };
     if (!this.mayLearn()) return out;
+    this.withdrawUnsupported();
     const model = await this.d.model();
     if (!model) return out;
     for (const candidate of this.fresh()) {
@@ -118,24 +124,28 @@ export class RuleLearner {
     return this.candidates().filter((c) => this.answered.get(key(c)) !== support(c));
   }
 
+  /**
+   * Withdraw each learned rule waiting in Approvals that fewer than `LEARNER_MIN_DECISIONS` decisions support now, as
+   * after an Undo of Not for me. Proposals are read only while one waits, since housekeeping asks every half minute.
+   */
+  private withdrawUnsupported(): void {
+    if (!this.d.proposals.count("proposed")) return;
+    const waiting = this.d.proposals.list({ statuses: ["proposed"], limit: 10_000 }).filter((p) => p.rule);
+    if (!waiting.length) return;
+    const decisions = this.decisions();
+    let withdrawn = 0;
+    for (const p of waiting) {
+      const conditions = parseConditions(p.rule!.source, p.rule!.conditionsText);
+      if (!conditions.ok || stillSupported(decisions, { source: p.rule!.source, conditions: conditions.conditions }, this.d.now())) continue;
+      if (this.d.proposals.withdraw(p.id, `fewer than ${LEARNER_MIN_DECISIONS} Not for me decisions support it now`)) withdrawn++;
+    }
+    if (withdrawn) this.d.onProposed();
+  }
+
   /** What the pure learner makes of the Not for me rule notes, the items they closed and the learned rules already decided. */
   candidates(): LearnedCandidate[] {
     const rules = this.d.rules.rules();
-    const records = this.d.inbox.records();
-    const decisions = rules.flatMap((rule): LearnerDecision[] => {
-      if (rule.kind !== "noise" || rule.origin.kind !== "not_for_me") return [];
-      const closed = records.filter((r) => r.decision?.decision === "not_for_me" && r.decision.rule?.id === rule.id);
-      const at = closed.map((r) => r.decision!.at).sort()[0] ?? (rule.origin.date ? `${rule.origin.date}T00:00:00.000Z` : null);
-      if (!at) return [];
-      return [
-        {
-          rule: { id: rule.id, words: rule.words, source: rule.source, conditions: rule.conditions },
-          at,
-          reason: rule.reason,
-          items: closed.flatMap((r) => (r.item.facts ? [{ facts: r.item.facts as RuleFacts, subject: r.item.title, from: fromFacts(rule.source, r.item.facts) }] : [])),
-        },
-      ];
-    });
+    const decisions = this.decisions();
     // Housekeeping asks every half minute: with too few decisions there is nothing to learn, so Proposals are not read.
     if (decisions.length < LEARNER_MIN_DECISIONS) return [];
     const learned = this.d.proposals.list({ statuses: ["proposed", "applied", "rejected"], limit: 10_000 }).flatMap((p) => {
@@ -148,6 +158,25 @@ export class RuleLearner {
       decided: learned.flatMap((l) => (l.status !== "proposed" && l.at ? [{ ...l.ref, at: l.at }] : [])),
       waiting: learned.flatMap((l) => (l.status === "proposed" ? [l.ref] : [])),
       now: this.d.now(),
+    });
+  }
+
+  /** Every Not for me decision: the rule note it made, when, why, and the items it closed (never the interaction history). */
+  private decisions(): LearnerDecision[] {
+    const records = this.d.inbox.records();
+    return this.d.rules.rules().flatMap((rule): LearnerDecision[] => {
+      if (rule.kind !== "noise" || rule.origin.kind !== "not_for_me") return [];
+      const closed = records.filter((r) => r.decision?.decision === "not_for_me" && r.decision.rule?.id === rule.id);
+      const at = closed.map((r) => r.decision!.at).sort()[0] ?? (rule.origin.date ? `${rule.origin.date}T00:00:00.000Z` : null);
+      if (!at) return [];
+      return [
+        {
+          rule: { id: rule.id, words: rule.words, source: rule.source, conditions: rule.conditions },
+          at,
+          reason: rule.reason,
+          items: closed.flatMap((r) => (r.item.facts ? [{ facts: r.item.facts as RuleFacts, subject: r.item.title, from: fromFacts(rule.source, r.item.facts) }] : [])),
+        },
+      ];
     });
   }
 

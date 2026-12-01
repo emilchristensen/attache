@@ -185,6 +185,22 @@ export class Proposals {
   }
 
   /**
+   * Withdraw a Proposal nobody has decided yet, when what it was proposed on no longer holds: its file leaves the
+   * Brain (Replication carries the removal), so it neither waits nor counts as a decision the owner made. Answers
+   * whether it was withdrawn; one already decided stays as it is.
+   */
+  withdraw(id: string, why: string): boolean {
+    const root = this.requireBrain();
+    const found = this.current(id);
+    if (!found || proposalStatus(found.record) !== "proposed") return false;
+    removeReviewFile(root, found.relPath);
+    this.index.removePath(found.relPath);
+    this.deps.onWrite(found.relPath);
+    this.deps.log.info("withdrew a Proposal", { proposal: id, why });
+    return true;
+  }
+
+  /**
    * Take in Proposal files another Machine changed. A rejection that came
    * later than this Machine's approval wins, so the approval is undone here,
    * where its changes were written. True when anything changed.

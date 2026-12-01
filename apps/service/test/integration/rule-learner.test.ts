@@ -176,4 +176,23 @@ describe("The rule learner", () => {
     expect(again!.id).not.toBe(p!.id);
     expect(again!.rule!.decisions).toHaveLength(6);
   });
+
+  it("a waiting Proposal whose decisions an Undo took below three is withdrawn, and comes back with a new decision", async () => {
+    const social = (ps: ProposalView[]) => ps.filter((x) => x.rule!.plainWords === "Gmail: category is Social");
+    const [a, b, c] = await emails("Social", 3);
+    for (const i of [a!, b!, c!]) await notForMe(i);
+    const [waiting] = social(await learned());
+    expect(waiting).toBeDefined();
+    const before = (await svc.get<DecisionTotals>(DECISION_COUNT_PATH)).proposals;
+
+    await svc.post(`/attention/${c!.id}/decision`, { decision: "reopen" });
+    await gmail.idle();
+
+    expect(social(await learned())).toEqual([]);
+    // Withdrawn, not rejected: the owner never decided it, so it blocks nothing.
+    expect(social(await learned("rejected"))).toEqual([]);
+    expect((await svc.get<DecisionTotals>(DECISION_COUNT_PATH)).proposals).toBe(before - 1);
+    await notForMe(c!);
+    expect(social(await learned())).toHaveLength(1);
+  });
 });

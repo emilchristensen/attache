@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RuleCondition, RuleSource } from "@attache/contracts";
-import { learnRules, LEARNER_MIN_DECISIONS, LEARNER_WINDOW_DAYS, type LearnerDecision, type LearnerInput } from "../src/rules/learner.ts";
+import { learnRules, stillSupported, LEARNER_MIN_DECISIONS, LEARNER_WINDOW_DAYS, type LearnerDecision, type LearnerInput } from "../src/rules/learner.ts";
 import type { MatchableRule } from "../src/rules/matcher.ts";
 import type { RuleFacts } from "../src/rules/observation-facts.ts";
 
@@ -113,5 +113,17 @@ describe("the rule learner's candidates", () => {
     const [c] = learnRules(input([promo("a@one.example", 3 * DAY), promo("b@two.example", DAY), promo("c@three.example", 2 * DAY)]));
     expect(c!.decisions.map((d) => d.at)).toEqual([ago(DAY), ago(2 * DAY), ago(3 * DAY)]);
     expect(c).not.toHaveProperty("kind");
+  });
+});
+
+describe("a waiting learned rule's support", () => {
+  const promotions = { source: "gmail" as const, conditions: [is("category", "Promotions")] };
+  it.each<[string, () => LearnerDecision[], boolean]>([
+    ["three decisions from different narrower rules keep it", () => [promo("a@one.example"), promo("b@two.example"), promo("c@three.example")], true],
+    ["two, after an Undo took the third, do not", () => [promo("a@one.example"), promo("b@two.example")], false],
+    ["a decision out of the window does not count", () => [promo("a@one.example", 31 * DAY), promo("b@two.example"), promo("c@three.example")], false],
+    ["a decision on another source does not count", () => [promo("a@one.example"), promo("b@two.example"), decision([is("channel", "C1")], { kind: "slack_channel_message", category: "Promotions" }, DAY, "slack")], false],
+  ])("%s", (_, decisions, kept) => {
+    expect(stillSupported(decisions(), promotions, NOW)).toBe(kept);
   });
 });
