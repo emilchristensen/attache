@@ -475,8 +475,8 @@ All four are built from routes that exist, and from what those routes return and
 | --- | --- | --- | --- |
 | Meeting prep | An open `meeting_prep` attention item (`connectors/gcal.ts` raises it within 24 hours of a meeting with two or more people) and its `dueAt`, which is the start | From 15 minutes before the start. The title and "starts 14:00", the attendees from the item's summary, and the related notes as chips that open the evidence drawer | 10 minutes after the start, or on Done (sends `done`), or on Not now (hides the card; the item stays in the Inbox) |
 | Daily briefing | `/briefings/latest`, when its kind is `daily` and it was made today | From its creation (`schedules.briefingAt`, 08:00 by default). The briefing's first sentence as the title, its first two lines, "More lines" for the rest, Open the full briefing | On Got it, or at 12:00, or when a newer briefing arrives. Then it is a follower line, and after the day ends it is only in the menu |
-| Away summary | `/briefings/latest`, when its kind is `away` | Like the daily briefing, titled "While you were away" | On Got it, or 4 hours after it was made |
-| A briefing the owner asked for | `/briefings/latest`, when its kind is `manual` | Like the daily briefing, with the eyebrow "Briefing you asked for, 10:12" | On Got it, or 4 hours after it was made |
+| Away summary | `/briefings/latest`, when its kind is `away` | Like the daily briefing, titled "While you were away" | On Got it |
+| A briefing the owner asked for | `/briefings/latest`, when its kind is `manual` | Like the daily briefing, with the eyebrow "Briefing you asked for, 10:12" | On Got it |
 | Briefing in progress | The briefing job | A progress line in place of the card's buttons | When the job ends |
 
 **What the routes do not give, and what the card does about it.**

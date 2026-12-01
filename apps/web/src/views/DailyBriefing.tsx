@@ -100,7 +100,7 @@ export function DailyBriefing({ attentionOn, clock }: { attentionOn: boolean; cl
   const [context, setContext] = useState(false);
   const { busy, run } = useAction();
   const daily = todaysDaily(briefings.data?.daily ?? null, clock.now, clock.timeZone);
-  const requested = requestedShown(briefings.data?.requested ?? null, settled, clock.now);
+  const requested = requestedShown(briefings.data?.requested ?? null, settled);
   const latest = briefings.data?.daily ?? briefings.data?.requested ?? null;
   const state = areaState({ attentionOn, writing: !!job, failed: !!briefings.error, answered: !!briefings.data, daily, folded: !!daily && dailyFolded(daily, settled, clock.now, clock.timeZone) });
   // A later read failed after a good one: what was read stays, and a quiet line says it may be out of date.

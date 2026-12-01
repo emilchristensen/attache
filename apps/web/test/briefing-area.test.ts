@@ -20,13 +20,13 @@ describe("The Daily Briefing area", () => {
     expect(todaysDaily(daily, now, zone)?.id ?? null).toBe(expected);
   });
 
-  it.each<[string, Partial<BriefingView>, ReadonlySet<string>, number, boolean]>([
-    ["shows an away summary just made", { kind: "away", createdAt: "2026-11-18T11:00:00Z" }, new Set(), NOW, true],
-    ["keeps it until four hours after it was made", { kind: "manual", createdAt: "2026-11-18T08:00:01Z" }, new Set(), NOW, true],
-    ["drops it four hours after it was made", { kind: "manual", createdAt: "2026-11-18T08:00:00Z" }, new Set(), NOW, false],
-    ["drops it once Got it settled it", { kind: "away", createdAt: "2026-11-18T11:00:00Z" }, new Set(["briefing:b1"]), NOW, false],
-  ])("%s", (_, over, settled, now, shown) => {
-    expect(requestedShown(briefing(over), settled, now) !== null).toBe(shown);
+  it.each<[string, Partial<BriefingView>, ReadonlySet<string>, boolean]>([
+    ["shows an away summary just made", { kind: "away", createdAt: "2026-11-18T11:00:00Z" }, new Set(), true],
+    ["keeps a briefing the owner asked for four hours after it was made", { kind: "manual", createdAt: "2026-11-18T08:00:00Z" }, new Set(), true],
+    ["keeps an away summary the next day, until Got it", { kind: "away", createdAt: "2026-11-17T08:00:00Z" }, new Set(), true],
+    ["drops it once Got it settled it", { kind: "away", createdAt: "2026-11-18T11:00:00Z" }, new Set(["briefing:b1"]), false],
+  ])("%s", (_, over, settled, shown) => {
+    expect(requestedShown(briefing(over), settled) !== null).toBe(shown);
   });
 
   // Copenhagen is UTC+1 and New York UTC-5 on 18 November: local midday is 11:00Z and 17:00Z.

@@ -1,10 +1,9 @@
 /**
  * What The Daily Briefing area on Home shows (pure, table tests in `apps/web/test/briefing-area.test.ts`): today's
- * Daily Briefing in the browser's zone, an away summary or a briefing the owner asked for above it for a while, and
+ * Daily Briefing in the browser's zone, an away summary or a briefing the owner asked for above it until Got it, and
  * which of its states the area is in.
  */
 import { atTimeOfDay, dayKey, type BriefingView } from "@attache/contracts";
-import { REQUESTED_BRIEFING_STAYS_MS } from "./heads-up-rules.ts";
 
 /** What each kind of briefing is called, on its card and its page: only the Daily Briefing has the painting. */
 export const BRIEFING_NAME: Readonly<Record<BriefingView["kind"], string>> = { daily: "The Daily Briefing", away: "Away summary", manual: "Briefing you asked for" };
@@ -31,10 +30,9 @@ export function dailyFolded(daily: BriefingView, settled: ReadonlySet<string>, n
   return now >= midday && Date.parse(daily.createdAt) < midday;
 }
 
-/** An away summary or a briefing the owner asked for, until Got it or four hours after it was made. */
-export function requestedShown(requested: BriefingView | null, settled: ReadonlySet<string>, now: number): BriefingView | null {
-  if (!requested || settled.has(settledKey(requested))) return null;
-  return now < Date.parse(requested.createdAt) + REQUESTED_BRIEFING_STAYS_MS ? requested : null;
+/** An away summary or a briefing the owner asked for keeps its card until Got it, so it is never gone before it is read. */
+export function requestedShown(requested: BriefingView | null, settled: ReadonlySet<string>): BriefingView | null {
+  return requested && !settled.has(settledKey(requested)) ? requested : null;
 }
 
 export type AreaState = "off" | "writing" | "failed" | "checking" | "none" | "folded" | "card";

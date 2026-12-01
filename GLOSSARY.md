@@ -305,7 +305,7 @@ Home draws it after the Daily Briefing and before the Inbox, in one column at ev
 
 **Briefing**:
 A short summary Attache writes of what changed, what needs the owner and what is prepared: the daily briefing on a schedule, or an Away summary or a briefing the owner asked for.
-The Daily Briefing stays on Home for its day, as its card until Got it or local midday and then as one line; one the owner asked for stays as its card until Got it, for at most four hours.
+The Daily Briefing stays on Home for its day, as its card until Got it or local midday and then as one line; one the owner asked for, or an Away summary, stays as its card until Got it.
 _Avoid_: Digest
 
 **Decision count**:
