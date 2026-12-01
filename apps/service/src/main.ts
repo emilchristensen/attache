@@ -6,7 +6,7 @@ import { createPairingCode } from "./http/security.ts";
 import { defaultStateDir, resolvePaths } from "./core/paths.ts";
 import { openDb } from "./core/db.ts";
 import { NewerDatabaseError } from "./core/schema-guard.ts";
-import { REFUSED_EXIT_CODE, REFUSED_TO_START_FILE } from "./platform/service-manager/types.ts";
+import { REFUSED_TO_START_FILE, refusedExitCode } from "./platform/service-manager/types.ts";
 import { createBackup, restoreBackup, restoreDatabase } from "./backup.ts";
 import { ConfigStore } from "./core/config.ts";
 import { RECALL_EXCLUDE, searchByMeaning } from "./memory/search.ts";
@@ -48,7 +48,7 @@ const out = (s: string) => process.stdout.write(s + "\n");
 /**
  * The service stops for good on a database a newer Attache wrote: it says so,
  * and exits so that launchd, systemd and the Windows supervisor do not start it
- * again every few seconds (`REFUSED_EXIT_CODE`).
+ * again every few seconds (`refusedExitCode`).
  */
 function openApp(stateDir: string | undefined): App {
   const paths = resolvePaths(stateDir);
@@ -61,7 +61,7 @@ function openApp(stateDir: string | undefined): App {
     if (!(e instanceof NewerDatabaseError)) throw e;
     writeFileWhole(refused, `${e.message}\n`);
     process.stderr.write(`attache: ${e.message}\n`);
-    process.exit(REFUSED_EXIT_CODE);
+    process.exit(refusedExitCode());
   }
 }
 

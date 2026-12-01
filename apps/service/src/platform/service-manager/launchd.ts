@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { run } from "../run.ts";
 import type { PlatformLocations } from "../locations.ts";
-import { REFUSED_TO_START_FILE, type ServiceManager, type ServiceSpec } from "./types.ts";
+import { REFUSED_TO_START_FILE, SERVICE_MANAGER_ENV, type ServiceManager, type ServiceSpec } from "./types.ts";
 import { replaceWith } from "../replace-file.ts";
 import { sleep, waitUntil } from "../wait.ts";
 import { escapeXml } from "../xml.ts";
@@ -12,7 +12,12 @@ const LAUNCHCTL = "/bin/launchctl";
 const STOP_WAIT_MS = 10_000;
 const BOOTSTRAP_ATTEMPTS = 6;
 
-/** The LaunchAgent: starts at login, restarts when it stops unless it refused to start, runs the bundled runtime through the stable `current` link. */
+/**
+ * The LaunchAgent: starts at login, restarts when it fails, runs the bundled runtime through the stable `current` link.
+ * A service that refused to start exits 0 (`refusedExitCode`), so launchd leaves it stopped. An exit code decides that
+ * as the process ends; a `PathState` on the file it leaves did not, since launchd could see the process end before
+ * it saw the file and start it again.
+ */
 export function launchAgentPlist(label: string, home: string, spec: ServiceSpec): string {
   const p = escapeXml;
   const current = join(spec.installPrefix, "current");
@@ -33,12 +38,13 @@ export function launchAgentPlist(label: string, home: string, spec: ServiceSpec)
     <key>ATTACHE_STATE_DIR</key><string>${p(spec.stateDir)}</string>
     <key>ATTACHE_INSTANCE</key><string>${p(spec.instance)}</string>
     <key>ATTACHE_WEB_DIR</key><string>${p(join(current, "web"))}</string>
+    <key>${SERVICE_MANAGER_ENV}</key><string>launchd</string>
     <key>HOME</key><string>${p(home)}</string>
     <key>PATH</key><string>${p(`${home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`)}</string>${spec.releaseFeedUrl ? `
     <key>ATTACHE_RELEASE_FEED_URL</key><string>${p(spec.releaseFeedUrl)}</string>` : ""}
   </dict>
   <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><dict><key>PathState</key><dict><key>${p(join(spec.stateDir, REFUSED_TO_START_FILE))}</key><false/></dict></dict>
+  <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
   <key>ProcessType</key><string>Interactive</string>
   <key>StandardOutPath</key><string>${p(join(spec.stateDir, "logs/launchd.out.log"))}</string>
   <key>StandardErrorPath</key><string>${p(join(spec.stateDir, "logs/launchd.err.log"))}</string>
@@ -75,8 +81,9 @@ export class LaunchdServiceManager implements ServiceManager {
   async start(): Promise<void> {
     if (!existsSync(this.definition)) throw new Error(`Attache is not set up as a background service here: ${this.definition} is missing. Run the Attache installer again.`);
     if (!(await this.loaded())) {
-      // Starting is a new attempt: a refusal from before must not keep launchd from running it (KeepAlive's PathState
-      // also holds RunAtLoad back). If it refuses again, the service writes the file again and launchd leaves it stopped.
+      // Starting is a new attempt: a refusal from before must not keep launchd from running it. The agent an
+      // installer's rollback writes for Attache 0.7.0-beta.3 or older still holds RunAtLoad back while the file is
+      // there (KeepAlive's PathState). If it refuses again, the service writes the file again.
       const stateDir = await this.stateDir();
       if (stateDir) rmSync(join(stateDir, REFUSED_TO_START_FILE), { force: true });
       // launchd can refuse a bootstrap for a moment after a bootout; retry briefly.
