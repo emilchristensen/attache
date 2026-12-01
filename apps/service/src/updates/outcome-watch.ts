@@ -18,6 +18,12 @@ import { clearStaging } from "./staging.ts";
 const OUTCOME_POLL_MS = 1_000;
 /** How long an installer may take before the service stops waiting and says it never reported back. */
 const OUTCOME_WAIT_MS = 15 * 60_000;
+/**
+ * How often, and how many times, the service tries again to remove a staged release still in use: on Windows the
+ * installer that ran from it may still be exiting when the new service reads its outcome.
+ */
+const STAGED_RETRY_MS = 2_000;
+const STAGED_RETRIES = 15;
 
 export interface OutcomeWatchDeps {
   stateDir: string;
@@ -34,6 +40,7 @@ export interface OutcomeWatchDeps {
 export class OutcomeWatch {
   private readonly deps: OutcomeWatchDeps;
   private timer: TimerHandle | null = null;
+  private clearTimer: TimerHandle | null = null;
 
   constructor(deps: OutcomeWatchDeps) {
     this.deps = deps;
@@ -81,7 +88,9 @@ export class OutcomeWatch {
 
   stop(): void {
     if (this.timer) this.deps.clock.clearTimeout(this.timer);
+    if (this.clearTimer) this.deps.clock.clearTimeout(this.clearTimer);
     this.timer = null;
+    this.clearTimer = null;
   }
 
   /** Never try the version that failed on this Machine again here, while a newer release still is. */
@@ -91,10 +100,15 @@ export class OutcomeWatch {
     return outcome.to;
   }
 
-  private clearStaged(): void {
+  /** Remove the staged release, trying again for half a minute while something still holds it. */
+  private clearStaged(retries = STAGED_RETRIES): void {
+    if (this.clearTimer) this.deps.clock.clearTimeout(this.clearTimer);
+    this.clearTimer = null;
     try {
       const left = clearStaging(this.deps.stateDir);
-      if (left.length) this.deps.log.info("a staged release is still in use; it is removed with the next Update", { left });
+      if (!left.length) return;
+      if (retries > 0) this.clearTimer = this.deps.clock.setTimeout(() => this.clearStaged(retries - 1), STAGED_RETRY_MS);
+      else this.deps.log.info("a staged release is still in use; it is removed with the next Update", { left });
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "ENOENT") this.deps.log.warn("could not clear the staged release", { error: (e as Error).message });
     }
