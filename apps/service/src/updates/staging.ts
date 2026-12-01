@@ -33,16 +33,24 @@ export interface StageInput {
   signal?: AbortSignal;
 }
 
-/** Remove every staged release; one still in use (a Windows installer that is just exiting) stays for the next time. */
-export function clearStaging(stateDir: string, keep?: string): string[] {
+/** A staged release that could not be removed, and why (`EBUSY` or `EPERM` while a Windows installer still holds it). */
+export interface StagedLeft {
+  name: string;
+  code: string;
+}
+
+/**
+ * Remove every staged release, or only those named in `only`. Returns the ones still in use (a Windows installer that
+ * is just exiting holds its release folder): the caller decides when to try again.
+ */
+export function clearStaging(stateDir: string, only?: readonly string[]): StagedLeft[] {
   const root = stagingDir(stateDir);
-  const left: string[] = [];
-  for (const entry of readdirSync(root, { withFileTypes: true }).filter((e) => e.name !== keep)) {
+  const left: StagedLeft[] = [];
+  for (const entry of readdirSync(root, { withFileTypes: true }).filter((e) => !only || only.includes(e.name))) {
     try {
       rmSync(join(root, entry.name), { recursive: true, force: true });
-    } catch {
-      // Removed on the next Update or start instead; the caller logs which.
-      left.push(entry.name);
+    } catch (e) {
+      left.push({ name: entry.name, code: (e as NodeJS.ErrnoException).code ?? "unknown" });
     }
   }
   return left;

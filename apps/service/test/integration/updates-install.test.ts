@@ -7,6 +7,7 @@ import { manifestFileName, signatureFileName } from "../../src/release/manifest.
 import { releaseTarget } from "../../src/platform/release-target.ts";
 import { signedRelease } from "../fixtures/signed-release.ts";
 import { CHECK_EVERY_MS } from "../../src/updates/updater.ts";
+import { holdFolder } from "../fixtures/held-folder.ts";
 import { installerFinished, updatesWorld, type UpdatesMachine } from "./updates-world.ts";
 
 const { key, releases, machine, restart, outcomeSeen } = updatesWorld();
@@ -113,6 +114,27 @@ describe("after the installer finishes", () => {
 
     // A later restart still says so, until the next Update.
     expect((await view(await restart(after, "0.7.0"))).lastUpdate).toMatchObject({ outcome: "updated", from: "0.6.0", to: "0.7.0" });
+  });
+
+  // On Windows the installer can still hold its staged release when the new service reads the outcome (issue #152):
+  // the service keeps trying until the installer lets go, rather than leaving the release for the next Update.
+  it("removes the installed release from staging once the installer lets go of it", async () => {
+    const m = await machine("0.6.0", await releases("0.7.0"));
+    await install(m);
+    const after = await restart(m, "0.7.0");
+    const staged = () => readdirSync(join(after.stateDir, "updates", "staging"));
+    const held = await holdFolder(join(after.stateDir, "updates", "staging", "0.7.0"));
+    try {
+      installerFinished(after.stateDir, { outcome: "updated", from: "0.6.0", to: "0.7.0" });
+      await outcomeSeen(after);
+      expect(staged()).toEqual(["0.7.0"]);
+      await after.clock.advance(60_000);
+      expect(staged()).toEqual(["0.7.0"]);
+    } finally {
+      await held.release();
+    }
+    await after.clock.advance(60_000);
+    expect(staged()).toEqual([]);
   });
 
   // The service on the version the installer leaves running starts while the installer still checks its health, so its check at start waits for the outcome.
