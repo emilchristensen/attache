@@ -669,7 +669,7 @@ Three notes on that table.
 
 On the right: at most one state tag ("changed since your decision") and the due date or age.
 "2 days overdue" is red and says "overdue".
-A row opens in place and shows the summary, the evidence excerpt, "Why this is here", and the actions, primary first: Prepare draft for a review, reply or mention, Done for a deadline or work item, Open note for a fact to check, then Open in the source, Done, Snooze and Dismiss.
+A row opens in place and shows the summary, the evidence excerpt, "Why this is here", and the actions, the main one first with its icon and word: View draft for a waiting Draft, Prepare draft for an item Attache can draft, otherwise Start working; then Open in the source, Done, Snooze and Dismiss as icons (section 6, Iconography).
 
 **Grouped by type** is the default.
 Each family that has items is one bordered group with a tinted header (the icon on a solid tile, the family's name, its count), in the fixed order of the table above.
@@ -696,7 +696,7 @@ An open item with a draft in `draft`, `approved` or `revoked` status stays where
 The reply or review is still owed, so it stays findable by type; only the decision moved.
 
 - The row carries an indigo tag with the draft's state: "Draft waiting", "Approved, not sent" or "Approval revoked".
-- Opened, its first button is View draft, which opens the draft's own page; then Open in the source, Done, Snooze and Dismiss.
+- Opened, its first button is View draft, which opens the draft's own page; then Open in the source, Done, Snooze and Dismiss as icons.
   Approve, Send and Reject are never on this row.
 - One sentence says why the row is not in the count: "A draft is prepared for this item, so its decision is counted in Approvals and not here."
 - The row is in the type count (an open item) and not in "need you" (its decision is in Approvals).
@@ -1104,10 +1104,12 @@ One variable face replaces the two of v5, so the 150 KB font budget of v5 still 
 
 ### Iconography
 
-- One small set of 16 px line icons at 1.7 stroke, round caps, drawn to match the logo's round handle: today, approvals, brain, draft, jobs, connections, settings, search, check, chevron, external, more; one per Inbox family (flag, pull request, reply, at sign, calendar, ticket, note with a check, sync); and spark, key and warning for the proactive area and status.
+- One small set of 16 px line icons at 1.7 stroke, round caps, drawn to match the logo's round handle: today, approvals, brain, draft, jobs, connections, settings, search, check, chevron, external, more; one per Inbox family (flag, pull request, reply, at sign, calendar, ticket, note with a check, sync); spark, key and warning for the proactive area and status; and one per row action: a play triangle (Start working), a forward arrow (Continue), an alarm clock (Snooze), the check (Done), a cross (Dismiss), a struck circle (Not for me), the external arrow (Open in the source), a turning arrow (Reopen), back to the start (Not started), a page with a pen (View draft) and a pen with a plus (Prepare draft).
   They are inline SVG in one `icons.tsx`; no icon package.
 - Sources and Harnesses use two-letter monograms in a rounded square, not vendor logos, which avoids shipping third-party marks.
-- Icons never replace a text label; in the narrow tab bar each has its label under it, and a type icon always has its word beside it.
+- An icon replaces a word only as an icon action on a fine pointer, and only when the word is that action's Tooltip (after about 300 ms of hover, at once on keyboard focus, hidden by Escape) and the start of its accessible name; on a coarse pointer, where nothing hovers, the word shows beside the icon again.
+  The Inbox's row actions are the case today; the opened row's main action (View draft, Prepare draft, Start working) keeps its word on every pointer.
+  Everywhere else an icon has its word: in the narrow tab bar each has its label under it, and a type icon always has its word beside it.
 
 ### Motion
 

@@ -242,6 +242,7 @@ At phone width the title is 38 px and sections are 26 px.
 Use a 4 px base with 8, 12, 16, 24, 36 and 48 px intervals; 6 px control corners, 10 px feature corners and flat list rows.
 Use one 19 px rounded stroke icon in each type stamp with a written label and a separate source line.
 Keep the primary action solid, secondary actions outlined and navigation links underlined where context needs it.
+An icon stands alone only as an icon action on a fine pointer, when its word is its Tooltip (on hover and keyboard focus) and its accessible name; on a coarse pointer it shows its word beside it, and the opened row's main action always does.
 Use instant page changes, no auto-advancing cards, shimmer, repeated pulse or animated resorting.
 
 ### Contrast measurements

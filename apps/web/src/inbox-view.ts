@@ -146,3 +146,12 @@ export function revealRow<T extends ViewItem>(id: string, rows: readonly T[], vi
   const inFamily = rows.filter((r) => inboxType(r).family === family).findIndex((r) => r.id === id);
   return inFamily < PREVIEWS ? null : { expanded: [...view.expanded, family] };
 }
+
+/**
+ * Whether the Show new items line is drawn, given whether it was (`shown`): only while new items wait, and, as #88's
+ * hold rule says, it neither appears nor goes while the pointer or focus is inside the Inbox (`held`), so the rows
+ * under it never move under the owner.
+ */
+export function showNewLine(shown: boolean, arrivals: number, held: boolean): boolean {
+  return held ? shown : arrivals > 0;
+}

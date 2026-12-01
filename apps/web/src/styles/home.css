@@ -1,35 +1,32 @@
 /*
- * Home's arrangement: Search the Brain, The Daily Briefing and Your day across the full width, then For you now and
- * the Inbox side by side. This is the one part of Home that follows the window (spec #82): desktop from 960 px, tablet
- * from 600 px, a phone below. Each area answers the width it is given with its own container queries
- * (`for-you-now.css`, `your-day.css`, `briefing.css`, `inbox.css`), so it shows the same view in a narrow space as on
- * a phone. The two areas in the shared row align at the top and take their natural height; neither scrolls itself.
+ * Home's arrangement: one column at every width (spec #158), top to bottom Search the Brain, The Daily Briefing, Your
+ * day, For you now and the Inbox, in the order `views/Home.tsx` puts them in the document. Each area answers the width
+ * it is given with its own container queries (`for-you-now.css`, `your-day.css`, `briefing.css`, `inbox.css`); none
+ * scrolls itself.
  */
 
-/* Desktop (960 px and wider): Your day across the top of the grid, then For you now at a third and the Inbox at two. */
 .home-areas {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-  align-items: start;
-  column-gap: var(--s-5);
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 .home-areas > * {
   min-width: 0;
 }
 .home-areas > .your-day {
-  grid-column: 1 / -1;
-  grid-row: 1;
-  margin-bottom: 0;
-  padding-bottom: var(--s-5);
+  margin-bottom: var(--s-5);
 }
 .home-areas > .for-you-now {
-  grid-column: 1;
-  grid-row: 2;
+  margin-bottom: var(--s-6);
+}
+/* For you now's quiet line right under Your day: two ruled bands that share the rule between them. */
+.home-areas > .your-day:has(+ .for-you-now.quiet) {
   margin-bottom: 0;
 }
+.home-areas > .your-day + .for-you-now.quiet {
+  border-top: 0;
+}
 .home-areas > .inbox {
-  grid-column: 2;
-  grid-row: 2;
   margin-top: 0;
 }
 /* The briefing sits flush between the search field and Your day. */
@@ -37,51 +34,4 @@
   .page-inbox > .daily-briefing-area {
     padding-block: 0;
   }
-}
-
-/* Tablet (600 to 959 px): the same rows, For you now and the Inbox at half each. */
-@media (max-width: 959px) {
-  .home-areas {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-
-/*
- * Phone (below 600 px): every area at full width, For you now before Your day. Home puts them in the document in that
- * order (`home-arrangement.ts`), so the keyboard follows what is drawn; this only stacks them.
- */
-@media (max-width: 599px) {
-  .home-areas {
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 0;
-  }
-  .home-areas > .your-day {
-    padding-bottom: var(--s-4);
-    margin-bottom: var(--s-5);
-  }
-}
-
-/* ---- Recently added: one ruled line closing the Inbox area that opens in place ------------------------------------ */
-
-.recently-added {
-  margin-top: var(--s-5);
-}
-.recently-added > .disclosure {
-  border-bottom: 1px solid var(--rule);
-}
-/* Nothing to open: the same ruled line as a closed disclosure, without the chevron, flush with the column. */
-.recently-added-line {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  margin: 0;
-  padding: 14px 0;
-  border-block: 1px solid var(--rule);
-}
-.recently-added-line .disclosure-meta {
-  grid-column: 1;
-}
-.recently-added .collapse-toggle {
-  align-self: flex-start;
 }

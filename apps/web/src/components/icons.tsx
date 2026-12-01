@@ -1,6 +1,7 @@
 /**
  * The Dashboard's one icon set: rounded line icons on a 24 px grid at a 1.8 stroke, drawn to match the logo's handle.
- * Inline SVG, no icon package. An icon never replaces a word: it is decorative (`aria-hidden`) and a label sits beside it.
+ * Inline SVG, no icon package. An icon is decorative (`aria-hidden`): a word sits beside it, or, for an icon action on a
+ * fine pointer (`IconAction.tsx`), the word is the control's accessible name and its Tooltip.
  * Kind glyphs follow `docs/design/dashboard-blind-astra/DESIGN.md` (the Inbox table); the kind-to-type map picks them.
  */
 const PATHS = {
@@ -48,6 +49,45 @@ const PATHS = {
       <circle cx="5.5" cy="12" r=".9" />
       <circle cx="12" cy="12" r=".9" />
       <circle cx="18.5" cy="12" r=".9" />
+    </>
+  ),
+  // Row actions (`row-action-set.ts`)
+  /** Start working: a play triangle. */
+  play: <path d="M7.5 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8a.8.8 0 0 0-1.2.7z" />,
+  /** Continue: an arrow on its way. */
+  forward: <path d="M4 12h15M13.5 6l6 6-6 6" />,
+  /** Snooze: an alarm clock. */
+  snooze: (
+    <>
+      <circle cx="12" cy="13" r="7" />
+      <path d="M12 9.5V13l2.5 1.5M4 6.5 6.5 4M20 6.5 17.5 4" />
+    </>
+  ),
+  /** Dismiss: a cross. */
+  dismiss: <path d="m6.5 6.5 11 11M17.5 6.5l-11 11" />,
+  /** Not for me: a circle struck through. */
+  "not-for-me": (
+    <>
+      <circle cx="12" cy="12" r="8.5" />
+      <path d="m6 6 12 12" />
+    </>
+  ),
+  /** Reopen: an arrow turning back. */
+  reopen: <path d="M9 14 4 9l5-5M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />,
+  /** Not started: back to the start. */
+  "not-started": <path d="M6 5.5v13M18 6.2v11.6a.8.8 0 0 1-1.2.7l-8.6-5.8a.8.8 0 0 1 0-1.4l8.6-5.8a.8.8 0 0 1 1.2.7z" />,
+  /** View draft: a written page with a pen. */
+  "view-draft": (
+    <>
+      <path d="M11 20.5H7A1.5 1.5 0 0 1 5.5 19V5A1.5 1.5 0 0 1 7 3.5h7L18.5 8v2.5M14 3.5V8h4.5M8.5 12h5M8.5 15.5h2.5" />
+      <path d="m13.5 20.5.6-2.6 4.6-4.6a1.4 1.4 0 0 1 2 2l-4.6 4.6z" />
+    </>
+  ),
+  /** Prepare draft: a pen and a new mark. */
+  "prepare-draft": (
+    <>
+      <path d="m4 20 .9-4.4L13.6 6.9a2 2 0 0 1 2.8 0l.7.7a2 2 0 0 1 0 2.8L8.4 19.1z" />
+      <path d="m12 8.5 3.5 3.5M18.5 14.5v6M15.5 17.5h6" />
     </>
   ),
   /** This Machine: a laptop. */
