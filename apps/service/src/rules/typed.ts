@@ -67,7 +67,7 @@ export class TypedRules {
       conditionsText: conditionsText(source, conditions),
       plainWords: conditionsWords(source, conditions),
       preview: previewRule(this.d.db, this.d.now(), rule),
-      warnings: unreadPlaces(rule, this.read(source)),
+      warnings: unreadPlaces(rule, this.readFacts(source)),
     };
   }
 
@@ -83,9 +83,10 @@ export class TypedRules {
 
   /**
    * What this Machine reads from a source, as facts: every observation its connected Connections stored. A Slack
-   * channel counts as read only when it is watched, not because a mention or direct message came from it.
+   * channel counts as read only when it is watched, not because a mention or direct message came from it. The Audit
+   * uses it too, to warn about a Signal rule naming a place no Connection reads.
    */
-  private read(source: RuleSource): RuleFacts[] {
+  readFacts(source: RuleSource): RuleFacts[] {
     const connected = this.d.connections().filter((c) => c.kind === source && c.status === "connected");
     if (!connected.length) return [];
     const stored = storedObservations(this.d.db, source);

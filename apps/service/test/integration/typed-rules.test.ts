@@ -149,6 +149,24 @@ describe("Typed rules", () => {
     }
   });
 
+  it("the Audit warns about a saved Signal rule naming a place no Connection reads, as its draft did", async () => {
+    const save = (words: string, kind: "noise" | "signal", conditions: string) => svc.post<RuleSaveAnswer>("/rules", { words, kind, source: "slack", conditions });
+    const unread = await save("Slack: everything in #bolia-releases", "signal", "channel is `#bolia-releases`");
+    const watched = await save("Slack: everything in #general", "signal", "channel is `#general`");
+    const noise = await save("Slack: nothing from #bolia-releases", "noise", "channel is `#bolia-releases`");
+    try {
+      const warning = { code: "unread_place", message: "Attache doesn't read #bolia-releases. Add it in Connections." };
+      expect(unread.rule.warnings).toEqual([warning]);
+      const listed = (await audit()).rules;
+      const warningsOf = (relPath: string) => listed.find((r) => r.relPath === relPath)!.warnings;
+      expect(warningsOf(unread.rule.relPath)).toEqual([warning]);
+      expect(warningsOf(watched.rule.relPath)).toEqual([]);
+      expect(warningsOf(noise.rule.relPath)).toEqual([]);
+    } finally {
+      for (const saved of [unread, watched, noise]) await svc.call("DELETE", `/rules/${encodeURIComponent(saved.rule.rule!.id)}`);
+    }
+  });
+
   it("POST /rules saves the confirmed draft as a typed rule note, and intake applies it", async () => {
     gmail.addThread("thrshop", "Shop <news@shop.example>", "Spring sale");
     await gmail.refresh();

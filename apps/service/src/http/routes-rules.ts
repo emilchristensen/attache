@@ -18,7 +18,7 @@ function typedRuleHttpError(e: unknown): unknown {
 
 /** Noise and Signal rules (spec #158). */
 export function registerRulesRoutes(r: Router, app: App) {
-  const audit = () => auditRules({ rules: app.rules, caught: app.caught, reader: () => app.reader.view() });
+  const audit = () => auditRules({ rules: app.rules, caught: app.caught, reader: () => app.reader.view(), read: (source) => app.typedRules.readFacts(source) });
   const listed = (relPath: string) => {
     const rule = audit().rules.find((x) => x.relPath === relPath);
     if (!rule) throw new HttpError(409, "rule_unreadable", "The rule changed, but its note could not be read back. Open it in the Library.");

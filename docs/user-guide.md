@@ -338,6 +338,7 @@ The **Audit** checks the Brain's health in two parts.
 - **Rules** lists every Noise and Signal rule (see Noise and Signal rules below): Noise or Signal, the rule in plain words, its conditions, who made it and when, and why.
   On the Reader, a Noise rule says how many things it kept out in the last 7 days and a Signal rule how many it brought forward; select that line to list them, each with its source, sender or channel, subject and time, and **Open in the source** to read the one that mattered where it lives.
   The rule you opened is part of the address (`/brain/audit?rule=…`).
+  On the Reader, a Signal rule that names a place no Connection reads says so ("Attache doesn't read #bolia-releases"), with the way to add it in Connections.
   On a Machine that does not read your Connections, the Audit names the Machine that does, since only it lists what rules kept out or brought forward.
   **Add a rule** makes one in your own words (see [Typed rules](#typed-rules)).
   **Edit** changes a rule's words and conditions, to narrow a rule that keeps out too much; conditions Attache cannot read are refused with the reason, and nothing changes.
