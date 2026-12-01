@@ -6,8 +6,9 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { axeFindings } from "./a11y.ts";
 import { api, JourneyBrowser, nextFrames } from "./browser.ts";
-import { inboxRow, inboxType, inboxView, openRow, typeChoices } from "./inbox.ts";
+import { inboxRow, inboxType, inboxView, openRow, typeChoices, viewMenu } from "./inbox.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
 
 let stack: Stack;
@@ -82,9 +83,9 @@ test("rows: kind stamp and word, subject, source line and time; a review request
   // The subject is the row's own words, without the verb the kind word already says.
   await expect(review.locator("[data-row-toggle]")).toHaveText("Add checkout retry");
   await expect(review.locator(".inbox-time")).toHaveText(/^\d\d:\d\d$|^Yesterday$|^\d+ \w{3}$/);
-  // The kind column is 150 px in the Inbox's two thirds (185 px at full width), with a 34 px stamp and a 19 px glyph.
+  // The kind column is 185 px with the Inbox across Home's one column, with a 34 px stamp and a 19 px glyph.
   const kind = (await review.locator(".inbox-kind").boundingBox())!;
-  expect(Math.round(kind.width)).toBe(150);
+  expect(Math.round(kind.width)).toBe(185);
   const stamp = (await review.locator(".type-icon").boundingBox())!;
   expect([Math.round(stamp.width), Math.round(stamp.height)]).toEqual([34, 34]);
   expect(Math.round((await review.locator(".type-icon svg").boundingBox())!.width)).toBe(19);
@@ -103,18 +104,125 @@ test("rows: kind stamp and word, subject, source line and time; a review request
   await page.close();
 });
 
+/** What a row action draws: its word or not, its box, and its accessible name. */
+async function drawn(action: Locator): Promise<{ word: boolean; icon: boolean; width: number; height: number }> {
+  return action.evaluate((el) => {
+    const word = el.querySelector<HTMLElement>(".icon-action-word");
+    const r = el.getBoundingClientRect();
+    return { word: !!word && word.checkVisibility(), icon: !!el.querySelector("svg.icon")?.checkVisibility(), width: Math.round(r.width), height: Math.round(r.height) };
+  });
+}
+
+/** The Tooltip drawn now, if any. */
+const tooltip = (page: Page) => page.locator("[data-tooltip]");
+
+test("row actions at desktop size: every collapsed and opened action is an icon, except the opened row's main action, which shows icon and word", async () => {
+  const page = await journeys.open("/");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const row = inboxRow(page, "Add checkout retry");
+  for (const word of ["Start working", "Snooze", "Done"]) {
+    const action = row.locator(".inbox-row-actions").getByRole("button", { name: `${word}: Add checkout retry`, exact: true });
+    expect(await drawn(action), `collapsed ${word}`).toEqual({ word: false, icon: true, width: 28, height: 28 });
+  }
+  // No Actions button at any width: the actions stay icons in the row.
+  await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
+  await openRow(row);
+  const detail = row.locator(".inbox-actions");
+  const main = detail.locator(".icon-action.with-word");
+  await expect(main, "one main action").toHaveCount(1);
+  await expect(main).toHaveText(/^(Prepare draft|View draft|Start working)$/);
+  expect(await drawn(main), "the main action keeps its word beside its icon").toMatchObject({ word: true, icon: true });
+  for (const name of ["Open in GitHub: Add checkout retry", "Done: Add checkout retry", "Snooze: Add checkout retry", "Dismiss: Add checkout retry"]) {
+    const action = detail.locator(`.icon-action[aria-label="${name}"]`);
+    expect(await drawn(action), `opened ${name}`).toEqual({ word: false, icon: true, width: 32, height: 32 });
+  }
+  // A row with nothing to draft leads with Start working, icon and word.
+  const deadline = inboxRow(page, LONG);
+  await openRow(deadline);
+  expect(await drawn(deadline.locator(".inbox-actions").getByRole("button", { name: "Start working", exact: true }))).toMatchObject({ word: true, icon: true });
+  await page.close();
+});
+
+test("Tooltip: hovering an icon action shows its word after about 300 ms, keyboard focus shows it at once, and Escape, blur or leaving hides it", async () => {
+  const page = await journeys.open("/");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const row = inboxRow(page, "Add checkout retry");
+  const done = row.locator(".inbox-row-actions").getByRole("button", { name: "Done: Add checkout retry" });
+  await done.scrollIntoViewIfNeeded();
+  // Measured in the page: the time from just before the hover until the Tooltip is drawn.
+  const shownAfter = page.evaluate(
+    () =>
+      new Promise<number>((resolve) => {
+        const from = performance.now();
+        new MutationObserver((_, watch) => {
+          if (!document.querySelector("[data-tooltip]")) return;
+          watch.disconnect();
+          resolve(performance.now() - from);
+        }).observe(document.body, { childList: true, subtree: true });
+      }),
+  );
+  await done.hover();
+  const delay = await shownAfter;
+  expect(delay, "about 300 ms of hover").toBeGreaterThanOrEqual(300);
+  expect(delay).toBeLessThan(1_000);
+  await expect(tooltip(page)).toHaveText("Done");
+  // Drawn beside its control, inside the window, and hidden from assistive technology: the word is already the name.
+  const [tip, at] = [(await tooltip(page).boundingBox())!, (await done.boundingBox())!];
+  expect(tip.y + tip.height).toBeLessThanOrEqual(at.y);
+  expect(tip.x + tip.width).toBeLessThanOrEqual(1280);
+  await expect(tooltip(page)).toHaveAttribute("aria-hidden", "true");
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await page.screenshot({ path: `test-results/screens/${scheme}-home-inbox-tooltip.png`, clip: { x: at.x - 120, y: at.y - 60, width: 260, height: 120 } });
+  }
+  await page.emulateMedia({ colorScheme: null });
+  await page.mouse.move(5, 5);
+  await expect(tooltip(page), "leaving hides it").toHaveCount(0);
+
+  // Keyboard focus shows it at once; Escape hides it, with focus kept; the next action shows its own.
+  const start = row.locator(".inbox-row-actions").getByRole("button", { name: "Start working: Add checkout retry" });
+  await row.locator("[data-row-toggle]").focus();
+  await page.keyboard.press("Tab");
+  await expect(start).toBeFocused();
+  await expect(tooltip(page)).toHaveText("Start working", { timeout: 100 });
+  await page.keyboard.press("Escape");
+  await expect(tooltip(page)).toHaveCount(0);
+  await expect(start).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(tooltip(page)).toHaveText("Snooze", { timeout: 100 });
+  // Blur hides it.
+  await page.locator("body").evaluate(() => (document.activeElement as HTMLElement).blur());
+  await expect(tooltip(page)).toHaveCount(0);
+  // A click is a pointer, not the keyboard: focus from it shows no Tooltip, and the press hides a hover's.
+  await done.hover();
+  await expect(tooltip(page)).toHaveText("Done");
+  await page.mouse.down();
+  await expect(tooltip(page)).toHaveCount(0);
+  await page.mouse.move(5, 5);
+  await page.mouse.up();
+
+  // With a Tooltip shown, axe passes (the name holds the word, including label-content-name-mismatch).
+  await start.focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(tooltip(page)).toHaveText("Start working");
+  expect(await axeFindings(page, ["label-content-name-mismatch"])).toEqual([]);
+  await page.close();
+});
+
 test("row actions: Start working stays open and becomes Continue, then Not started clears progress; Snooze and Done decide in place", async () => {
   const page = await journeys.open("/");
+  await page.setViewportSize({ width: 1280, height: 800 });
   const row = inboxRow(page, "Add checkout retry");
   await expect(row.getByRole("button", { name: "Start working: Add checkout retry" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Snooze: Add checkout retry" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Done: Add checkout retry" })).toBeVisible();
+  // A narrow window with a fine pointer keeps the same icons, one tap away: no Actions button.
   await page.setViewportSize({ width: 360, height: 780 });
-  await expect(row.getByRole("button", { name: "Start working: Add checkout retry" })).toBeHidden();
-  await row.getByRole("button", { name: "Actions: Add checkout retry" }).click();
   await expect(row.getByRole("button", { name: "Start working: Add checkout retry" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Snooze: Add checkout retry" })).toBeVisible();
   await expect(row.getByRole("button", { name: "Done: Add checkout retry" })).toBeVisible();
+  await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
   await page.setViewportSize({ width: 1280, height: 800 });
   await row.getByRole("button", { name: "Start working: Add checkout retry" }).click();
   await expect(row.getByRole("button", { name: "Continue: Add checkout retry" })).toBeVisible();
@@ -231,35 +339,39 @@ test("type picker and views: counts in the options, one type, Newest first, Grou
   await page.close();
 });
 
-test("arrivals: a new item waits behind Show new items, without scrolling the page or closing the open row", async () => {
+test("arrivals: a new item waits behind Show new items, a line that waits while the owner is in the Inbox, so the open row never moves", async () => {
   const page = await journeys.open("/");
   await page.setViewportSize({ width: 1280, height: 800 });
   const open = inboxRow(page, "Add checkout retry");
   await openRow(open);
   await open.scrollIntoViewIfNeeded();
-  const scroller = page.locator(".page");
-  const before = { scroll: await scroller.evaluate((el) => el.scrollTop), top: (await open.boundingBox())!.y, order: await rows(page).locator("[data-row-toggle]").allTextContents() };
+  const before = { top: (await open.boundingBox())!.y, order: await rows(page).locator("[data-row-toggle]").allTextContents() };
   const showNew = page.locator("[data-show-new]");
-  // The control's place is kept while nothing waits.
-  await expect(showNew).toBeHidden();
-  const reserved = (await showNew.evaluate((el) => el.getBoundingClientRect().width)) > 0;
-  expect(reserved).toBe(true);
+  // The line is there only while new items wait.
+  await expect(showNew).toHaveCount(0);
   writeFileSync(join(stack.vaultDir, "Projects/Urgent.md"), `# Urgent\n\n- [ ] Renew the signing certificate due:${day(-1)}\n`);
   await refreshNotes(page);
-  await expect(showNew).toHaveText("Show 1 new item", { timeout: 30_000 });
-  await expect(page.getByRole("status").filter({ hasText: "1 new item waiting" })).toBeAttached();
-  // Nothing moved: same scroll, same place for the open row, same order, the row still open.
-  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(before.scroll);
+  await expect(page.getByRole("status").filter({ hasText: "1 new item waiting." })).toBeAttached({ timeout: 30_000 });
+  // Focus and the pointer are in the Inbox: the line waits, and nothing moved: the open row in its place on screen, in
+  // the same order, still open.
+  await expect(showNew).toHaveCount(0);
   expect((await open.boundingBox())!.y).toBe(before.top);
   expect(await rows(page).locator("[data-row-toggle]").allTextContents()).toEqual(before.order);
   await expect(open.locator("[data-row-toggle]")).toHaveAttribute("aria-expanded", "true");
   await expect(inboxRow(page, "Renew the signing certificate")).toHaveCount(0);
+  // Once the owner leaves the Inbox the line appears under its heading.
+  await page.locator(".home-head h1").click();
+  await expect(showNew).toHaveText("Show 1 new item");
+  const [heading, line, list] = [(await page.locator("#inbox .inbox-head").boundingBox())!, (await showNew.boundingBox())!, (await page.locator("#inbox .inbox-rows").boundingBox())!];
+  expect(line.y).toBeGreaterThanOrEqual(heading.y + heading.height - 1);
+  expect(line.y + line.height).toBeLessThanOrEqual(list.y + 1);
+  await expect(open.locator("[data-row-toggle]")).toHaveAttribute("aria-expanded", "true");
   await showNew.click();
   // The overdue item takes its place by priority, and the keyboard lands on it.
   const arrived = inboxRow(page, "Renew the signing certificate");
   await expect(arrived).toBeVisible();
   await expect(arrived.locator("[data-row-toggle]")).toBeFocused();
-  await expect(showNew).toBeHidden();
+  await expect(showNew).toHaveCount(0);
   await page.close();
 });
 
@@ -484,16 +596,15 @@ test("narrow: at 360 px the pickers work, the stamp and kind come first, the who
   await expect(rows(page).first()).toBeVisible();
   await page.locator("#inbox").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.screenshot({ path: "test-results/screens/narrow-home-inbox-head.png" });
-  // On a narrow window Show new items' place shows the range while nothing waits, at the button's height.
-  await expect(page.locator(".inbox-tools-range")).toHaveText(/^1–20 of \d+$/);
-  expect(Math.round((await page.locator(".inbox-tools-range").boundingBox())!.height)).toBe(44);
+  // The one View menu stays at the end of the heading's line, with nothing kept in place for Show new items.
+  const [heading, menu] = [(await page.locator("#inbox h2").boundingBox())!, (await viewMenu(page).boundingBox())!];
+  expect(menu.y).toBeLessThan(heading.y + heading.height);
+  await expect(page.locator("#inbox [data-show-new]")).toHaveCount(0);
   await inboxType(page, "Deadline");
   await expect(rows(page).first()).toHaveAttribute("data-type", "deadline");
   await inboxView(page, "Newest first");
-  // Group by type keeps Show new items' place too, with the count in it.
   await inboxView(page, "Group by type");
-  await expect(page.locator(".inbox-tools-range")).toHaveText(/^\d+ items$/);
-  expect(Math.round((await page.locator(".inbox-tools-range").boundingBox())!.height)).toBe(44);
+  await expect(viewMenu(page)).toHaveText(/^View: Group by type · Deadline/);
   await inboxView(page, "Priority order");
   const long = inboxRow(page, LONG);
   await long.scrollIntoViewIfNeeded();

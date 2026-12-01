@@ -1,7 +1,8 @@
-import { useId, useState } from "react";
+import { useId, useState, type Ref } from "react";
 import { rowText, type AttentionItemView } from "@attache/contracts";
 import { TypeIcon } from "../components/TypeIcon.tsx";
 import { Icon } from "../components/icons.tsx";
+import { IconAction } from "../components/IconAction.tsx";
 import { usePopover } from "../components/menu.ts";
 import { Tag } from "../components/Tag.tsx";
 import { useOpenEvidence } from "../components/Evidence.tsx";
@@ -9,6 +10,7 @@ import { hueClass } from "../theme/hues.ts";
 import { inboxType } from "../inbox-types.ts";
 import { draftTag, rowTime, rowWhy, snoozeChoices, untilText } from "../inbox-rows.ts";
 import { openDraftId } from "../linked-draft.ts";
+import { ROW_ACTIONS, lineActions, openedActions, type RowActionId } from "../row-action-set.ts";
 import { DELIVERY_UNCONFIRMED, unconfirmedDraftId } from "../delivery.ts";
 import { DeliveryUnconfirmed } from "./InboxDelivery.tsx";
 import { MeetingPrepDetail } from "./MeetingPrepDetail.tsx";
@@ -102,40 +104,43 @@ function SnoozeTimes({ item, actions, id, popover }: { item: AttentionItemView; 
   );
 }
 
-/** The decisions under an open row: Snooze opens its times in place. */
-function Decisions({ item, actions, primaryDone }: { item: AttentionItemView; actions: RowActions; primaryDone: boolean }) {
+/** One of a row's actions as its icon, named by its word and the row's subject ("Done: Add checkout retry"). */
+function RowAction({ id, item, ...rest }: { id: RowActionId; item: AttentionItemView; onClick?: () => void; disabled?: boolean; buttonRef?: Ref<HTMLButtonElement>; "aria-expanded"?: boolean; "aria-controls"?: string; className?: string }) {
+  const { word, icon } = ROW_ACTIONS[id];
+  return <IconAction icon={icon} word={word} label={`${word}: ${rowText(item).subject}`} {...rest} />;
+}
+
+/**
+ * The decisions under an open row, as icons: Not started while it is in progress, Done, Snooze and Dismiss, or Reopen
+ * for an item already decided. Snooze opens its times in place.
+ */
+function Decisions({ item, actions }: { item: AttentionItemView; actions: RowActions }) {
   const [snoozing, setSnoozing] = useState(false);
-  const subject = rowText(item).subject;
   const times = useId();
-  if (item.state !== "open")
-    return (
-      <button onClick={() => actions.decide(item, "reopen")} disabled={actions.busy}>
-        Reopen
-      </button>
-    );
+  const ids = openedActions(item, false).others.filter((id) => id !== "open-source");
   return (
     <>
-      {!primaryDone && (
-        <button aria-label={`Done: ${subject}`} onClick={() => actions.decide(item, "done")} disabled={actions.busy}>
-          Done
-        </button>
+      {ids.map((id) =>
+        id === "snooze" ? (
+          <RowAction key={id} id={id} item={item} aria-expanded={snoozing} aria-controls={times} onClick={() => setSnoozing(!snoozing)} />
+        ) : (
+          <RowAction key={id} id={id} item={item} disabled={actions.busy} onClick={() => void actions.decide(item, DECISION[id as DecisionAction])} />
+        ),
       )}
-      <button aria-label={`Snooze: ${subject}`} aria-expanded={snoozing} aria-controls={times} onClick={() => setSnoozing(!snoozing)}>
-        Snooze
-      </button>
-      <button aria-label={`Dismiss: ${subject}`} onClick={() => actions.decide(item, "dismiss")} disabled={actions.busy}>
-        Dismiss
-      </button>
       {snoozing && <SnoozeTimes item={item} actions={actions} id={times} />}
     </>
   );
 }
 
+/** The decision each decision action records; Not started is a reopen of an item in progress. */
+type DecisionAction = "done" | "dismiss" | "reopen" | "not-started";
+const DECISION: Readonly<Record<DecisionAction, RowDecision>> = { done: "done", dismiss: "dismiss", reopen: "reopen", "not-started": "reopen" };
+
 /**
  * The open row: summary, why it is here, evidence, then the main action first and the decisions after it. An item
  * whose last send has an unknown outcome leads with its warning and Check destination, its summary and evidence after.
  */
-function Detail({ item, id, actions, draftsOn, clock }: { item: AttentionItemView; id: string; actions: RowActions; draftsOn: boolean; clock: Clock }) {
+function Detail({ item, id, actions, draftsOn, clock, row }: { item: AttentionItemView; id: string; actions: RowActions; draftsOn: boolean; clock: Clock; row: RowPlace }) {
   const unconfirmed = unconfirmedDraftId(item);
   const why = rowWhy(item, clock.now, clock.timeZone);
   const canDraft = draftsOn && item.draftable !== null && item.state === "open";
@@ -155,7 +160,7 @@ function Detail({ item, id, actions, draftsOn, clock }: { item: AttentionItemVie
     return (
       <div className="inbox-detail unconfirmed" id={id}>
         {/* Keyed by the Draft: an open confirmation never carries over to another Draft whose send is unknown. */}
-        <DeliveryUnconfirmed key={unconfirmed} item={item} draftId={unconfirmed} sourceName={sourceName(item)} canReplace={canDraft} actions={actions} decisions={<Decisions item={item} actions={actions} primaryDone={false} />} />
+        <DeliveryUnconfirmed key={unconfirmed} item={item} draftId={unconfirmed} sourceName={sourceName(item)} canReplace={canDraft} actions={actions} decisions={<Decisions item={item} actions={actions} />} />
         <div className="inbox-context">{context}</div>
       </div>
     );
@@ -163,7 +168,7 @@ function Detail({ item, id, actions, draftsOn, clock }: { item: AttentionItemVie
     <div className="inbox-detail" id={id}>
       {context}
       <MeetingPrepDetail item={item} clock={clock} />
-      <MainActions item={item} canDraft={canDraft} actions={actions} />
+      <MainActions item={item} canDraft={canDraft} actions={actions} row={row} />
     </div>
   );
 }
@@ -171,62 +176,50 @@ function Detail({ item, id, actions, draftsOn, clock }: { item: AttentionItemVie
 /** The service an item comes from, as its source line names it ("GitHub"). */
 const sourceName = (item: AttentionItemView) => rowText(item).source.split(" · ")[0]!;
 
-/** The main action first (View draft, Prepare draft or Done), the item's own link, then the decisions. */
-function MainActions({ item, canDraft, actions }: { item: AttentionItemView; canDraft: boolean; actions: RowActions }) {
+/**
+ * The opened row's actions: the main one with its icon and word (View draft, Prepare draft, or Start working), then
+ * the item's own link and the decisions as icons.
+ */
+function MainActions({ item, canDraft, actions, row }: { item: AttentionItemView; canDraft: boolean; actions: RowActions; row: RowPlace }) {
+  const { main, others } = openedActions(item, canDraft);
   const draftId = openDraftId(item);
-  const primary = draftId ? "view" : canDraft ? "prepare" : item.state === "open" ? "done" : null;
+  const run: Partial<Record<RowActionId, () => void>> = {
+    "view-draft": () => actions.viewDraft(draftId!),
+    "prepare-draft": () => actions.prepareDraft(item),
+    start: () => void actions.start(item, row),
+    continue: () => void actions.start(item, row),
+  };
   return (
     <div className="inbox-actions">
-      {primary === "view" && (
-        <button className="primary" onClick={() => actions.viewDraft(draftId!)}>
-          View draft
-        </button>
-      )}
-      {primary === "prepare" && (
-        <button className="primary" disabled={actions.busy} onClick={() => actions.prepareDraft(item)}>
-          Prepare draft
-        </button>
-      )}
-      {primary === "done" && (
-        <button aria-label={`Done: ${rowText(item).subject}`} disabled={actions.busy} onClick={() => actions.decide(item, "done")}>
-          Done
-        </button>
-      )}
-      {item.url && (
-        <a className="btn" href={item.url} target="_blank" rel="noopener noreferrer">
-          Open in {sourceName(item)}
-        </a>
-      )}
-      <Decisions item={item} actions={actions} primaryDone={primary === "done"} />
+      {main && <IconAction icon={ROW_ACTIONS[main].icon} word={ROW_ACTIONS[main].word} withWord className="primary" disabled={main !== "view-draft" && actions.busy} onClick={run[main]} />}
+      {others.includes("open-source") && <OpenInSource item={item} />}
+      <Decisions item={item} actions={actions} />
     </div>
   );
 }
 
+/** Open in the source, as its icon: a link to the item where it lives, in a new tab, named by its service ("Open in GitHub"). */
+function OpenInSource({ item }: { item: AttentionItemView }) {
+  const word = `Open in ${sourceName(item)}`;
+  return <IconAction href={item.url!} icon={ROW_ACTIONS["open-source"].icon} word={word} label={`${word}: ${rowText(item).subject}`} />;
+}
+
+/** A collapsed row's own actions as icons: Start working (Continue once in progress), Snooze, which opens its times, and Done. */
 function RowQuickActions({ item, actions, row }: { item: AttentionItemView; actions: RowActions; row: RowPlace }) {
   const snooze = usePopover();
-  const [compactMenu, setCompactMenu] = useState(false);
-  const subject = rowText(item).subject;
-  const menu = useId();
-  if (item.state !== "open") return null;
+  const ids = lineActions(item);
+  if (!ids.length) return null;
   return (
     <div className="inbox-row-actions">
-      <button className="inbox-start" aria-label={`${item.startedAt ? "Continue" : "Start working"}: ${subject}`} disabled={actions.busy} onClick={() => void actions.start(item, row)}>
-        {item.startedAt ? "Continue" : "Start working"}
-      </button>
-      <button className="inbox-actions-menu" aria-label={`Actions: ${subject}`} aria-expanded={compactMenu} aria-controls={menu} onClick={() => setCompactMenu(!compactMenu)}>
-        Actions
-      </button>
-      <div className="inbox-row-secondary" id={menu} data-open={compactMenu || undefined}>
-        <button className="inbox-snooze-button" aria-label={`Snooze: ${subject}`} title="Snooze" {...snooze.buttonProps}>
-          <Icon name="clock" size={16} className="inbox-action-icon" />
-          <span className="inbox-action-word">Snooze</span>
-          <Icon name="chevron" size={12} className="inbox-snooze-caret" />
-        </button>
-        <button className="inbox-done-button" aria-label={`Done: ${subject}`} title="Done" disabled={actions.busy} onClick={() => actions.decide(item, "done")}>
-          <Icon name="check" size={14} />
-          <span className="inbox-action-word">Done</span>
-        </button>
-      </div>
+      {ids.map((id) =>
+        id === "snooze" ? (
+          <RowAction key={id} id={id} item={item} className="inbox-snooze-button" buttonRef={snooze.buttonProps.ref} aria-expanded={snooze.open} aria-controls={snooze.buttonProps["aria-controls"]} onClick={snooze.buttonProps.onClick} />
+        ) : id === "done" ? (
+          <RowAction key={id} id={id} item={item} className="inbox-done-button" disabled={actions.busy} onClick={() => void actions.decide(item, "done")} />
+        ) : (
+          <RowAction key={id} id={id} item={item} className="inbox-start" disabled={actions.busy} onClick={() => void actions.start(item, row)} />
+        ),
+      )}
       {snooze.open && <SnoozeTimes item={item} actions={actions} popover={snooze.listProps} />}
     </div>
   );
@@ -259,6 +252,7 @@ export function InboxRow({ item, open, onToggle, actions, draftsOn, clock, reaso
   const time = rowTime(item, clock.now, clock.timeZone);
   const type = inboxType(item);
   useReadPrep(item, open, actions.decide);
+  const row: RowPlace = { open, openRow: () => !open && onToggle() };
   return (
     <li className={open ? "inbox-row open" : "inbox-row"} data-inbox-row data-item-id={item.id} data-item-key={item.key} data-type={type.id}>
       <div className="inbox-line">
@@ -281,18 +275,9 @@ export function InboxRow({ item, open, onToggle, actions, draftsOn, clock, reaso
             {time.text}
           </time>
         )}
-        <RowQuickActions item={item} actions={actions} row={{ open, openRow: () => !open && onToggle() }} />
+        <RowQuickActions item={item} actions={actions} row={row} />
       </div>
-      {open && (
-        <>
-          {item.startedAt && (
-            <button className="small inbox-not-started" aria-label={`Not started: ${text.subject}`} disabled={actions.busy} onClick={() => actions.decide(item, "reopen")}>
-              Not started
-            </button>
-          )}
-          <Detail item={item} id={detail} actions={actions} draftsOn={draftsOn} clock={clock} />
-        </>
-      )}
+      {open && <Detail item={item} id={detail} actions={actions} draftsOn={draftsOn} clock={clock} row={row} />}
     </li>
   );
 }

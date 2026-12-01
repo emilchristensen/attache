@@ -1,4 +1,4 @@
-/* A Proposal and a change written to the Brain: Approvals, Home's Recently added and the Brain's Recent saves. */
+/* A Proposal and a change written to the Brain: Approvals, the Library's Recently added and the Brain's Recent saves. */
 
 /* ---- a Proposal (Home and Memory) --------------------------------------------------------------- */
 
@@ -54,7 +54,7 @@
   white-space: pre-wrap;
 }
 
-/* ---- a change to the Brain (Home's Recently added and Memory's Recent saves) ------------------------ */
+/* ---- a change to the Brain (the Library's Recently added and the Brain's Recent saves) -------------- */
 
 .recent-changes {
   list-style: none;

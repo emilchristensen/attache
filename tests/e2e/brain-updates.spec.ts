@@ -1,6 +1,6 @@
 /**
  * Changes reach the Brain without review (ADR 0004): auto-accept per Harness,
- * the Consolidation switch, and Home's Recently added, driven through the
+ * the Consolidation switch, and the Library's Recently added, driven through the
  * Dashboard against the real bundled service and the TEST-ONLY fixtures.
  */
 import { test, expect, type Page } from "@playwright/test";
@@ -48,14 +48,31 @@ test("consolidation switch: shows in Settings with no Harness connected", async 
   await expect(row).toContainText("Writes what it finds in finished sessions and meetings without asking.");
 });
 
-test("home: Recently added says in one line that nothing reached the Brain without review", async () => {
-  const page = await journeys.open("/");
-  const section = page.getByRole("region", { name: "Recently added" });
-  await expect(section).toBeVisible();
-  await expect(section).toContainText("Nothing was written without your review in the last 7 days.");
+test("library: Recently added says in one line that nothing reached the Brain without review, and is no longer on Home", async () => {
+  const library = await journeys.open("/brain");
+  const section = library.getByRole("region", { name: "Recently added" });
+  await expect(section.locator(".recently-added-line")).toHaveText(/^Recently added\s*Nothing was written without your review in the last 7 days\.$/);
   await expect(section.getByRole("listitem")).toHaveCount(0);
-  // It closes the Inbox area, the last of Home's four, rather than standing as a fifth.
-  await expect(page.locator("#inbox > [data-recently-added]")).toBeVisible();
+  // It stands over the Library's collections, as a section of its own.
+  const [line, collections] = [(await section.boundingBox())!, (await library.locator(".collections").boundingBox())!];
+  expect(line.y + line.height).toBeLessThanOrEqual(collections.y + 1);
+  // A search replaces it with the results, as it replaces the collections.
+  await library.getByRole("searchbox", { name: "Search the Brain" }).fill("Orion");
+  await expect(library.locator(".brain-results")).toBeVisible();
+  await expect(section).toHaveCount(0);
+  await library.getByRole("button", { name: "Clear search" }).click();
+  await expect(section).toBeVisible();
+  // While Saving to memory is off there is nothing to list, so it is not there. Switching it off cascades to the
+  // features that need it, so every switch is put back as it was.
+  const { features } = await api<{ features: Record<string, boolean> }>(library, "GET", "/config");
+  await api(library, "PUT", "/features", { changes: { capture: false }, cascade: true });
+  await expect(section).toHaveCount(0);
+  await api(library, "PUT", "/features", { changes: features, cascade: true });
+  await expect(section).toBeVisible();
+
+  const page = await journeys.open("/");
+  await expect(page.locator("#inbox")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Recently added" })).toHaveCount(0);
   // With no work source only the notes are read: that is how it was set up, not a problem, so the Connection banner
   // never says Notes only (it names the Harness that is not set up); the empty Inbox says what was read, and the logo
   // shows no dot.
@@ -336,10 +353,10 @@ test("consolidation switch: on by default beside the Harness switches, a meeting
   await expect(page.getByText("Consolidation writes without asking on this Machine")).toBeVisible();
 });
 
-test("home: Recently added lists each change written without review with its source, and one click reverts it", async () => {
-  const page = await journeys.open("/");
+test("library: Recently added lists each change written without review with its source, and one click reverts it", async () => {
+  const page = await journeys.open("/brain");
   const hydra = "memory/projects/hydra-rollout.md";
-  // The owner confirms this save in the Harness, so it stays off Home.
+  // The owner confirms this save in the Harness, so it stays out of Recently added.
   await claudeCodeAutoAccept(page, false);
   await harnessSave(stack, [{ action: "create", type: "project", title: "Hydra rollout", facts: [{ subject: "Region", value: "Frankfurt" }] }], { agent: "claude-code", session: "sess-home-1" });
   // These two are written without asking.
@@ -374,8 +391,8 @@ test("home: Recently added lists each change written without review with its sou
   expect(readFileSync(join(stack.dataDir, hydra), "utf8")).toMatch(/- \*\*Region\*\* \(\d{4}-\d{2}-\d{2}\): Frankfurt/);
 });
 
-test("home: a change Consolidation wrote from a meeting shows beside an auto-accepted save, each with its source, and reverts in one click", async () => {
-  const page = await journeys.open("/");
+test("library: a change Consolidation wrote from a meeting shows beside an auto-accepted save, each with its source, and reverts in one click", async () => {
+  const page = await journeys.open("/brain");
   const lyra = "memory/projects/lyra-launch-review.md";
   const said = "We agreed the Lyra launch review happens on Wednesdays";
   arriveMeetingCapture(stack, "evidence/captures/2026-11-17-granola-lyra-review.md", "Granola 2026-11-17: Lyra review", [`[0:07] Alex: ${said}.`], {
@@ -401,7 +418,7 @@ test("home: a change Consolidation wrote from a meeting shows beside an auto-acc
   expect(existsSync(join(stack.dataDir, lyra))).toBe(false);
 });
 
-test("home: an entry leaves Recently added when it turns 7 days old, while Home stays open", async () => {
+test("library: an entry leaves Recently added when it turns 7 days old, while the Library stays open", async () => {
   const DAY = 86_400_000;
   for (const p of journeys.context.pages()) await p.close();
   const page = await journeys.newPage();
@@ -414,12 +431,12 @@ test("home: an entry leaves Recently added when it turns 7 days old, while Home 
     const now = Date.now() + movedOn;
     await route.fulfill({ response, json: { changes: changes.filter((c) => Date.parse(c.at) >= now - 7 * DAY) } });
   });
-  await page.goto(`${stack.url}/`);
+  await page.goto(`${stack.url}/brain`);
   const section = page.getByRole("region", { name: "Recently added" });
   await openRecentlyAdded(page);
   await expect(section.getByRole("listitem").first()).toBeVisible();
 
-  // A week passes with Home open, and nothing else changes in the Brain.
+  // A week passes with the Library open, and nothing else changes in the Brain.
   movedOn = 7 * DAY;
   await page.clock.fastForward(movedOn);
   await expect(section).toContainText("Nothing was written without your review in the last 7 days.");

@@ -118,7 +118,6 @@ The screen you are on is a solid ink pill.
 A number in an outlined box beside a screen counts the decisions waiting there: Inbox items beside Home, Drafts and Proposals beside Approvals, and Connections that need you to sign in again beside Connections.
 Each decision counts once: an Inbox item whose Draft waits is counted as the Draft, in Approvals, and a Draft that is being sent or is finished is not counted.
 On Home itself Home carries no number; instead the Inbox heading says how many need you there, such as "4 need you here", and it shows beside Home again from every other screen.
-When the rows and the decisions differ, a line under the heading relates them, such as "3 items need you here · 1 Draft in Approvals": an item whose Draft waits is counted in Approvals; with nothing to relate the line is not there.
 The logo shows its brass dot while any decision waits, and so does the browser tab's icon; the tab's title carries the total, such as "(14) Attache".
 The numbers beside Home, Approvals and Connections always add up to the one in the tab title and beside the word Attache.
 The count is exact however many decisions wait.
@@ -179,10 +178,8 @@ When a Source refresh changes how many decisions wait, it hears the new total on
 
 ### Home
 
-Home holds Search the Brain, The Daily Briefing, For you now, Your day and the Inbox, which ends with Recently added.
-At 960 px and wider, Search the Brain, The Daily Briefing and Your day span the reading column; For you now uses one third beside the Inbox at two thirds.
-From 600 to 959 px, the shared row splits in half.
-Below 600 px, the areas stack as Search the Brain, The Daily Briefing, For you now, Your day and Inbox.
+Home is one column at every window width: Search the Brain, The Daily Briefing, Your day, For you now and the Inbox, top to bottom.
+The keyboard and a screen reader meet them in that order too.
 Each area responds to the space it is given, so an area in a narrow column looks and behaves as it does on a phone.
 
 - **Search the Brain** sits under the heading Home, with today's full date beside it on the same line, such as "Wednesday, 18 November".
@@ -196,16 +193,18 @@ Each area responds to the space it is given, so an area in a narrow column looks
   Searching starts no job and changes nothing.
 - **Browse**, inside the field at its right end, opens direct links to People, Projects, Decisions, Notes and Recent saves in the Brain on a line under it.
 - **The Daily Briefing** is its own Home area for the whole day.
-  It shows the latest briefing written today, its time, a locally shipped public-domain painting, credit, and **First on your list**.
+  Until you press **Got it** or local midday passes, it shows the latest briefing written today as a card: its time, a locally shipped public-domain painting, credit, and **First on your list**.
+  Then it folds to one line, the headline and **Read briefing**, so the afternoon belongs to the rest of Home.
   **Read briefing** opens the briefing page, under "Home / The Daily Briefing": First on your list with the briefing's points, Top to-dos as they were when it was written, New updates, and Your day as it stands now; every entry opens the Inbox item, Draft or Proposal it comes from, and its source.
-  **Got it** folds the card to one line; select the line to open it again.
+  **Got it** folds the card to one line before midday too, and this browser remembers it.
+  A Daily Briefing written after midday, such as one you prepared in the afternoon, keeps its card until **Got it**.
   The painting changes each day and is the same on every Machine that day; Attache ships the paintings and never fetches them.
   **Briefing options** holds **Prepare a briefing**, **Away summary** and **Meeting context**.
   When none exists it says **No briefing yet today**; a running briefing shows progress, and switched-off briefings link to Settings.
   When Attache could not check for a newer briefing after a good read, the area keeps what it showed and a quiet line says from what time, with **Retry**.
   With nothing from that read on screen, the line says only since when it could not check.
   With no Daily Briefing yet today, **Prepare a briefing** writes today's Daily Briefing, so the area fills with its card and its picks reach For you now; once there is one, it writes a briefing you asked for.
-  An Away summary or a briefing you asked for appears above the Daily Briefing for four hours or until **Got it**, as a plain card named for what it is; **Read briefing** opens its page under that name, without a painting.
+  An Away summary or a briefing you asked for appears above the Daily Briefing as a plain card named for what it is, until **Got it** or for at most four hours, and never folds at midday; **Read briefing** opens its page under that name, without a painting.
   An Away summary counts and marks only what is new or changed since the time you give.
   It still names its first item and Top to-dos from the whole Inbox, and lists them even when they have not changed.
 - **For you now** is a short curated list of the Inbox items to act on now.
@@ -228,7 +227,7 @@ Each area responds to the space it is given, so an area in a narrow column looks
   With the feature on, this Machine keeps a private interaction history of the Heads-ups For you now shows you: that each was shown, how long it was on screen while the page was visible, whether you opened it, what you decided on it (wherever you decided, the Inbox included) and which ones passed with no decision.
   It stays in this Machine's service database: it never enters your Brain, is never searched or replicated, is never sent to a model, and is deleted after 90 days.
   Turn it off, or clear it, under Settings → *Schedules and notifications*.
-- **Your day** is the ruled band between Home's upper areas.
+- **Your day** is the ruled band between The Daily Briefing and For you now.
   It shows today's calendar meetings in start order in your computer's current time zone, with all-day events on one compact line above timed meetings.
   The meeting in progress is marked, ended meetings are dimmed, declined meetings are left out, and an invitation you have not answered says **Not answered**, all-day ones included.
   Select a meeting or an all-day event to open it in Google Calendar.
@@ -244,23 +243,29 @@ Each area responds to the space it is given, so an area in a narrow column looks
   Each row says what it is with a coloured stamp, a glyph and a word, such as **Review request** (blue, a branch fork), **Pending reply** (rust, an envelope), **Slack DM** (plum, a speech bubble), **Deadline** (rust, a clock), **Jira work item** (blue, a ticket) or **Fact to check** (green, a dated page), so two kinds never look alike even without colour.
   A kind Attache does not know yet still shows, under its own readable word with a plain document glyph.
   Beside the type is the subject, with where it comes from on the line below (for example "GitHub · acme/web #42" or "Gmail · Nora Lind"), and on the right when it is due or when it arrived.
-  The actions end the row's line: **Start working** outlined, **Snooze** with a caret and **Done** with a green check.
+  The actions end the row's line as icons: a play triangle for **Start working**, an alarm clock for **Snooze** and a green check for **Done**.
+  With a mouse, hover an icon to see its word after a moment; with the keyboard, the word shows as soon as the icon has focus, and `Esc` hides it.
+  On a touch screen every action shows its icon and its word, in one row of large targets under the subject that wraps when it runs out of room.
   On a narrow window the type comes first, then the whole subject, then the source and time.
   Every row offers **Start working**, **Snooze** and **Done** without opening it.
   **Start working** takes the item's first step: prepare a Draft for a reply, open a review or work item at its source, open meeting prep or the calendar event, or open other items in place, except that any of those others Attache can draft a reply to gets a prepared Draft.
   It keeps the item open and marks it **In progress** on every Machine; the button then reads **Continue**.
-  Opening the row shows **Not started** to clear the mark.
+  Opening the row offers **Not started** to clear the mark.
   A row with a waiting Draft keeps **Draft waiting · View draft**, and **Start working** opens that Draft.
   **Snooze** opens the same return times as an opened row.
-  In a two-thirds space, as the Inbox has beside For you now on a desktop window, Snooze and Done become a clock and a check with their full names for a screen reader and on hover, and the time moves under them; in a half or narrower space, all three sit behind **Actions** and remain in the opened row.
+  When the list is 800 px wide or less, as on a tablet, the time moves under the actions; at every width each action stays one click or tap away.
   Select a row to open it in place for the summary, why it is here, evidence, the main action and every decision, including **Dismiss**.
+  The main action keeps its word beside its icon: **View draft** when a Draft waits, **Prepare draft** when Attache can draft a reply, otherwise **Start working**.
+  The others are icons with their word on hover and focus: **Open in** the source (an arrow out of a box), **Not started** while the item is in progress, **Done**, **Snooze**, **Dismiss** (a cross), and **Reopen** (a turning arrow) for an item already decided.
   **Dismiss** hides an item until its evidence changes; **Snooze** hides it until a time; **Done** closes it.
   A decided row stays where it was as one line with **Undo**, so nothing below it moves.
-  The list does not reorder itself while you read: new items wait behind **Show 1 new item** in the Inbox heading until you press it, and the page does not scroll or close the row you have open.
+  The list does not reorder itself while you read: new items wait until you press **Show 1 new item**, a line that appears under the Inbox heading only while new items wait.
+  While your pointer or keyboard focus is in the Inbox the line waits to appear (a screen reader hears that new items wait), so the row you are reading never moves and stays open.
   Up to 20 rows show at a time, with the range ("1–20 of 34") and **Load more**.
-  Two menus sit at the right of the Inbox heading.
-  **All types** lists every type with its count and shows one type at a time; the button then names the type.
-  **View options** offers **Priority order** (the default), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed and dismissed items, where **Reopen** brings one back.
+  One **View** menu sits at the right of the Inbox heading, beside how many need you there.
+  Its **View** group offers **Priority order** (the default), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed and dismissed items, where **Reopen** brings one back.
+  Its **Type** group lists **All types** and every type with its count, and shows one type at a time.
+  The button names what you chose, such as "Newest first · Pending reply", and reads **View** in the default view with every type.
   The view, the type and the open row are kept for the tab, so they are as you left them when you come back from a Draft, and the row you opened the Draft from stands where it stood on screen.
   When the list could not be loaded, the Inbox says so with **Retry** where the rows would be; it never shows that as an empty list.
   When it could not be refreshed after a good load, it keeps the rows it had and says from what time they are, also with **Retry**.
@@ -268,12 +273,6 @@ Each area responds to the space it is given, so an area in a narrow column looks
   **Nothing needs you.**, beside the logo without its dot, appears only when no decision waits anywhere and every source was read, and says when they were read.
   When a source was not read it says "Nothing found in the 4 sources that were read." and names the one that was not; with only your notes connected, "Nothing found in your notes."; when Approvals or a sign-in still wait, "No open Inbox items." and where they wait; and when the count could not be read, that Attache cannot say nothing needs you, with **Retry**.
   With Attention and briefings switched off the Inbox says so, and that this is not a claim that nothing needs you.
-- **Recently added** is one line at the end of the Inbox, such as "3 changes written without your review in the last 7 days", that opens into every such change, newest first: saves a Harness wrote with auto-accept on, and Consolidation's changes.
-  It is not there while Saving to memory is switched off, and it says so with **Retry** when it could not be loaded.
-  Saves you confirmed in the Harness and Proposals you applied are left out, since you saw them.
-  Each row shows the note, what changed (a new note, a new fact, an event, or a corrected fact's old value struck through before the new one, with the reason), where it came from (the Harness and session, or the session or meeting Consolidation read) and when.
-  **Revert** works as in Recent saves below, and a reverted change stays listed, marked reverted.
-  Changes older than 7 days drop off on their own, so there is nothing to mark as seen; with none, the line says so and has nothing to open.
   A dismissed item comes back only if something about it changed, and it is marked "changed since your decision".
 - **Prepare draft** asks Attache to write a reply or review comment with the item's context.
   While that draft waits for you or is being sent, the item stays in the Inbox with a tag naming the Draft's state, such as **Draft waiting**, and offers **View draft** instead.
@@ -289,6 +288,12 @@ Each area responds to the space it is given, so an area in a narrow column looks
 The **Brain** opens with a full-width search field, and under it two views, each with its own address: **Library** (`/brain`) and **Recent saves** (`/brain/recent`).
 
 **Library** puts the collections, the notes in the chosen collection and the note you are reading side by side.
+Over them, **Recently added** is one line, such as "3 changes written without your review in the last 7 days", that opens into every such change, newest first: saves a Harness wrote with auto-accept on, and Consolidation's changes.
+It is not there while Saving to memory is switched off or while you search, and it says so with **Retry** when it could not be loaded.
+Saves you confirmed in the Harness and Proposals you applied are left out, since you saw them.
+Each row shows the note, what changed (a new note, a new fact, an event, or a corrected fact's old value struck through before the new one, with the reason), where it came from (the Harness and session, or the session or meeting Consolidation read) and when.
+**Revert** works as in Recent saves below, and a reverted change stays listed, marked reverted.
+Changes older than 7 days drop off on their own, so there is nothing to mark as seen; with none, the line says so and has nothing to open.
 The collections are People, Projects, Decisions, Notes, Imported, Evidence and Deliverables; they show no counts.
 A person, project, decision or note opens in the reader beside the list; imported notes, evidence and deliverables open in the evidence view.
 On a narrow window the collections become one row of chips that scrolls sideways, and the note goes below the list.

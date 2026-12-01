@@ -3,7 +3,7 @@
  * Daily Briefing in the browser's zone, an away summary or a briefing the owner asked for above it for a while, and
  * which of its states the area is in.
  */
-import { dayKey, type BriefingView } from "@attache/contracts";
+import { atTimeOfDay, dayKey, type BriefingView } from "@attache/contracts";
 import { REQUESTED_BRIEFING_STAYS_MS } from "./heads-up-rules.ts";
 
 /** What each kind of briefing is called, on its card and its page: only the Daily Briefing has the painting. */
@@ -15,6 +15,20 @@ export const settledKey = (briefing: Pick<BriefingView, "id">) => `briefing:${br
 /** The latest Daily Briefing when it was written today in `timeZone`: it stays until the next one or midnight. */
 export function todaysDaily(daily: BriefingView | null, now: number, timeZone: string): BriefingView | null {
   return daily && dayKey(Date.parse(daily.createdAt), timeZone) === dayKey(now, timeZone) ? daily : null;
+}
+
+/** Local midday: the Daily Briefing's card gives the afternoon back to the rest of Home. */
+const MIDDAY = "12:00";
+
+/**
+ * Whether today's Daily Briefing shows as one line instead of its card: once Got it settled it, or once local midday
+ * passes in `timeZone` without it. A briefing written after midday (prepared by hand in the afternoon) keeps its card
+ * until Got it, so one the owner has not seen is never folded the moment it arrives.
+ */
+export function dailyFolded(daily: BriefingView, settled: ReadonlySet<string>, now: number, timeZone: string): boolean {
+  if (settled.has(settledKey(daily))) return true;
+  const midday = atTimeOfDay(now, timeZone, MIDDAY);
+  return now >= midday && Date.parse(daily.createdAt) < midday;
 }
 
 /** An away summary or a briefing the owner asked for, until Got it or four hours after it was made. */

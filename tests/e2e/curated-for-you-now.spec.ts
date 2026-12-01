@@ -52,12 +52,12 @@ test("meeting prep appears at 15 minutes, stays in the Inbox, and Open prep remo
   const suggested = forYou(page).locator("[data-inbox-row]").filter({ hasText: "Pilot handover" });
   await expect(suggested).toContainText("Starts in 10 min, prep not read");
   // The entry is the Inbox row in its narrow form: Start working, Snooze and Done behind its Actions button.
-  for (const name of ["Start working", "Snooze", "Done"] as const) await expect(await rowAction(suggested, name)).toBeVisible();
+  for (const name of ["Start working", "Snooze", "Done"] as const) await expect(rowAction(suggested, name)).toBeVisible();
   // Suggested now is on the Inbox row only, not on the entry that is the suggestion.
   await expect(itemRow(page, "Pilot handover")).toContainText("Suggested now");
   await expect(suggested).not.toContainText("Suggested now");
   // Open prep: the meeting's prep opens in place, and the entry holds still while the pointer is on it.
-  await (await rowAction(suggested, "Start working")).click();
+  await rowAction(suggested, "Start working").click();
   await expect(suggested.locator("[data-meeting-detail]")).toBeVisible();
   // Held under the pointer and focus, the entry keeps its place but shows the item as it is now: In progress, Continue.
   // The tag is drawn, not only present in the text.
@@ -87,7 +87,7 @@ test("Done from an entry leaves one line with Undo in its place; the list holds 
   await first.getByRole("button").first().focus();
   await nextFrames(page);
   await expect(first).toHaveAttribute("data-item-id", before!);
-  await (await rowAction(first, "Done")).click();
+  await rowAction(first, "Done").click();
   const line = forYou(page).locator(`[data-item-id="${before}"][data-decided="done"]`);
   await expect(line).toHaveCount(1);
   await expect(line.getByRole("button", { name: "Undo" })).toBeVisible();
@@ -103,7 +103,7 @@ test("Done from an entry leaves one line with Undo in its place; the list holds 
   await expect(forYou(page).locator("[data-inbox-row]:not([data-decided])").first()).toHaveAttribute("data-item-id", before!);
   await expect(forYou(page).locator(`[data-item-id="${before}"]:not([data-decided])`)).toHaveCount(1);
   // Done for good: after a reload only the live list shows, without the item.
-  await (await rowAction(forYou(page).locator(`[data-item-id="${before}"]`), "Done")).click();
+  await rowAction(forYou(page).locator(`[data-item-id="${before}"]`), "Done").click();
   await expect(line).toHaveCount(1);
   await page.reload();
   await expect(forYou(page).locator(`[data-item-id="${before}"]`)).toHaveCount(0);
@@ -311,7 +311,7 @@ test("with Adaptive For you now on, Done the moment an entry appears is recorded
   const entry = forYou(page).locator("[data-inbox-row]", { hasText: "Print the handouts" });
   await expect(entry).toBeVisible();
   const key = (await entry.getAttribute("data-item-key"))!;
-  await (await rowAction(entry, "Done")).click();
+  await rowAction(entry, "Done").click();
   // Leaving the list may send its time on screen as well; the decision is what counts here.
   await expect.poll(async () => (await historyOf(page, key)).map((e) => e.event).filter((e) => e !== "visible")).toEqual(["shown", "done"]);
   await setAdaptive(page, false);

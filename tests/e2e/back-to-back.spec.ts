@@ -120,7 +120,7 @@ test("back to back: each prep comes 15 minutes before its meeting, the next one 
 
   // The keyboard is in the list when the second prep comes due: nothing moves under it, and the second comes in once
   // the keyboard leaves.
-  const start = await rowAction(first, "Start working");
+  const start = rowAction(first, "Start working");
   await start.focus();
   const at = (await start.boundingBox())!.y;
   await advanceTo(page, ends - 15 * MINUTE + 1_000);
@@ -147,7 +147,7 @@ test("back to back: each prep comes 15 minutes before its meeting, the next one 
 
   // Open prep on the second: its prep opens in place, and once the pointer leaves it is off the list; its row stays in
   // the Inbox, in progress.
-  await (await rowAction(second, "Start working")).click();
+  await rowAction(second, "Start working").click();
   await expect(second.locator("[data-meeting-detail] .meeting-prep-who")).toContainText("With Nora Lind");
   await page.mouse.move(5, 5);
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
@@ -184,7 +184,7 @@ test("Done from a For you now entry leaves a line with Undo in its place, and Un
   const entry = meetingHeadsUp(page, "Design crit");
   await expect(entry).toBeVisible();
   const base = await readCount(page);
-  await (await rowAction(entry, "Done")).click();
+  await rowAction(entry, "Done").click();
   const line = area(page).locator('[data-decided="done"]');
   await expect(line).toContainText("Done: Design crit");
   await expectCount(page, base, -1);

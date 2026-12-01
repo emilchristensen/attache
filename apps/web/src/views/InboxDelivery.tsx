@@ -1,5 +1,7 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import type { ActionView, AttentionItemView } from "@attache/contracts";
+import { rowText, type ActionView, type AttentionItemView } from "@attache/contracts";
+import { IconAction } from "../components/IconAction.tsx";
+import { ROW_ACTIONS } from "../row-action-set.ts";
 import { useResource } from "../live.ts";
 import { deliveryCheck, replacementWarning } from "../delivery.ts";
 import { DraftNoticeLine } from "./DraftParts.tsx";
@@ -15,8 +17,8 @@ export interface DeliveryRowActions {
  * The warning and the actions of an open item whose last send has an unknown outcome, above its summary and evidence
  * so that Check destination is the first control in the row's detail: Check destination first
  * (the place the send went, in a new tab; it decides nothing), then the original Draft with its receipt, the item's
- * own link when it goes elsewhere, and Prepare a replacement, which only opens a separate explicit choice.
- * The decisions (Done, Snooze, Dismiss) follow in the row's own `decisions` slot.
+ * own link when it goes elsewhere (as its icon), and Prepare a replacement, which only opens a separate explicit choice.
+ * The decisions (Done, Snooze, Dismiss, as icons) follow in the row's own `decisions` slot.
  */
 export function DeliveryUnconfirmed({ item, draftId, sourceName, canReplace, actions, decisions }: { item: AttentionItemView; draftId: string; sourceName: string; canReplace: boolean; actions: DeliveryRowActions; decisions: ReactNode }) {
   const draft = useResource<ActionView>(`/actions/${draftId}`, ["actions.changed"]);
@@ -42,9 +44,7 @@ export function DeliveryUnconfirmed({ item, draftId, sourceName, canReplace, act
           View the Draft
         </button>
         {item.url && item.url !== check.href && (
-          <a className="btn" href={item.url} target="_blank" rel="noopener noreferrer">
-            Open in {sourceName}
-          </a>
+          <IconAction href={item.url} icon={ROW_ACTIONS["open-source"].icon} word={`Open in ${sourceName}`} label={`Open in ${sourceName}: ${rowText(item).subject}`} />
         )}
         {canReplace && (
           <button ref={toggle} aria-expanded={choosing} aria-controls={choosing ? choice : undefined} onClick={() => setChoosing(!choosing)}>

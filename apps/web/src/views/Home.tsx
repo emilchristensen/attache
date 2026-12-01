@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState } from "react";
 import { DEFAULT_MEETING_PREP_LEAD_MS } from "@attache/contracts";
 import { useReadingPlace } from "../reading-place.ts";
 import { useHomeClock } from "../heads-up-clock.ts";
@@ -8,9 +8,7 @@ import { HomeSearch } from "./HomeSearch.tsx";
 import { ForYouNow } from "./ForYouNow.tsx";
 import { DailyBriefing } from "./DailyBriefing.tsx";
 import { Inbox } from "./Inbox.tsx";
-import { RecentlyAdded } from "./RecentlyAdded.tsx";
 import { YourDay } from "./YourDay.tsx";
-import { homeAreaOrder, usePhoneWindow, type HomeArea } from "../home-arrangement.ts";
 
 const NOTHING_SUGGESTED: ReadonlySet<string> = new Set();
 
@@ -18,8 +16,9 @@ const NOTHING_SUGGESTED: ReadonlySet<string> = new Set();
 const sameItems = (a: ReadonlySet<string>, b: readonly string[]) => a.size === b.length && b.every((id) => a.has(id));
 
 /**
- * Home's areas: Search the Brain, The Daily Briefing, then Your day, For you now and the Inbox in the order the window
- * draws them (`home-arrangement.ts`; `styles/home.css` places them), with one clock for their time-dependent views.
+ * Home's areas in one column at every width, as `styles/home.css` stacks them: Search the Brain, The Daily Briefing,
+ * Your day, For you now and the Inbox, with one clock for their time-dependent views. The document order is the drawn
+ * order, so a keyboard and a screen reader meet them as the owner sees them.
  */
 export function Home() {
   const cfg = useResource<{ features: Record<string, boolean> }>("/config", ["config.changed"]);
@@ -34,18 +33,14 @@ export function Home() {
   const [meetingPrepLeadMs, setMeetingPrepLeadMs] = useState(DEFAULT_MEETING_PREP_LEAD_MS);
   const clock = useHomeClock(meetingPrepLeadMs);
   useReadingPlace(page);
-  const order = homeAreaOrder(usePhoneWindow());
-  const areas: Record<HomeArea, ReactNode> = {
-    "your-day": cfg.data && <YourDay clock={clock} enabled={attentionOn} />,
-    "for-you-now": cfg.data && <ForYouNow attentionOn={attentionOn} adaptiveOn={adaptiveOn} draftsOn={f.drafts ?? false} clock={clock} onShown={onShown} onLeadTime={setMeetingPrepLeadMs} />,
-    inbox: <Inbox attentionOn={cfg.data ? attentionOn : null} draftsOn={f.drafts ?? false} connections={connections.status} suggested={suggested} clock={clock} after={f.capture && <RecentlyAdded />} />,
-  };
   return (
     <section ref={page} className="page page-inbox" aria-label="Home">
       <HomeSearch recall={f.recall} />
       {cfg.data && <DailyBriefing attentionOn={attentionOn} clock={clock} />}
       <div className="home-areas">
-        {order.map((area) => <Fragment key={area}>{areas[area]}</Fragment>)}
+        {cfg.data && <YourDay clock={clock} enabled={attentionOn} />}
+        {cfg.data && <ForYouNow attentionOn={attentionOn} adaptiveOn={adaptiveOn} draftsOn={f.drafts ?? false} clock={clock} onShown={onShown} onLeadTime={setMeetingPrepLeadMs} />}
+        <Inbox attentionOn={cfg.data ? attentionOn : null} draftsOn={f.drafts ?? false} connections={connections.status} suggested={suggested} clock={clock} />
       </div>
     </section>
   );
