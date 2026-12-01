@@ -514,6 +514,54 @@ test("brain: the Audit lists what the fact audit found, each linked to its note 
   await expect(reader(page).getByRole("heading", { level: 2, name: "Nora Lind" })).toBeVisible();
 });
 
+test("brain: without a model the Audit says typing a rule needs one, with the way to Connections", async () => {
+  const page = await journeys.open("/brain/audit");
+  const rules = page.getByRole("region", { name: "Rules" });
+  await expect(rules.getByText("Typing a rule needs a model. Connect one in Connections.")).toBeVisible();
+  await expect(rules.getByRole("link", { name: "Open Connections" })).toHaveAttribute("href", "/connections");
+  await expect(rules.getByRole("button", { name: "Add a rule" })).toHaveCount(0);
+});
+
+test("brain: Add a rule in the Audit drafts the owner's words with the model, shows what it would have matched, and saves", async () => {
+  const page = await journeys.open("/brain/audit");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await api(page, "POST", "/connections/model/configure", { method: "openai-compatible", fields: { baseUrl: `${stack.fixtureUrl}/model`, model: "fixture-model" } });
+  const rules = page.getByRole("region", { name: "Rules" });
+  await rules.getByRole("button", { name: "Add a rule" }).click();
+  const form = rules.getByRole("form", { name: "Add a rule" });
+  await expect(form.getByRole("radio", { name: "Noise: keep it out" })).toBeChecked();
+  const words = form.getByRole("textbox", { name: "In your own words" });
+  await expect(words).toBeFocused();
+
+  // Words the model cannot read as a rule say why, on the field.
+  await words.fill("Things I find boring");
+  await form.getByRole("button", { name: "Draft" }).click();
+  await expect(words).toHaveAttribute("aria-invalid", "true");
+  await expect(form.locator(".field-error")).toContainText("cannot read these words as a rule");
+  await expect(form.getByRole("button", { name: "Save" })).toHaveCount(0);
+
+  await words.fill("Mail from google.com");
+  await words.press("Enter");
+  const preview = form.locator(".rule-draft-preview");
+  await expect(preview).toContainText("Gmail: sender domain ends with google.com");
+  await expect(preview).toContainText("Would have kept 1 thing out of what this Machine read in 7 days.");
+  await expect(preview.getByRole("list", { name: "Would have matched" }).getByRole("listitem")).toHaveText([/Invitation: Design review/]);
+  expect(await axeFindings(page), "Add a rule with a draft").toEqual([]);
+
+  // Changing the words drops the draft: Save only ever saves what the preview showed.
+  await words.fill("Mail from google.com!");
+  await expect(preview).toHaveCount(0);
+  await words.fill("Mail from google.com");
+  await form.getByRole("button", { name: "Draft" }).click();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Rule added. Revert it in Recent saves.")).toBeVisible();
+  await expect(form).toHaveCount(0);
+  await expect(rules.getByRole("button", { name: "Add a rule" })).toBeFocused();
+  const row = ruleRow(page, "Mail from google.com");
+  await expect(row).toContainText("Gmail: sender domain ends with google.com");
+  await expect(row).toContainText("Typed");
+});
+
 test("brain: Rebuild index is in the Brain's menu and in Settings", async () => {
   const page = await journeys.open("/brain");
   await expect(page.getByRole("button", { name: "Rebuild index" })).toHaveCount(0);

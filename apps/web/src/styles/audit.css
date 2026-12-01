@@ -162,6 +162,96 @@ button.audit-rule-count[aria-expanded="true"] .icon {
   color: var(--ink-2);
 }
 
+/* ---- Add a rule: noise or signal, the owner's words, Draft, then the draft's preview and Save ---------------------- */
+
+.audit-add-rule {
+  margin-bottom: var(--s-3);
+}
+.audit-add-rule-unavailable {
+  margin: 0 0 var(--s-3);
+  max-width: 68ch;
+  font-size: var(--fs-control);
+  color: var(--ink-2);
+}
+.audit-add-rule-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-3);
+  max-width: 68ch;
+  background: var(--sunken);
+  border-radius: var(--r-sm);
+}
+.audit-add-rule-form label,
+.audit-add-rule-kind legend {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+.audit-add-rule-form .check span {
+  font-size: var(--fs-control);
+  color: var(--ink);
+  font-weight: 400;
+}
+.audit-add-rule-kind {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+.audit-add-rule-kind legend {
+  padding: 0;
+  margin-bottom: var(--s-1);
+}
+
+/* A drafted rule before Save (`RuleDraftParts.tsx`), in the Audit and in Not for me's panel. */
+.rule-draft-preview {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding-left: var(--s-3);
+  border-left: 2px solid var(--rule);
+  min-width: 0;
+}
+.rule-draft-conditions {
+  font-size: var(--fs-control);
+  font-weight: 500;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.rule-draft-count {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--ink-2);
+}
+.rule-draft-examples {
+  list-style: none;
+  margin: var(--s-1) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.rule-draft-examples li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+.rule-draft-example-subject {
+  font-size: var(--fs-control);
+  overflow-wrap: anywhere;
+}
+.rule-draft-example-meta {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+
 /* ---- facts ---------------------------------------------------------------------------------------------- */
 
 .audit-fact-list {

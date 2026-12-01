@@ -124,11 +124,32 @@ function messagesOf(answer: ModelAnswer): Message[] {
   return answer.continuation === undefined ? [cut] : [cut, { text: answer.continuation, stopReason: answer.continuationStopReason ?? "end_turn" }];
 }
 
+/**
+ * A typed rule's draft without a scripted answer, read from the owner's words the way a model might: a `#channel` is a
+ * Slack channel, `owner/repo` names are GitHub repositories, an address is a Gmail sender and a domain its sender
+ * domain, and marketing words are Gmail's Promotions category. Anything else is refused.
+ */
+export function fixtureRuleDraft(user: string): string {
+  const words = /^Words: (.*)$/m.exec(user)?.[1] ?? "";
+  const list = (values: string[]) => (values.length === 1 ? `is \`${values[0]}\`` : `is one of ${values.map((v) => `\`${v}\``).join(", ")}`);
+  const channels = words.match(/#[\w-]+/g);
+  if (channels) return JSON.stringify({ source: "slack", conditions: `channel ${list(channels)}` });
+  const repos = words.match(/\b[\w.-]+\/[\w.-]+\b/g);
+  if (repos) return JSON.stringify({ source: "github", conditions: `repository ${list(repos)}` });
+  const address = /\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+\b/.exec(words)?.[0];
+  if (address) return JSON.stringify({ source: "gmail", conditions: `sender is \`${address}\`` });
+  const domain = /\b[\w-]+(?:\.[\w-]+)+\b/.exec(words)?.[0];
+  if (domain) return JSON.stringify({ source: "gmail", conditions: `sender domain ends with \`${domain}\`` });
+  if (/marketing|promotion|newsletter/i.test(words)) return JSON.stringify({ source: "gmail", conditions: "category is `Promotions`" });
+  return JSON.stringify({ refused: "The fixture model cannot read these words as a rule." });
+}
+
 /** The built-in answer to a call no test scripted. */
 function builtInAnswer({ system, user }: ModelCall): string {
   if (/Reply with exactly the word: ready/.test(system)) return "ready";
   // Consolidation without a scripted answer: what the text asks for with a FIXTURE-CONSOLIDATE line, else nothing.
   if (/Consolidation/.test(system)) return fixtureConsolidation(user) ?? "NOTHING_DURABLE";
+  if (/Noise or Signal rule/.test(system)) return fixtureRuleDraft(user);
   if (/keyword search queries/.test(system)) return user.split(/\s+/).slice(0, 3).join(" ");
   if (/Write .* the user could send/.test(user)) return "Thanks for the update. I reviewed the changes and have one question about the migration order.";
   if (/briefing/i.test(system + user) && /Attention items/.test(user)) return "Two deadlines need attention; nothing else changed.";

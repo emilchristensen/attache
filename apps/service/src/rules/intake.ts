@@ -41,7 +41,7 @@ export function screenObservations(connection: { id: string; kind: string }, obs
 const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
 
 /** Who or where a caught observation came from, as the Audit lists it: the sender, channel, repository, project, space or organiser. */
-function fromOf(source: RuleSource, o: Observation): string | null {
+export function fromOf(source: RuleSource, o: Observation): string | null {
   const d = o.data;
   switch (source) {
     case "gmail":

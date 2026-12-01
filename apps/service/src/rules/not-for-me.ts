@@ -1,4 +1,4 @@
-import { isRuleSource, type AttentionItemView, type NotForMeAnswer } from "@attache/contracts";
+import { conditionsText, isRuleSource, parseConditions, type AttentionItemView, type NotForMeAnswer, type RuleCondition, type RuleSource } from "@attache/contracts";
 import { scopesOfRecord } from "../attention/engine.ts";
 import type { Inbox } from "../attention/inbox.ts";
 import type { Logger } from "../core/log.ts";
@@ -6,6 +6,13 @@ import type { MemoryStore } from "../memory/store.ts";
 import { matchFacts } from "./matcher.ts";
 import { readRuleNote, writeRuleNote } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
+
+/** A rule in the owner's own words as Not for me writes it: their words as its title, the conditions as the decided row says them. */
+function ownRule(source: RuleSource, rule: { words: string; conditions: string }): { title: string; rule: string; conditions: RuleCondition[] } {
+  const parsed = parseConditions(source, rule.conditions);
+  if (!parsed.ok) throw new NotForMeError("invalid_scope", parsed.message);
+  return { title: rule.words, rule: conditionsText(source, parsed.conditions).replace(/`/g, ""), conditions: parsed.conditions };
+}
 
 /** Why Not for me cannot be done now, as the route says it. */
 export class NotForMeError extends Error {
@@ -48,23 +55,28 @@ export class NotForMe {
     return this.d.writable();
   }
 
-  decide(id: string, input: { scope: string; reason?: string | undefined }, actor: string): NotForMeAnswer {
+  /**
+   * Not for me at one of the item's offered scopes, or with a rule in the owner's own words (`rule`, a draft from
+   * `POST /rules/draft` the owner confirmed), which must name the item's source.
+   */
+  decide(id: string, input: { scope?: string | undefined; rule?: { words: string; conditions: string } | undefined; reason?: string | undefined }, actor: string): NotForMeAnswer {
     const rec = this.d.inbox.records().find((r) => r.id === id);
     if (!rec) throw new Error("not_found");
     const source = rec.item.sourceKind;
-    const scope = scopesOfRecord(rec).find((s) => s.id === input.scope);
-    if (!scope || !isRuleSource(source)) throw new NotForMeError("invalid_scope", "This item does not offer that scope for Not for me. Choose one the panel lists.");
+    if (!isRuleSource(source)) throw new NotForMeError("invalid_scope", "This item does not offer Not for me.");
+    const chosen = input.rule ? ownRule(source, input.rule) : scopesOfRecord(rec).find((s) => s.id === input.scope);
+    if (!chosen) throw new NotForMeError("invalid_scope", "This item does not offer that scope for Not for me. Choose one the panel lists.");
     if (!this.d.writable()) throw new NotForMeError("brain_format", BRAIN_FORMAT_MESSAGE);
     // The rule first: if it cannot be written, nothing is closed.
-    const note = writeRuleNote(this.d.memory, { words: scope.title, kind: "noise", source, conditions: scope.conditions, origin: "not_for_me", reason: input.reason }, "user");
+    const note = writeRuleNote(this.d.memory, { words: chosen.title, kind: "noise", source, conditions: chosen.conditions, origin: "not_for_me", reason: input.reason }, "user");
     this.d.rules.reload();
-    const rule = { id: note.id, relPath: note.relPath, rule: scope.rule };
+    const rule = { id: note.id, relPath: note.relPath, rule: chosen.rule };
     this.d.inbox.decide(id, "not_for_me", actor, { rule });
     const others = this.d.inbox
       .openRecords()
-      .filter((r) => r.id !== id && r.item.sourceKind === source && matchFacts(source, r.item.facts ?? {}, [{ id: note.id, kind: "noise", source, conditions: scope.conditions }]).verdict === "noise");
+      .filter((r) => r.id !== id && r.item.sourceKind === source && matchFacts(source, r.item.facts ?? {}, [{ id: note.id, kind: "noise", source, conditions: chosen.conditions }]).verdict === "noise");
     for (const r of others) this.d.inbox.decide(r.id, "not_for_me", actor, { rule });
-    return { item: this.d.item(id)!, rule: { ...rule, title: scope.title }, closed: others.map((r) => r.id) };
+    return { item: this.d.item(id)!, rule: { ...rule, title: chosen.title }, closed: others.map((r) => r.id) };
   }
 
   /**

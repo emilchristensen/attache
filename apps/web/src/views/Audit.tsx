@@ -6,6 +6,7 @@ import { brainHref, collectionOf } from "../brain.ts";
 import { caughtOnWords, factGroups, groupCountWords } from "../rules-audit.ts";
 import { Disclosure } from "../components/Disclosure.tsx";
 import { AuditRule } from "./AuditRule.tsx";
+import { AddRule } from "./AddRule.tsx";
 
 /** What changes the rules and what they kept out: a rule note, a Source refresh, the Reader moving. */
 const RULES_EVENTS = ["rules.changed", "memory.changed", "connections.changed", "reader.changed"];
@@ -28,9 +29,10 @@ function Rules({ open }: { open: string | null }) {
         Rules
       </h2>
       {where && <p className="audit-lead">{where.words}</p>}
+      <AddRule onSaved={res.reload} />
       {res.loading && !view && <Loading lines={3} label="Loading rules" />}
       <ErrorState error={res.error} retry={res.reload} title="Rules could not load" />
-      {view && !view.rules.length && <Empty title="No rules yet.">A rule note you write in your Brain’s Rules area shows here, with what it keeps out.</Empty>}
+      {view && !view.rules.length && <Empty title="No rules yet.">A rule you add here, make with Not for me or write in your Brain’s Rules area shows here, with what it keeps out.</Empty>}
       {view && view.rules.length > 0 && (
         <ul className="audit-rules">
           {view.rules.map((r) => (

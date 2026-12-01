@@ -18,6 +18,11 @@ export type ParsedConditions = { ok: true; conditions: RuleCondition[] } | { ok:
 /** Operators in the order the parser tries them: "is one of" before "is". */
 const OPERATORS: readonly RuleOperator[] = ["is_one_of", "ends_with", "is"];
 
+/** A rule in plain words, as the Audit and a draft say it: its source and its conditions without the backticks. */
+export function conditionsWords(source: RuleSource, conditions: readonly RuleCondition[]): string {
+  return `${RULE_SOURCE_LABELS[source]}: ${conditionsText(source, conditions).replace(/`/g, "")}`;
+}
+
 export function conditionsText(source: RuleSource, conditions: readonly RuleCondition[]): string {
   return conditions.map((c) => conditionText(source, c)).join(" and ");
 }

@@ -16,6 +16,7 @@ import { DeliveryUnconfirmed } from "./InboxDelivery.tsx";
 import { MeetingPrepDetail } from "./MeetingPrepDetail.tsx";
 import { useReadPrep } from "./row-actions.ts";
 import { NotForMePanel } from "./NotForMePanel.tsx";
+import type { NotForMeChoice } from "../rule-draft.ts";
 
 /** What the owner decided in a row; Undo reopens the item. */
 export type RowDecision = "start" | "done" | "dismiss" | "snooze" | "reopen";
@@ -32,7 +33,7 @@ export interface RowActions {
   /** Records a decision; answers whether it was recorded (a failure is already said in a notification). */
   decide: (item: AttentionItemView, decision: RowDecision, until?: string) => Promise<boolean>;
   /** Not for me at one of the item's scopes: makes the Noise rule and closes the item and every open item it matches. */
-  notForMe: (item: AttentionItemView, scope: string, reason: string) => Promise<boolean>;
+  notForMe: (item: AttentionItemView, choice: NotForMeChoice, reason: string) => Promise<boolean>;
   /** Start working: the item in progress and the first step for its kind, from the button or the `w` key. */
   start: (item: AttentionItemView, row: RowPlace) => Promise<void>;
   prepareDraft: (item: AttentionItemView) => void;
@@ -137,7 +138,7 @@ function Decisions({ item, actions }: { item: AttentionItemView; actions: RowAct
         ),
       )}
       {shown === "snooze" && <SnoozeTimes item={item} actions={actions} id={times} />}
-      {shown === "not-for-me" && <NotForMePanel item={item} id={panel} busy={actions.busy} onConfirm={(scope, reason) => void actions.notForMe(item, scope, reason)} onCancel={() => setShown(null)} />}
+      {shown === "not-for-me" && <NotForMePanel item={item} id={panel} busy={actions.busy} onConfirm={(choice, reason) => void actions.notForMe(item, choice, reason)} onCancel={() => setShown(null)} />}
     </>
   );
 }
@@ -238,7 +239,7 @@ function RowQuickActions({ item, actions, row }: { item: AttentionItemView; acti
       )}
       {snooze.open && <SnoozeTimes item={item} actions={actions} popover={snooze.listProps} />}
       {/* Cancel, like every button in a popover, closes it (`usePopover`). */}
-      {notForMe.open && <NotForMePanel item={item} busy={actions.busy} popover={notForMe.listProps} onConfirm={(scope, reason) => void actions.notForMe(item, scope, reason)} onCancel={() => undefined} />}
+      {notForMe.open && <NotForMePanel item={item} busy={actions.busy} popover={notForMe.listProps} onConfirm={(choice, reason) => void actions.notForMe(item, choice, reason)} onCancel={() => undefined} />}
     </div>
   );
 }

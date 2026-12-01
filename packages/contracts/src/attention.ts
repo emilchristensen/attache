@@ -104,8 +104,15 @@ export interface NotForMeRuleRef {
 /** The longest reason Not for me keeps, in characters. */
 export const NOT_FOR_ME_REASON_MAX = 500;
 
+/** Not for me's "Or say it in your own words": a rule drafted from the owner's words (`POST /rules/draft`) and confirmed. */
+export const NotForMeOwnRule = z.object({
+  words: z.string().trim().min(1).max(300),
+  /** The draft's conditions, as a rule note writes them. */
+  conditions: z.string().trim().min(1).max(2000),
+});
+
 /**
- * `POST /attention/:id/decision`. `not_for_me` takes one of the item's offered `scope`s and an optional `reason`
+ * `POST /attention/:id/decision`. `not_for_me` takes one of the item's offered `scope`s, or a `rule` in the owner's own words, and an optional `reason`
  * ("Why?"); `reopen` on an item closed as Not for me also removes the rule it made and reopens every item it closed.
  */
 export const AttentionDecision = z
@@ -114,8 +121,9 @@ export const AttentionDecision = z
     until: z.string().datetime().optional(),
     scope: z.string().min(1).max(64).optional(),
     reason: z.string().trim().max(NOT_FOR_ME_REASON_MAX).optional(),
+    rule: NotForMeOwnRule.optional(),
   })
-  .refine((d) => d.decision !== "not_for_me" || d.scope !== undefined, { message: "Not for me needs a scope: one the item offers", path: ["scope"] });
+  .refine((d) => d.decision !== "not_for_me" || (d.scope !== undefined) !== (d.rule !== undefined), { message: "Not for me needs a scope the item offers, or a rule in your own words", path: ["scope"] });
 
 export type AttentionDecisionBody = z.infer<typeof AttentionDecision>;
 
