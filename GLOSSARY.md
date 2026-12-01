@@ -62,6 +62,11 @@ Search results take its place while a query is typed.
 The Brain screen's view of every change to the Brain, newest first, with where each came from and whether Revert can undo it.
 It filters to all changes, those written without review, or those reverted.
 
+**Audit**:
+The Brain screen's view of the Brain's health, beside the Library: every Noise and Signal rule with what it kept out lately, and the facts the fact audit finds (past their Review date, without a source, with a source that is gone, or written twice).
+A rule can be narrowed or removed there, each a change in the Change log; a fact opens in the Library, read-only.
+_Avoid_: Rule manager, filter settings page
+
 **Job**:
 Background work the service runs and records, such as research, a briefing, a Draft's preparation or a Source refresh.
 It keeps running when the browser closes; the Jobs screen lists it under Running until it ends, then under Finished.

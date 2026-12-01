@@ -100,6 +100,7 @@ describe("where a note lives in the Brain", () => {
     ["memory/projects/atlas.md", "project"],
     ["memory/decisions/vendor.md", "decision"],
     ["memory/notes/idea.md", "note"],
+    ["memory/rules/shop-mail.md", "rule"],
     ["memory/self.md", null],
     ["evidence/captures/x.md", null],
   ])("%s is in %s", (relPath, collection) => {
@@ -122,11 +123,18 @@ describe("where a note lives in the Brain", () => {
     expect(brainPlace("/brain/recent", new URLSearchParams())).toMatchObject({ view: "recent" });
   });
 
+  it("the Audit has its own address, and names the rule it has open", () => {
+    expect(brainPlace("/brain/audit", new URLSearchParams())).toEqual({ view: "audit", rule: null });
+    expect(brainPlace("/brain/audit", new URLSearchParams("rule=memory%2Frules%2Fshop.md"))).toEqual({ view: "audit", rule: "memory/rules/shop.md" });
+  });
+
   it.each([
     [{ view: "library" as const }, "/brain"],
     [{ view: "recent" as const }, "/brain/recent"],
     [{ view: "recent" as const, show: "reverted" as const }, "/brain/recent?show=reverted"],
     [{ view: "recent" as const, show: "all" as const }, "/brain/recent"],
+    [{ view: "audit" as const }, "/brain/audit"],
+    [{ view: "audit" as const, rule: "memory/rules/a b.md" }, "/brain/audit?rule=memory%2Frules%2Fa+b.md"],
     [{ view: "library" as const, collection: "decision" as const }, "/brain?tab=decision"],
     [{ view: "library" as const, collection: "person" as const, root: "data", path: "memory/people/a b.md", q: "Priya" }, "/brain?root=data&path=memory%2Fpeople%2Fa+b.md&tab=person&q=Priya"],
     [{ view: "library" as const, q: "  " }, "/brain"],

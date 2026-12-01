@@ -1,0 +1,85 @@
+import { describe, expect, it } from "vitest";
+import type { MemoryAuditReport, RulesAuditView } from "@attache/contracts";
+import { caughtOnWords, factGroups, groupCountWords, keptOutWords, originWords, type FactGroup } from "../src/rules-audit.ts";
+
+describe("keptOutWords: how often a Noise rule matched, as its row says it", () => {
+  it.each([
+    [0, 7, "Kept nothing out in 7 days"],
+    [1, 7, "Kept 1 thing out in 7 days"],
+    [2, 7, "Kept 2 things out in 7 days"],
+    [12, 1, "Kept 12 things out in 1 day"],
+    [0, 1, "Kept nothing out in 1 day"],
+  ])("%i matches in %i days", (matches, days, words) => {
+    expect(keptOutWords(matches, days)).toBe(words);
+  });
+});
+
+describe("caughtOnWords: where what rules kept out is listed", () => {
+  const view = (caughtOn: RulesAuditView["caughtOn"]): RulesAuditView => ({ rules: [], caughtOn, keptDays: 7 });
+
+  it.each([
+    ["this Machine reads the Connections", { thisMachine: true, machine: { id: "m1", name: "Mac" } }, { here: true, words: "Rules run on this Machine, which reads your Connections. What a Noise rule kept out is listed here for 7 days." }],
+    ["another Machine reads them", { thisMachine: false, machine: { id: "m2", name: "Office PC" } }, { here: false, words: "Rules run on Office PC, which reads your Connections. What a Noise rule kept out is listed in the Audit there." }],
+    ["no Machine reads them yet", { thisMachine: false, machine: null }, { here: false, words: "No Machine reads your Connections yet, so no rule has kept anything out." }],
+  ] as const)("%s", (_, caughtOn, expected) => {
+    expect(caughtOnWords(view(caughtOn))).toEqual(expected);
+  });
+});
+
+describe("originWords: who made a rule, and when", () => {
+  it.each([
+    [{ kind: "not_for_me", date: "2026-11-30" }, "Not for me, 30 Nov 2026"],
+    [{ kind: "typed", date: null }, "Typed"],
+    [{ kind: "by_hand", date: null }, "By hand"],
+    [{ kind: "learned", date: "2026-01-02" }, "Learned and accepted, 2 Jan 2026"],
+  ] as const)("%j", (origin, words) => {
+    expect(originWords(origin)).toBe(words);
+  });
+});
+
+describe("factGroups: what the fact audit found, grouped as the Audit lists it", () => {
+  const entry = (subject: string, flags: string[]) => ({ subject, value: `${subject} value`, date: "2026-01-01", review: null, ageDays: 10, source: null, line: 5, flags, newerEvidence: [] });
+  const report = (findings: MemoryAuditReport["findings"], possibleDuplicates: MemoryAuditReport["possibleDuplicates"] = []): MemoryAuditReport => ({ generatedAt: "", dataFolder: "", notes: findings.length, entries: 0, counts: {}, findings, possibleDuplicates });
+  const note = (relPath: string, title: string, entries: ReturnType<typeof entry>[]) => ({ relPath, absPath: `/d/${relPath}`, title, type: "project", inSessionIndex: false, flags: [], entries });
+
+  it("lists each flagged fact under its group, in a fixed order, and leaves out empty groups and clean facts", () => {
+    const groups = factGroups(
+      report([
+        note("memory/projects/atlas.md", "Atlas", [entry("Owner", ["unsourced"]), entry("Launch", ["stale", "unsourced"]), entry("Budget", [])]),
+        note("memory/people/nora.md", "Nora", [entry("Role", ["missing-source"])]),
+      ]),
+    );
+    expect(groups.map((g) => [g.id, g.label, g.items.map((i) => `${i.title}: ${i.subject}`)])).toEqual([
+      ["stale", "Past their Review date", ["Atlas: Launch"]],
+      ["missing-source", "Source no longer there", ["Nora: Role"]],
+      ["unsourced", "No source", ["Atlas: Owner", "Atlas: Launch"]],
+    ]);
+    expect(groups[0]!.items[0]).toEqual({ relPath: "memory/projects/atlas.md", title: "Atlas", subject: "Launch", value: "Launch value" });
+  });
+
+  it("lists a subject written twice once per entry, and notes that may be the same note by each path", () => {
+    const groups = factGroups(report([note("memory/notes/a.md", "A", [entry("Topic", ["duplicate-subject"]), entry("Topic", ["duplicate-subject"])])], [{ title: "Atlas", relPaths: ["memory/projects/atlas.md", "memory/projects/atlas-2.md"] }]));
+    expect(groups.map((g) => [g.id, g.items.length])).toEqual([
+      ["duplicate-subject", 2],
+      ["duplicate-note", 2],
+    ]);
+    expect(groups[1]).toMatchObject({ label: "Notes that may be the same", items: [{ relPath: "memory/projects/atlas.md", title: "Atlas", subject: null, value: null }, { relPath: "memory/projects/atlas-2.md" }] });
+  });
+
+  it("is empty when nothing is flagged", () => {
+    expect(factGroups(report([note("memory/notes/a.md", "A", [entry("Topic", [])])]))).toEqual([]);
+  });
+});
+
+describe("groupCountWords: how many a group of findings holds", () => {
+  const item = { relPath: "memory/notes/a.md", title: "A", subject: "S", value: "v" };
+  it.each([
+    ["stale", 1, "1 fact"],
+    ["unsourced", 3, "3 facts"],
+    ["duplicate-note", 1, "1 note"],
+    ["duplicate-note", 2, "2 notes"],
+  ] as const)("%s with %i", (id, n, words) => {
+    const group: FactGroup = { id, label: "", items: Array.from({ length: n }, () => item) };
+    expect(groupCountWords(group)).toBe(words);
+  });
+});

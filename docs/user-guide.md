@@ -286,11 +286,11 @@ Each area responds to the space it is given, so an area in a narrow column looks
 
 ### Brain
 
-The **Brain** opens with a full-width search field, and under it two views, each with its own address: **Library** (`/brain`) and **Recent saves** (`/brain/recent`).
+The **Brain** opens with a full-width search field, and under it three views, each with its own address: **Library** (`/brain`), **Audit** (`/brain/audit`) and **Recent saves** (`/brain/recent`).
 
 **Library** puts the collections, the notes in the chosen collection and the note you are reading side by side.
-The collections are People, Projects, Decisions, Notes, Imported, Evidence and Deliverables; they show no counts.
-A person, project, decision or note opens in the reader beside the list; imported notes, evidence and deliverables open in the evidence view.
+The collections are People, Projects, Decisions, Notes, Rules, Imported, Evidence and Deliverables; they show no counts.
+A person, project, decision, note or rule opens in the reader beside the list; imported notes, evidence and deliverables open in the evidence view.
 On a narrow window the collections become one row of chips that scrolls sideways, and the note goes below the list.
 The address names the note you are reading (`/brain?root=…&path=…`), so you can bookmark it or come back to it.
 
@@ -313,8 +313,8 @@ The reader shows one note:
 The **⋯** menu beside the heading holds **Rebuild index**, which reads every note into search again when search misses one; it is also in Settings, under *Service health*.
 Jobs shows its progress, and it changes no note.
 
-The Dashboard shows notes, evidence and deliverables read-only: it has no capture box and no way to correct or edit a note.
-Every change to the Brain goes through a Harness (see Using the Brain from a Harness below) or through your own edits to the Markdown files.
+The Dashboard shows notes, evidence and deliverables read-only: it has no capture box and no way to correct or edit a note, except that the Audit can narrow or remove a rule.
+Every other change to the Brain goes through a Harness (see Using the Brain from a Harness below) or through your own edits to the Markdown files.
 A changed fact replaces the current one, the old value moves to *History* with the date and the reason, and the next search returns the new value.
 Changes that Attache proposes wait in **Approvals**, under *Changes to the Brain*, until you apply or reject them.
 Each Proposal shows the whole change before you decide: the new note or the note it updates, every fact with its reason, every event, notes and tags, why it was suggested and the evidence it cites, with the words it quotes from that evidence.
@@ -324,6 +324,19 @@ A Proposal can never change your identity record.
 With Replication on, a Proposal made on one Machine shows on every Machine, and the Machine it was made on is named.
 Decide it on any of them: approving applies it once, where you clicked, and it leaves the list everywhere.
 If two Machines decided the same Proposal while apart, the later decision stands on both; an approval that a later rejection overrules is undone, except for events, which stay in *History*.
+
+The **Audit** checks the Brain's health in two parts.
+
+- **Rules** lists every Noise and Signal rule (see Noise and Signal rules below): Noise or Signal, the rule in plain words, its conditions, who made it and when, and why.
+  On the Reader, a Noise rule says how many things it kept out in the last 7 days; select that line to list them, each with its source, sender or channel, subject and time, and **Open in the source** to read the one that mattered where it lives.
+  The rule you opened is part of the address (`/brain/audit?rule=…`).
+  On a Machine that does not read your Connections, the Audit names the Machine that does, since only it lists what was kept out.
+  **Edit** changes a rule's words and conditions, to narrow a rule that keeps out too much; conditions Attache cannot read are refused with the reason, and nothing changes.
+  **Remove** deletes the rule's note.
+  Each edit and each removal is a change in Recent saves, so **Revert** there undoes it; from then on only new matches are let in or kept out, and nothing already kept out comes back.
+  A rule note Attache cannot read is marked **Not applied** with the reason, and links to the note in the Library so you can fix it.
+- **Facts to check** lists what the fact audit finds in your notes, in groups you open: facts past their Review date, facts whose source is no longer there, subjects written twice in one note, facts without a source, and notes that may be the same.
+  Each links to its note in the Library; the Audit changes no fact.
 
 **Recent saves** on the Brain screen lists the newest changes to your Brain, newest first, 50 at a time with **Show more** below.
 Its filters keep **All** changes, those **Written without review** (auto-accepted or consolidated), or those **Reverted**, each with the revert that undid it; the filter is part of the address (`/brain/recent?show=reverted`).
@@ -699,13 +712,14 @@ The title says in plain words what the rule does.
 | Google Calendar | organiser, kind |
 
 When several rules match, the narrowest decides: a thread or item, then a person or sender, then a place (channel, repository, project, space, domain, organiser), then a label or kind; Signal wins a tie.
-A rule note Attache cannot read is ignored, never guessed at, and `GET /api/v1/audit/rules` says why.
+A rule note Attache cannot read is ignored, never guessed at, and the Brain's Audit says why.
 Things stored before a rule existed stay as they are; the Inbox item of something the rule now matches closes at the next complete Source refresh.
 
 Rules run on the Reader, the Machine that reads your Connections.
 For 7 days the Reader keeps a caught list of what each Noise rule kept out (source, sender or channel, subject, link and time, never the message itself), so you can spot a rule that keeps out too much and open the one message that mattered in its source.
-The caught list never leaves that Machine and never enters your Brain.
-Writing rules from the Dashboard, with Not for me and in your own words, comes in a later release; until then you can write a rule note by hand in your editor.
+The caught list never leaves that Machine and never enters your Brain; the Brain's Audit shows it.
+You can narrow or remove a rule in the Audit, and Revert in Recent saves undoes either.
+Making rules from the Dashboard, with Not for me and in your own words, comes in a later release; until then you can write a rule note by hand in your editor.
 
 ## Editing notes in Obsidian
 

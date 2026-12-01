@@ -223,14 +223,15 @@ export interface ProposalView {
 /**
  * One change to the Brain in the recent-saves list. `create` and `delete` are
  * whole notes, `correct` is one fact (a `null` value means the subject had or
- * has no value), `append` is an event or a prose edit.
+ * has no value), `retitle` is the note's title (old and new value), `append` is
+ * an event or a prose edit.
  */
 export interface RecentChangeView {
   id: string;
   relPath: string;
   /** The note's title, also for a note that no longer exists. */
   title: string;
-  kind: "create" | "correct" | "append" | "delete";
+  kind: "create" | "correct" | "retitle" | "append" | "delete";
   subject: string | null;
   oldValue: string | null;
   newValue: string | null;

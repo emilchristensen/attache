@@ -746,14 +746,15 @@ A Source refresh that failed is a different thing and is in area 3; it never put
 A full-width search field under the title, focused with `/`, with the keywords-only line directly under it.
 Results replace the browser with a list of passages: title, snippet, `path:line`, area, "superseded" for a History hit and an "unverified" tag, as today.
 
-**Two subviews**, in the URL: Library and Recent saves.
+**Three subviews**, in the URL: Library, Audit and Recent saves (spec #158 added the Audit beside the Library).
 Proposals moved to Approvals in v4; the tab row ends with a link, "2 Proposals wait in Approvals", carrying the dot.
 
 - **Library** is a three-pane browser.
-  Collections are a vertical list on the left (People, Projects, Decisions, Notes; then Imported, Evidence, Deliverables under "Also searched"), which fixes the overflowing tab strip.
+  Collections are a vertical list on the left (People, Projects, Decisions, Notes, Rules; then Imported, Evidence, Deliverables under "Also searched"), which fixes the overflowing tab strip.
   They carry no counts: `/memory/documents` returns at most 300 documents and no total, so a count would be wrong exactly when it matters.
   The note list is in the middle; the reader is on the right.
   Under 1080 px the reader goes below; under 760 px the collections become a wrapping chip row.
+- **Audit** is full width: Rules first (a ruled list under a heavy rule, as Recent saves; each rule's kind tag, words, conditions and origin, a count that opens what a Noise rule kept out, then Edit and Remove), then Facts to check as disclosures by kind, each fact a link to its note.
 - **Recent saves** is today's list, full width, with a filter: All, Written without review, Reverted.
 
 **The note reader.**
