@@ -121,7 +121,7 @@ describe("removing a staged release still in use", () => {
     w.watch.settle();
     chmodSync(stagingDir(state!), 0o700);
 
-    // A check finds 0.7.1 and stages it for the next Update; a manual reinstall could even stage 0.7.0 again.
+    // A check finds 0.7.1 and stages it for the next Update; nothing is removed, since nothing was known by its folder.
     w.stage("0.7.1");
     await w.clock.advance(10 * 60_000);
     expect(w.staged()).toEqual(["0.7.0", "0.7.1"]);
