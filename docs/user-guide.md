@@ -800,7 +800,7 @@ Three decisions in the last 30 days, each with a rule of its own, whose items sh
 When the same decisions point to several such rules, only the narrowest is proposed: three threads from one sender propose that sender, not their domain.
 It never proposes everything of a type from a source, which **Not for me** offers you directly, and never a rule you already have.
 
-The rule learner runs on the Reader after each Not for me and every half minute, and only with a model connected.
+The rule learner runs on the Reader after each Not for me and every half minute, and only with a model connected and **Saving to memory** on in Features, since what it proposes waits in Approvals with the other Proposals.
 For each rule it asks your model for the rule's plain words and whether your reasons under **Why?** agree with it; the model is sent the rules your decisions made and your reasons, never what your sources hold.
 When your reasons contradict it, such as "only this sender, the other updates matter", nothing is proposed.
 
@@ -808,6 +808,8 @@ The rule waits in Approvals under *Changes to the Brain*, marked **New rule**, a
 Opening it shows the rule in plain words, what it would have kept out of what the Reader read in the last 7 days with the newest five, and the Not for me decisions it was learned from (source, sender or channel, subject and time, never a message body).
 **Apply** writes the rule note with origin **Learned and accepted** and those decisions in its notes, and it keeps matching things out from the next Source refresh; Revert in Recent saves undoes it.
 **Reject** keeps the rule out: the same rule is not proposed again until three Not for me decisions newer than your rejection point to it.
+The same holds for a learned rule you accepted and later removed in the Audit: it comes back only once three Not for me decisions newer than your acceptance point to it.
+If you **Undo** a Not for me decision a waiting rule was learned from, and fewer than three decisions are left behind it, the rule leaves Approvals; it was never your decision, so it is proposed again as soon as three decisions point to it.
 The rule learner learns only from Not for me, never from Dismiss, Snooze, Done or what you open, and never proposes a Signal rule.
 
 ## Editing notes in Obsidian
