@@ -154,7 +154,7 @@ export function registerForYouNowRoutes(r: Router, app: App) {
     const { on } = await c.body(ForYouNowLearningInput);
     app.interactionHistory.setLearning(on);
     // Off, nothing is offered: a waiting offer is withdrawn. On again, the rule reads what the history still holds.
-    app.refreshLearnedLeadTime({ changed: true });
+    app.leadTimeLearning.refresh({ changed: true });
     return settings(app);
   });
 }
