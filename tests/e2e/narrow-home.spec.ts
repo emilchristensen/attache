@@ -102,6 +102,8 @@ async function phoneHome(): Promise<Page> {
   await expect(meetingHeadsUp(page, "Pilot handover")).toContainText("Meeting started, prep not read");
   await openPrep(meetingHeadsUp(page, "Pilot handover"));
   await expect(meetingHeadsUp(page, "Pilot handover").locator(".inbox-detail")).toBeVisible();
+  // Opening the prep reads it: wait for its row to say Continue, so every test starts from the settled row.
+  await expect(meetingHeadsUp(page, "Pilot handover").locator(".inbox-row-actions").getByRole("button", { name: "Continue: Pilot handover" })).toBeVisible();
   return page;
 }
 
@@ -143,6 +145,10 @@ test("destinations: Start working opens each meeting's event", async () => {
 
 test("keyboard: Tab goes through the visible controls in reading order", async () => {
   const page = await phoneHome();
+  // Leaving For you now lets its hold go, and the prep phoneHome read leaves it: number the controls once it has.
+  await page.mouse.move(1, 1);
+  await page.locator("[data-connection-banner]").getByRole("button", { name: "Reconnect" }).focus();
+  await expect(meetingHeadsUp(page, "Pilot handover")).toHaveCount(0);
   // Number the visible controls of the banner and For you now in document order, and note where each is drawn.
   const count = await page.evaluate(() => {
     const scope = [...document.querySelectorAll("[data-connection-banner], .for-you-now")];
