@@ -301,6 +301,10 @@
   align-items: center;
   gap: var(--s-2);
 }
+/* Whole, on one line: a link split over two lines has a box whose middle a tap misses. */
+.lead-time-turn-on {
+  white-space: nowrap;
+}
 /* Three digits and the spinner, no wider: the field holds minutes, not a sentence. */
 .lead-time-row input[type="number"] {
   width: 96px;

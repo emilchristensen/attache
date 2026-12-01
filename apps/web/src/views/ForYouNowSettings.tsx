@@ -86,7 +86,9 @@ export function ForYouNowSettingsPart() {
       {settings.loading && !settings.data && !settings.error && <Loading lines={2} />}
       {off ? (
         <p className="small muted">
-          Adaptive For you now is off, so meeting prep comes {DEFAULT_LEAD_TIME_MINUTES} minutes before a meeting. <Link to={settingsHref("features")}>Turn it on in Features</Link>
+          Adaptive For you now is off, so meeting prep comes {DEFAULT_LEAD_TIME_MINUTES} minutes before a meeting. <Link to={settingsHref("features")} className="lead-time-turn-on">
+            Turn it on in Features
+          </Link>
         </p>
       ) : (
         <ErrorState error={settings.error} retry={settings.reload} />
