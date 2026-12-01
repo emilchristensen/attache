@@ -25,4 +25,4 @@ A rule the Brain inferred from the owner's Not for me decisions waits as a Propo
 - A rule note whose conditions do not parse against the shared vocabulary is skipped and reported in the Audit, never guessed at.
 - Consolidation never writes the Rules area (`memory/policy.ts`); a learned rule reaches it only through an accepted Proposal.
 - The caught list is Machine-local state in the service database: never in the data folder, never indexed, never replicated and never sent to a model.
-- The Rules area is a Brain format change (ADR 0008): format 2. The release that reads it also writes rule notes, but only once every active Machine reads format 2.
+- The Rules area is Brain format 2 (ADR 0008): the release that reads it also writes rule notes, but only once every active Machine reads format 2.

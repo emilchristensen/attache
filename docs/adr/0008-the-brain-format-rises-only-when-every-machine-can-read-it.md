@@ -13,7 +13,8 @@ A Machine not heard from in 30 days does not count; if it returns to a format it
 ## Considered options
 
 - **Read in one release, write in a later one.**
-  The first version of this decision. Dropped with spec #158: the write already waits for every active Machine, so a second release only delays the feature without making any Machine safer.
+  The first version of this decision.
+  Dropped with spec #158: the write already waits for every active Machine, so a second release only delays the feature without making any Machine safer.
 
 - **The first Machine to update raises the format at once.**
   Simple, but a Beta Machine would stop every Stable Machine from replicating until the change reached Stable, possibly weeks later.
