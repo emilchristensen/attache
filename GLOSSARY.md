@@ -183,8 +183,8 @@ Things stored before the rule existed stay as they are (ADR 0009).
 _Avoid_: Spam filter, mute rule
 
 **Not for me**:
-The owner's decision that an Inbox item from a Connection should never have been there: it makes a Noise rule at a scope the item offers (this thread, sender, channel, repository, everything of this type) and closes the item and every other open item the rule matches.
-Undo removes the rule and reopens what it closed.
+The owner's decision that an Inbox item from a Connection should never have been there: it makes a Noise rule at a scope the item offers (this thread, sender, channel, repository, everything of this type) and closes the item and every other open item the rule makes noise (one a narrower Signal rule keeps stays open).
+Undo removes the rule and reopens what it closed; a rule the owner has edited since stays, and only that item reopens.
 Unlike Dismiss, which is about one item, it is about everything like it.
 _Avoid_: Hide forever, ignore sender
 
@@ -196,6 +196,7 @@ _Avoid_: AI rule, smart filter
 **Rule learner**:
 The job on the Reader that proposes a wider Noise rule when at least 3 Not for me decisions from different narrower rules in the last 30 days point the same way, such as "Gmail: category is Promotions".
 Its rule waits as a Proposal until the owner applies it, and is written with origin Learned and accepted; it never proposes a Signal rule and learns from nothing but Not for me.
+A waiting rule whose decisions an Undo takes below 3 is withdrawn.
 _Avoid_: Auto-rule, rule suggester
 
 **Signal rule**:

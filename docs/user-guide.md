@@ -787,11 +787,15 @@ Without a model the panel does not offer it.
 
 Add a reason under **Why?** if you like, then press **Not for me**.
 Attache writes a Noise rule note in the Rules area at that scope, or with your words and the drafted conditions, with origin Not for me and your reason, closes the item and every other open item the rule matches, and takes them off the Decision count.
+An open item one of your Signal rules keeps, because that rule is narrower than the new one, stays open.
 The row stays where it was as one line, such as "Not for me: Autumn sale · rule: sender news@shop.example", with **Undo**.
 Undo, or **Reopen** on any item the decision closed in the **Hidden** view, removes the rule note (the Change log records it) and reopens every item that decision closed; what the rule kept out in the meantime comes in again at the next Source refresh.
-The Hidden view keeps an item closed as Not for me, marked **Not for me**, while its source still reports it.
+If you changed the rule's conditions in the Audit since, the rule is yours now: Undo keeps it and reopens only that item.
+An item you reopen stays open until you decide it again, even while another of your Noise rules keeps its source's report of it out.
+The Hidden view keeps an item closed as Not for me, Followed items included, marked **Not for me**, while its source still reports it.
 The decision and the rule note replicate like any other, so the item is closed on every Machine and the Reader applies the rule.
 Not for me waits until every Machine heard from in the last 30 days runs a release that reads rules; until then the Dashboard does not offer it (see [Replication](#replication)).
+With Replication off, rules can be made on this Machine at any time; when you switch Replication on again while another Machine still runs a release that cannot read them, Replication sends nothing and says it is blocked, naming that Machine, until it is updated.
 
 ### Learned rules
 
