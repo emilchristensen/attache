@@ -1,16 +1,15 @@
-import { plural, type RuleKind, type RulePreview, type RuleTyping } from "@attache/contracts";
+import { plural, RULE_BRAIN_FORMAT_WORDS, RULE_NEEDS_MODEL_WORDS, type RuleKind, type RulePreview, type RuleTyping } from "@attache/contracts";
+import { ruleDidWords } from "./rules-audit.ts";
 
 /** What a drafted rule would have done to what this Machine read, e.g. "Would have kept 3 things out of what this Machine read in 7 days." */
 export function previewWords(kind: RuleKind, preview: RulePreview): string {
-  const what = preview.matches === 0 ? "nothing" : plural(preview.matches, "thing");
-  const did = kind === "noise" ? `kept ${what} out` : `brought ${what} forward`;
-  return `Would have ${did} of what this Machine read in ${plural(preview.days, "day")}.`;
+  return `Would have ${ruleDidWords(kind, preview.matches)} of what this Machine read in ${plural(preview.days, "day")}.`;
 }
 
 /** Why a rule cannot be typed here now; null when it can. A missing model is said first: it is the one the owner can fix here. */
 export function typingWords(typing: RuleTyping): string | null {
-  if (!typing.model) return "Typing a rule needs a model. Connect one in Connections.";
-  if (!typing.writable) return "A rule must be readable on every Machine. Update Attache on your other Machines to add one.";
+  if (!typing.model) return RULE_NEEDS_MODEL_WORDS;
+  if (!typing.writable) return RULE_BRAIN_FORMAT_WORDS;
   return null;
 }
 

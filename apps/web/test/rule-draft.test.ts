@@ -17,7 +17,7 @@ describe("typingWords: why a rule cannot be typed here now", () => {
   it.each([
     [{ model: true, writable: true }, null],
     [{ model: false, writable: true }, "Typing a rule needs a model. Connect one in Connections."],
-    [{ model: true, writable: false }, "A rule must be readable on every Machine. Update Attache on your other Machines to add one."],
+    [{ model: true, writable: false }, "A rule must be readable on every Machine. Update Attache on your other Machines, then try again."],
     [{ model: false, writable: false }, "Typing a rule needs a model. Connect one in Connections."],
   ])("%j", (typing, words) => {
     expect(typingWords(typing)).toBe(words);

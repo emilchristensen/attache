@@ -100,6 +100,20 @@ export function ruleField(source: RuleSource, id: string): RuleField | null {
   return RULE_FIELDS[source].find((f) => f.id === id) ?? null;
 }
 
+/** A source's vocabulary as people write it: the fields that take a value, and the flags, written "has" and their label. */
+export function ruleFieldsAndFlags(source: RuleSource): { fields: readonly RuleField[]; flags: readonly RuleField[] } {
+  return { fields: RULE_FIELDS[source].filter((f) => f.value !== "flag"), flags: RULE_FIELDS[source].filter((f) => f.value === "flag") };
+}
+
+/** Why a rule cannot be typed in words here: no model is connected. `POST /rules/draft` and the Audit say it. */
+export const RULE_NEEDS_MODEL_WORDS = "Typing a rule needs a model. Connect one in Connections.";
+
+/**
+ * Why no rule can be made now: a Machine heard from in the last 30 days runs a release that cannot read rules
+ * (ADR 0008). Every route that writes a rule, and the Audit, say it.
+ */
+export const RULE_BRAIN_FORMAT_WORDS = "A rule must be readable on every Machine. Update Attache on your other Machines, then try again.";
+
 /** Whether an operator may be used on a field. */
 export function operatorFits(op: RuleOperator, value: RuleFieldValue): boolean {
   if (value === "flag") return op === "has";

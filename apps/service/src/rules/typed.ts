@@ -1,4 +1,4 @@
-import { conditionsText, conditionsWords, parseConditions, type RuleDraft, type RuleDraftInput, type RuleSaveInput, type RuleSource } from "@attache/contracts";
+import { conditionsText, conditionsWords, parseConditions, RULE_BRAIN_FORMAT_WORDS, RULE_NEEDS_MODEL_WORDS, type RuleDraft, type RuleDraftInput, type RuleSaveInput, type RuleSource } from "@attache/contracts";
 import type { Db } from "../core/db.ts";
 import type { ConnectionRecord } from "../connectors/types.ts";
 import type { MemoryStore } from "../memory/store.ts";
@@ -30,8 +30,6 @@ export interface TypedRuleDeps {
   now: () => Date;
 }
 
-const MODEL_REQUIRED = "Typing a rule needs a model. Connect one in Connections.";
-const BRAIN_FORMAT = "A rule must be readable on every Machine. Update Attache on your other Machines, then try again.";
 
 /** Slack's watched channels, as Connections lists them (channel ids). */
 const watchedChannels = (rec: ConnectionRecord): string[] =>
@@ -58,7 +56,7 @@ export class TypedRules {
   /** `POST /rules/draft`. Throws `TypedRuleError` without a model, and `RuleDraftError` when the words do not make a rule. */
   async draft(input: RuleDraftInput): Promise<RuleDraft> {
     const model = await this.d.model();
-    if (!model) throw new TypedRuleError("model_required", MODEL_REQUIRED);
+    if (!model) throw new TypedRuleError("model_required", RULE_NEEDS_MODEL_WORDS);
     const { source, conditions } = readDraftAnswer(await askForRule(model, input), input.source);
     const rule = { kind: input.kind, source, conditions };
     return {
@@ -73,7 +71,7 @@ export class TypedRules {
 
   /** `POST /rules`: write the confirmed draft as a rule note, origin typed. Answers the note's path. */
   save(input: RuleSaveInput): string {
-    if (!this.d.gate.writable()) throw new TypedRuleError("brain_format", BRAIN_FORMAT);
+    if (!this.d.gate.writable()) throw new TypedRuleError("brain_format", RULE_BRAIN_FORMAT_WORDS);
     const parsed = parseConditions(input.source, input.conditions);
     if (!parsed.ok) throw new TypedRuleError("invalid_request", parsed.message);
     const { relPath } = writeRuleNote(this.d.memory, { words: input.words, kind: input.kind, source: input.source, conditions: parsed.conditions, origin: "typed", reason: input.reason }, "user");

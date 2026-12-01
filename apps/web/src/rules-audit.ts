@@ -1,20 +1,24 @@
-import { plural, RULE_FIELDS, RULE_ORIGIN_WORDS, RULE_SOURCE_LABELS, type MemoryAuditReport, type Rule, type RuleKind, type RuleSource, type RulesAuditView } from "@attache/contracts";
+import { plural, RULE_ORIGIN_WORDS, ruleFieldsAndFlags, RULE_SOURCE_LABELS, type MemoryAuditReport, type Rule, type RuleKind, type RuleSource, type RulesAuditView } from "@attache/contracts";
+
+/**
+ * What a rule did to `matches` things, e.g. "kept 2 things out" or "brought nothing forward": the one wording the
+ * Audit's counts and a draft's preview share.
+ */
+export function ruleDidWords(kind: RuleKind, matches: number): string {
+  const what = matches === 0 ? "nothing" : plural(matches, "thing");
+  return kind === "noise" ? `kept ${what} out` : `brought ${what} forward`;
+}
+
+const capitalized = (s: string) => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
 /** How often a Noise rule kept something out on this Machine, e.g. "Kept 2 things out in 7 days". */
 export function keptOutWords(matches: number, keptDays: number): string {
-  const days = plural(keptDays, "day");
-  return matches === 0 ? `Kept nothing out in ${days}` : `Kept ${plural(matches, "thing")} out in ${days}`;
-}
-
-/** How often a Signal rule brought something forward on this Machine, e.g. "Brought 2 things forward in 7 days". */
-function broughtForwardWords(matches: number, keptDays: number): string {
-  const days = plural(keptDays, "day");
-  return matches === 0 ? `Brought nothing forward in ${days}` : `Brought ${plural(matches, "thing")} forward in ${days}`;
+  return `${capitalized(ruleDidWords("noise", matches))} in ${plural(keptDays, "day")}`;
 }
 
 /** A rule's count as its row says it, and the name of the list it opens: what a Noise rule kept out, or what a Signal rule brought forward. */
 export function matchesWords(kind: RuleKind, matches: number, keptDays: number): { count: string; list: string } {
-  return kind === "noise" ? { count: keptOutWords(matches, keptDays), list: "Kept out" } : { count: broughtForwardWords(matches, keptDays), list: "Brought forward" };
+  return { count: `${capitalized(ruleDidWords(kind, matches))} in ${plural(keptDays, "day")}`, list: kind === "noise" ? "Kept out" : "Brought forward" };
 }
 
 /**
@@ -33,8 +37,9 @@ export function caughtOnWords(view: RulesAuditView): { here: boolean; words: str
  * name, and its flags, which are written "has" and the flag's name with no value.
  */
 export function conditionsHelpWords(source: RuleSource): string {
-  const fields = RULE_FIELDS[source].filter((f) => f.value !== "flag").map((f) => f.label);
-  const flags = RULE_FIELDS[source].filter((f) => f.value === "flag").map((f) => f.label);
+  const vocabulary = ruleFieldsAndFlags(source);
+  const fields = vocabulary.fields.map((f) => f.label);
+  const flags = vocabulary.flags.map((f) => f.label);
   const reads = flags.length === 0 ? fields.join(", ") : `${fields.join(", ")}, and the ${flags.length === 1 ? "flag" : "flags"} ${flags.join(", ")}`;
   const how = flags.length === 0 ? "Put each value in backticks and join" : "Put each value in backticks, write a flag as “has” and its name, and join";
   return `${RULE_SOURCE_LABELS[source]} reads ${reads}. ${how} conditions with “and”; every condition must hold.`;

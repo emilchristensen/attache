@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { isRuleProposalItem, type LearnedRule, type MemorySaveInput, type MemorySaveItem, type ProposalInput, type ProposalItem, type ProposalView } from "@attache/contracts";
+import { isRuleProposalItem, RULE_BRAIN_FORMAT_WORDS, type LearnedRule, type MemorySaveInput, type MemorySaveItem, type ProposalInput, type ProposalItem, type ProposalView } from "@attache/contracts";
 import { tx, type Db } from "../core/db.ts";
 import type { Logger } from "../core/log.ts";
 import type { MachineIdentity } from "../core/machine.ts";
@@ -170,7 +170,7 @@ export class Proposals {
       const proposed = proposalItem(record);
       if (!proposed) throw new HttpError(409, "unreadable_proposal", "This Proposal can no longer be read, so it cannot be applied. Reject it instead.");
       if (isRuleProposalItem(proposed) && !this.deps.rules.writable())
-        throw new HttpError(409, "brain_format", "A rule must be readable on every Machine. Update Attache on your other Machines, then apply it.");
+        throw new HttpError(409, "brain_format", RULE_BRAIN_FORMAT_WORDS);
       const item = withoutPassedReviewDates(proposed, this.deps.memory.today());
       const [step] = checkItems(this.deps.memory, [item]);
       if (step!.action === "update") assertStillCurrent(this.deps.memory, step!.relPath, record.corrections);

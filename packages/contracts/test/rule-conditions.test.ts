@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { conditionsText, parseConditions, type RuleCondition, type RuleSource } from "../src/index.ts";
+import { conditionsText, parseConditions, ruleFieldsAndFlags, type RuleCondition, type RuleSource } from "../src/index.ts";
 
 describe("rule conditions as a rule note writes them", () => {
   const cases: Array<[RuleSource, string, RuleCondition[]]> = [
@@ -55,3 +55,16 @@ describe("rule conditions as a rule note writes them", () => {
     expect(() => conditionsText("gmail", [{ field: "channel", op: "is", value: "x" }])).toThrow(/field/i);
   });
 });
+
+describe("a source's vocabulary as people write it", () => {
+  it.each<[RuleSource, string[], string[]]>([
+    ["gmail", ["thread", "sender", "sender domain", "category", "kind"], []],
+    ["slack", ["thread", "person", "channel", "kind"], ["bot author", "direct message flag"]],
+    ["github", ["item", "author", "repository", "label", "kind"], ["bot author"]],
+  ])("%s: fields that take a value, then flags written with has", (source, fields, flags) => {
+    const v = ruleFieldsAndFlags(source);
+    expect(v.fields.map((f) => f.label)).toEqual(fields);
+    expect(v.flags.map((f) => f.label)).toEqual(flags);
+  });
+});
+

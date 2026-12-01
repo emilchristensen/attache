@@ -1,4 +1,4 @@
-import { conditionsText, isRuleSource, parseConditions, type AttentionItemView, type NotForMeAnswer, type RuleCondition, type RuleSource } from "@attache/contracts";
+import { conditionsText, isRuleSource, parseConditions, RULE_BRAIN_FORMAT_WORDS, type AttentionItemView, type NotForMeAnswer, type RuleCondition, type RuleSource } from "@attache/contracts";
 import { scopesOfRecord } from "../attention/engine.ts";
 import type { Inbox } from "../attention/inbox.ts";
 import type { Logger } from "../core/log.ts";
@@ -36,8 +36,6 @@ export interface NotForMeDeps {
   item: (id: string) => AttentionItemView | null;
 }
 
-const BRAIN_FORMAT_MESSAGE = "Not for me makes a rule every Machine must be able to read. Update Attache on your other Machines, then try again.";
-
 /**
  * Not for me (spec #158): the owner says an item should never have been in the Inbox. It writes a Noise rule note at
  * the scope the owner chose, then closes the item, then every other open item the rule matches, each as Not for me
@@ -62,7 +60,7 @@ export class NotForMe {
     if (!isRuleSource(source)) throw new NotForMeError("invalid_scope", "This item does not offer Not for me.");
     const chosen = input.rule ? ownRule(source, input.rule) : scopesOfRecord(rec).find((s) => s.id === input.scope);
     if (!chosen) throw new NotForMeError("invalid_scope", "This item does not offer that scope for Not for me. Choose one the panel lists.");
-    if (!this.d.gate.writable()) throw new NotForMeError("brain_format", BRAIN_FORMAT_MESSAGE);
+    if (!this.d.gate.writable()) throw new NotForMeError("brain_format", RULE_BRAIN_FORMAT_WORDS);
     // The rule first: if it cannot be written, nothing is closed.
     const note = writeRuleNote(this.d.memory, { words: chosen.title, kind: "noise", source, conditions: chosen.conditions, origin: "not_for_me", reason: input.reason }, "user");
     this.d.rules.reload();

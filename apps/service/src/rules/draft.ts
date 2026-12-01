@@ -1,4 +1,4 @@
-import { isRuleSource, parseConditions, RULE_FIELDS, RULE_SOURCE_LABELS, RULE_SOURCES, type RuleCondition, type RuleDraftInput, type RuleSource } from "@attache/contracts";
+import { isRuleSource, parseConditions, ruleFieldsAndFlags, RULE_SOURCE_LABELS, RULE_SOURCES, type RuleCondition, type RuleDraftInput, type RuleSource } from "@attache/contracts";
 import { GMAIL_CATEGORIES } from "../connectors/gmail.ts";
 import { complete, type ModelProvider } from "../models/providers.ts";
 import { readJsonObject } from "../models/json-answer.ts";
@@ -36,8 +36,9 @@ const SYSTEM = [
 function vocabulary(sources: readonly RuleSource[]): string {
   return sources
     .map((s) => {
-      const fields = RULE_FIELDS[s].filter((f) => f.value !== "flag").map((f) => (f.value === "domain" ? `${f.label} (is, is one of, ends with)` : f.label));
-      const flags = RULE_FIELDS[s].filter((f) => f.value === "flag").map((f) => f.label);
+      const vocabulary = ruleFieldsAndFlags(s);
+      const fields = vocabulary.fields.map((f) => (f.value === "domain" ? `${f.label} (is, is one of, ends with)` : f.label));
+      const flags = vocabulary.flags.map((f) => f.label);
       const values = s === "gmail" ? ` The category is one of ${[...GMAIL_CATEGORIES.values()].join(", ")}.` : "";
       return `- ${RULE_SOURCE_LABELS[s]} (source id "${s}"): fields ${fields.join(", ")}${flags.length ? `; flags ${flags.join(", ")}` : ""}.${values}`;
     })
