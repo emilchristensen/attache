@@ -16,6 +16,16 @@ export const INBOX_VIEWS: ReadonlyArray<{ id: InboxViewId; label: string }> = [
   { id: "hidden", label: "Hidden" },
 ];
 
+/**
+ * The words on the Inbox heading's one View menu button: "View" in the default view with every type, otherwise what
+ * is chosen ("Newest first", "Pending reply", "Group by type · Deadline"). `typeLabel` is the chosen type's word, null
+ * for every type.
+ */
+export function viewMenuWords(view: InboxViewId, typeLabel: string | null): string {
+  const chosen = [view === DEFAULT_PLACE.view ? null : INBOX_VIEWS.find((v) => v.id === view)!.label, typeLabel].filter((w) => w !== null);
+  return chosen.length ? chosen.join(" · ") : "View";
+}
+
 export interface InboxPlace {
   view: InboxViewId;
   type: string;

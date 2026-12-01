@@ -67,7 +67,7 @@ button.menu-item {
 button.menu-item:hover:not(:disabled) {
   background: var(--row-hover);
 }
-/* A choice behind a small button (components/ChoiceMenu.tsx): the Inbox heading's "All types" and "View options". */
+/* Choices behind a small button (components/ChoiceMenu.tsx): the Inbox heading's View menu, the view and the type. */
 .choice-menu {
   position: relative;
   min-width: 0;
@@ -84,6 +84,20 @@ button.menu-item:hover:not(:disabled) {
   width: max-content;
   min-width: 200px;
   max-width: min(320px, calc(100vw - 2 * var(--gutter)));
+}
+/* Each group under its small mono heading; a rule between groups. */
+.choice-menu-group + .choice-menu-group {
+  margin-top: var(--s-1);
+  padding-top: var(--s-1);
+  border-top: 1px solid var(--rule);
+}
+.choice-menu-heading {
+  margin: 0;
+  padding: 6px 10px 2px;
+  font: 600 12px/18px var(--mono);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-2);
 }
 button.choice-menu-item {
   flex-direction: row;

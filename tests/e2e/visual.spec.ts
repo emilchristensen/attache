@@ -303,9 +303,9 @@ test("screens", async ({ browser }) => {
   // Nothing written without review yet: Recently added says so in one line. A fresh load clears the toasts above.
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
-    await page.goto(stack.url);
+    await page.goto(`${stack.url}/brain`);
     await expect(page.getByRole("region", { name: "Recently added" })).toContainText("Nothing was written without your review");
-    await page.getByRole("region", { name: "Recently added" }).screenshot({ path: `test-results/screens/${scheme}-home-recently-added-empty.png` });
+    await page.getByRole("region", { name: "Recently added" }).screenshot({ path: `test-results/screens/${scheme}-library-recently-added-empty.png` });
   }
   // A pending Proposal, so Approvals shows the review list.
   await page.evaluate(async () => {
@@ -333,7 +333,7 @@ test("screens", async ({ browser }) => {
     if (!res.ok) throw new Error(`POST /connections/claude-code/configure failed: ${res.status}`);
   });
   await harnessSave(stack, [{ action: "update", path: "memory/people/priya-shah.md", events: ["Agreed to own the ledger migration"] }], { agent: "claude-code", session: "6f1c2b0e-visual" });
-  // Home's Recently added: a new fact a later save corrected, the correction with its reason, and a note that was reverted.
+  // The Library's Recently added: a new fact a later save corrected, the correction with its reason, and a note that was reverted.
   await harnessSave(stack, [{ action: "update", path: "memory/people/priya-shah.md", facts: [{ subject: "Office", value: "Copenhagen", reason: "joined the billing floor" }] }], { agent: "claude-code", session: "6f1c2b0e-visual" });
   await harnessSave(stack, [{ action: "update", path: "memory/people/priya-shah.md", facts: [{ subject: "Office", value: "Aarhus, from the first of next month while the Copenhagen floor is rebuilt", reason: "moving with the billing team" }] }], { agent: "claude-code", session: "6f1c2b0e-visual" });
   await harnessSave(stack, [{ action: "create", type: "note", title: "Ledger rehearsal checklist", facts: [{ subject: "Owner", value: "Priya Shah" }] }], { agent: "claude-code", session: "6f1c2b0e-visual" });
@@ -371,10 +371,11 @@ test("screens", async ({ browser }) => {
     await page.screenshot({ path: `test-results/screens/${scheme}-brain-note.png` });
     await page.goto(`${stack.url}/brain/recent`);
     await page.getByRole("region", { name: "Recent saves" }).screenshot({ path: `test-results/screens/${scheme}-recent-saves.png` });
-    await page.goto(stack.url);
+    await page.goto(`${stack.url}/brain`);
     await openRecentlyAdded(page);
     await expect(page.getByRole("region", { name: "Recently added" }).getByRole("listitem").first()).toBeVisible();
-    await page.getByRole("region", { name: "Recently added" }).screenshot({ path: `test-results/screens/${scheme}-home-recently-added.png` });
+    await page.getByRole("region", { name: "Recently added" }).screenshot({ path: `test-results/screens/${scheme}-library-recently-added.png` });
+    await page.goto(stack.url);
     // Search the Brain on Home: results under the field as the owner types, then Browse open.
     await page.evaluate(() => document.querySelector(".page")!.scrollTo(0, 0));
     await page.getByRole("combobox", { name: "Search the Brain" }).fill("Priya");
@@ -434,11 +435,12 @@ test("screens", async ({ browser }) => {
   await settled(page);
   await page.screenshot({ path: "test-results/screens/narrow-brain-note.png" });
   await approvalsScreens(page, "narrow");
-  await page.goto(stack.url);
+  await page.goto(`${stack.url}/brain`);
   const recentlyAdded = page.getByRole("region", { name: "Recently added" });
   await openRecentlyAdded(page);
   await expect(recentlyAdded.getByRole("listitem").first()).toBeVisible();
-  await recentlyAdded.screenshot({ path: "test-results/screens/narrow-home-recently-added.png" });
+  await recentlyAdded.screenshot({ path: "test-results/screens/narrow-library-recently-added.png" });
+  await page.goto(stack.url);
   await page.getByRole("combobox", { name: "Search the Brain" }).fill("Priya");
   await expect(page.getByRole("listbox", { name: "Results" }).getByRole("option").first()).toBeVisible();
   await page.evaluate(() => document.querySelector(".page")!.scrollTo(0, 0));

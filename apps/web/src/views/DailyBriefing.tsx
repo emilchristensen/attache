@@ -1,6 +1,6 @@
 import { useId, useState } from "react";
 import { clockTime, dayKey, type BriefingView } from "@attache/contracts";
-import { areaState, BRIEFING_NAME, leadWords, requestedShown, settledKey, staleReadAt, staleReadText, todaysDaily } from "../briefing-area.ts";
+import { areaState, BRIEFING_NAME, dailyFolded, leadWords, requestedShown, settledKey, staleReadAt, staleReadText, todaysDaily } from "../briefing-area.ts";
 import type { HeadsUpClock } from "../heads-up-clock.ts";
 import { useSettledHeadsUps } from "../heads-up-memory.ts";
 import { paintingForDate } from "../paintings.ts";
@@ -62,14 +62,14 @@ function DailyCard({ briefing, timeZone, onGotIt }: { briefing: BriefingView; ti
   );
 }
 
-/** Got it folded the card to one line; the line opens it again. */
-function FoldedBriefing({ briefing, timeZone, onOpen }: { briefing: BriefingView; timeZone: string; onOpen: () => void }) {
+/** The card folded to one line, by Got it or by local midday: the headline and Read briefing. */
+function FoldedBriefing({ briefing }: { briefing: BriefingView }) {
   return (
     <div className="briefing-folded">
-      <button className="ghost" onClick={onOpen}>
-        {leadWords(briefing).headline}
-      </button>
-      <span>Written {clockTime(Date.parse(briefing.createdAt), timeZone)}</span>
+      <p className="briefing-folded-headline">{leadWords(briefing).headline}</p>
+      <Link className="btn small" to={briefingHref(briefing.id)}>
+        Read briefing
+      </Link>
     </div>
   );
 }
@@ -88,21 +88,21 @@ function Writing({ job }: { job: BriefingJob }) {
 }
 
 /**
- * The Daily Briefing area on Home: today's Daily Briefing as the painting card all day, folded to one line by Got it
- * (remembered per briefing in this browser), an away summary or a briefing asked for above it, and the Briefing
- * options. Never an unexplained blank: no briefing yet, one being written, switched off and a failed answer each say so.
+ * The Daily Briefing area on Home: today's Daily Briefing as the painting card until Got it (remembered per briefing in
+ * this browser) or local midday, then one line (`briefing-area.ts` `dailyFolded`); an away summary or a briefing asked
+ * for above it as its card until Got it, and the Briefing options. Never an unexplained blank: no briefing yet, one being written, switched off and a failed answer each say so.
  */
 export function DailyBriefing({ attentionOn, clock }: { attentionOn: boolean; clock: HeadsUpClock }) {
   const headingId = useId();
   const briefings = useBriefings(attentionOn);
   const { job, start } = useBriefingJob(attentionOn);
-  const { settled, settle, unsettle } = useSettledHeadsUps();
+  const { settled, settle } = useSettledHeadsUps();
   const [context, setContext] = useState(false);
   const { busy, run } = useAction();
   const daily = todaysDaily(briefings.data?.daily ?? null, clock.now, clock.timeZone);
   const requested = requestedShown(briefings.data?.requested ?? null, settled, clock.now);
   const latest = briefings.data?.daily ?? briefings.data?.requested ?? null;
-  const state = areaState({ attentionOn, writing: !!job, failed: !!briefings.error, answered: !!briefings.data, daily, folded: !!daily && settled.has(settledKey(daily)) });
+  const state = areaState({ attentionOn, writing: !!job, failed: !!briefings.error, answered: !!briefings.data, daily, folded: !!daily && dailyFolded(daily, settled, clock.now, clock.timeZone) });
   // A later read failed after a good one: what was read stays, and a quiet line says it may be out of date.
   const staleAt = state === "off" ? null : staleReadAt({ failed: !!briefings.error, answeredAt: briefings.answeredAt });
   return (
@@ -135,7 +135,7 @@ export function DailyBriefing({ attentionOn, clock }: { attentionOn: boolean; cl
           </button>
         </div>
       )}
-      {state === "folded" && daily && <FoldedBriefing briefing={daily} timeZone={clock.timeZone} onOpen={() => unsettle(settledKey(daily))} />}
+      {state === "folded" && daily && <FoldedBriefing briefing={daily} />}
       {state === "card" && daily && <DailyCard briefing={daily} timeZone={clock.timeZone} onGotIt={() => settle(settledKey(daily))} />}
       {staleAt !== null && (
         <p className="briefing-stale" role="status" data-briefing-stale>

@@ -19,7 +19,7 @@ export function rowAction(row: Locator, name: "Start working" | "Continue" | "Sn
   return row.locator(".inbox-row-actions").getByRole("button", { name: new RegExp(`^${name}:`) });
 }
 
-/** Opens Home's Recently added line into its changes and waits until it has opened; does nothing when it is already open. */
+/** Opens the Library's Recently added line into its changes and waits until it has opened; does nothing when it is already open. */
 export async function openRecentlyAdded(page: Page): Promise<void> {
   const details = page.getByRole("region", { name: "Recently added" }).locator("details");
   await details.waitFor({ timeout: 15_000 });
@@ -28,29 +28,28 @@ export async function openRecentlyAdded(page: Page): Promise<void> {
   await details.locator(".disclosure-chevron").evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
 }
 
-/** The Inbox heading's "View options" menu button, whatever view it shows. */
-export const viewMenu = (page: Page): Locator => page.locator("#inbox .inbox-tools").getByRole("button", { name: /^View options/ });
+/** The Inbox heading's one View menu button, whatever it shows ("View", "Newest first · Pending reply"). */
+export const viewMenu = (page: Page): Locator => page.locator("#inbox .inbox-tools").getByRole("button", { name: /^View/ });
 
-/** Picks one of the Inbox views from "View options": "Priority order", "Newest first", "Group by type" or "Hidden". */
+/** One group of the open View menu: "View" or "Type". */
+const menuGroup = (page: Page, name: "View" | "Type"): Locator => page.locator("#inbox .choice-menu-pop").getByRole("group", { name, exact: true });
+
+/** Picks one of the Inbox views from the View menu: "Priority order", "Newest first", "Group by type" or "Hidden". */
 export async function inboxView(page: Page, label: string): Promise<void> {
   await viewMenu(page).click();
-  await page.locator("#inbox").getByRole("group", { name: "View options" }).getByRole("button", { name: label, exact: true }).click();
+  await menuGroup(page, "View").getByRole("button", { name: label, exact: true }).click();
 }
-
-/** The Inbox heading's "All types" menu button, whatever type it shows. */
-export const typeMenu = (page: Page): Locator => page.locator("#inbox .inbox-tools").getByRole("button", { name: /^Type:/ });
 
 /** The type choices as "All types 7", "Pending reply 1": each word with how many rows it lists. Leaves the menu closed. */
 export async function typeChoices(page: Page): Promise<string[]> {
-  await typeMenu(page).click();
-  const choices = page.locator("#inbox").getByRole("group", { name: "Type" }).getByRole("button");
-  const texts = await choices.allTextContents();
+  await viewMenu(page).click();
+  const texts = await menuGroup(page, "Type").getByRole("button").allTextContents();
   await page.keyboard.press("Escape");
   return texts;
 }
 
-/** Picks a type from "All types" by its word ("Pending reply"), or every type with "All types". */
+/** Picks a type from the View menu by its word ("Pending reply"), or every type with "All types". */
 export async function inboxType(page: Page, word: string): Promise<void> {
-  await typeMenu(page).click();
-  await page.locator("#inbox").getByRole("group", { name: "Type" }).getByRole("button", { name: new RegExp(`^${word} \\d+$`) }).click();
+  await viewMenu(page).click();
+  await menuGroup(page, "Type").getByRole("button", { name: new RegExp(`^${word} \\d+$`) }).click();
 }

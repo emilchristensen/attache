@@ -7,7 +7,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import { api, JourneyBrowser, nextFrames, settled } from "./browser.ts";
 import { buildAll, harnessSave, startStack, type Stack } from "./stack.ts";
-import { completeRows, routeSignIn } from "./home-fold.ts";
+import { completeForYouNow, routeSignIn } from "./home-fold.ts";
 import { openRow, rowAction } from "./inbox.ts";
 import { area, clock, inboxRowFor, meetingHeadsUp, needYou, openPrep, rowFor, SELF, setCalendar as setFixtureCalendar, type Meeting } from "./meetings.ts";
 
@@ -88,11 +88,9 @@ test("upcoming: 15 minutes before the start its prep is in For you now and stays
   await page.reload();
   const entry = meetingHeadsUp(page, "Pilot handover");
   await expect(entry.locator(".inbox-source")).toContainText(/Starts in (9|10|11) min, prep not read/);
-  // The Inbox lists it too, marked as suggested, and it is still one decision: the count is unchanged and the count
-  // line has no meetings above.
+  // The Inbox lists it too, marked as suggested, and it is still one decision: the count is unchanged.
   await expect(rowFor(page, "handover")).toContainText("Suggested now");
   await expect(needYou(page)).toHaveText(counted!);
-  await expect(page.locator("#inbox .count-line", { hasText: "above" })).toHaveCount(0);
   // Open prep: the interval, the attendees, and no related notes yet, said in words rather than an empty row.
   const [from, to] = [await clock(page, times.handover!.start), await clock(page, times.handover!.end)];
   await rowAction(entry, "Start working").click();
@@ -212,7 +210,7 @@ test("related notes: the newest briefing's notes for the meeting, labelled with 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("in progress: For you now says the meeting started, Your day offers Join, no Not now anywhere, and the first Inbox row is whole with a sign-in problem", async () => {
+test("in progress: For you now says the meeting started, Your day offers Join, no Not now anywhere, and both meetings are whole above the fold with a sign-in problem", async () => {
   const page = await journeys.open("/");
   await page.setViewportSize({ width: 1280, height: 800 });
   await setCalendar(page, [
@@ -235,12 +233,13 @@ test("in progress: For you now says the meeting started, Your day offers Join, n
   // Snooze is the one way to put something off.
   await expect(page.getByRole("button", { name: /Not now/ })).toHaveCount(0);
   await rowFor(page, "handover").locator("[data-row-toggle]").click();
-  // The fold: with both meetings in For you now and one sign-in problem in the banner, the first Inbox row is whole.
+  // The fold: with one sign-in problem in the banner, both meetings show whole in For you now above the fold (the
+  // Inbox follows them in Home's one column).
   await routeSignIn(page);
   await page.reload();
   await expect(page.locator('[data-connection-banner][data-state="sign_in"]')).toBeVisible();
   await expect(meetingHeadsUp(page, "Billing triage")).toBeVisible();
-  expect(await completeRows(page), "complete Inbox rows during overlapping meetings").toBeGreaterThanOrEqual(1);
+  expect(await completeForYouNow(page), "complete For you now entries during overlapping meetings").toBeGreaterThanOrEqual(2);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 

@@ -10,9 +10,9 @@ const NOTHING = `Nothing was written without your review in the last ${UNREVIEWE
 
 /**
  * Every change written to the Brain without the owner reviewing it in the last 7 days (ADR 0004): auto-accepted
- * saves and Consolidation's changes, newest first, each with its source and a one-click revert. Home shows it as one
- * line closing the Inbox area that opens in place; nothing there asks for a decision, so it stays closed until the owner
- * looks. Older entries drop off on their own, so there is nothing to mark as seen. A failed request says so with
+ * saves and Consolidation's changes, newest first, each with its source and a one-click revert. The Library shows it as
+ * one line over its collections that opens in place, beside the notes the changes touched; nothing there asks for a
+ * decision, so it stays closed until the owner looks. Older entries drop off on their own, so there is nothing to mark as seen. A failed request says so with
  * Retry (and keeps the entries it had), never "nothing".
  */
 export function RecentlyAdded() {
@@ -21,7 +21,7 @@ export function RecentlyAdded() {
   const { shown, toggle } = useCollapsedList(changes);
   const expires = firstExpiry(changes);
   const { reload } = res;
-  // Home may stay open for days: reload when the oldest entry leaves the window, so it drops off on its own.
+  // The Library may stay open for days: reload when the oldest entry leaves the window, so it drops off on its own.
   useEffect(() => {
     if (expires === null) return;
     const timer = window.setTimeout(reload, Math.max(0, expires - Date.now()));
@@ -35,7 +35,7 @@ export function RecentlyAdded() {
         <Disclosure title="Recently added" meta={`${plural(changes.length, "change")} written without your review in the last ${UNREVIEWED_DAYS} days`}>
           <ul className="recent-changes">
             {shown.map((c) => (
-              <ChangeRow key={c.id} c={c} onReverted={res.reload} home />
+              <ChangeRow key={c.id} c={c} onReverted={res.reload} unreviewed />
             ))}
           </ul>
           {toggle}

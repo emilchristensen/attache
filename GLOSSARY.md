@@ -265,7 +265,7 @@ _Avoid_: Occupant, nudge
 **For you now**:
 The area on Home that curates open Inbox items by urgency: meeting prep, a reply nearly late, something due today, then a Daily Briefing pick.
 It shows at most five entries, each with its reason, while every open item stays listed in the Inbox with a Suggested now tag when it is also curated.
-It shares a row with the Inbox at one third on desktop and one half on tablet, and takes a full row before Your day on a phone.
+Home draws it in its one column, after Your day and above the Inbox, at every width.
 With the Adaptive For you now feature on, the service works the list out and the Dashboard draws its answer; off, or when that answer fails, the Dashboard works it out itself by the same rules.
 _Avoid_: Proactive area
 
@@ -273,11 +273,11 @@ _Avoid_: Proactive area
 The ruled band on Home that shows today's calendar meetings in the browser's current time zone, using the last events the Google Calendar Connection read, which reaches back to the start of today.
 All-day events sit on one line above the meetings and never count as a meeting in progress.
 It is a schedule, not an Inbox item, so it never adds to the Decision count.
-Home places it after the Daily Briefing; the phone arrangement moves it between For you now and the Inbox.
+Home draws it after the Daily Briefing and before For you now, in one column at every width.
 
 **Briefing**:
 A short summary Attache writes of what changed, what needs the owner and what is prepared: the daily briefing on a schedule, or an Away summary or a briefing the owner asked for.
-The Daily Briefing stays on Home for its day; one the owner asked for stays for four hours.
+The Daily Briefing stays on Home for its day, as its card until Got it or local midday and then as one line; one the owner asked for stays as its card until Got it, for at most four hours.
 _Avoid_: Digest
 
 **Decision count**:
@@ -291,9 +291,8 @@ _Avoid_: unread count, badge count
 **Open item**:
 An Inbox item in the open state, whether or not its Draft waits.
 Open items and the Decision count differ by the items whose Draft waits in Approvals, so the Dashboard says "need you" only of decisions.
-The count line under the Inbox heading relates the two when they differ.
 
 **Recently added**:
-The line under Home's Inbox that opens into every change written to the Brain without the owner's review in the last 7 days: saves a Harness wrote with auto-accept on, and Consolidation's changes, each with Revert where allowed.
+The line over the Library's collections that opens into every change written to the Brain without the owner's review in the last 7 days: saves a Harness wrote with auto-accept on, and Consolidation's changes, each with Revert where allowed.
 Nothing there is a decision, so it never counts toward the Decision count.
 _Avoid_: Unread item

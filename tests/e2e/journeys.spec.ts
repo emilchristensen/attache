@@ -17,7 +17,7 @@ import { connection, openConnection } from "./connections.ts";
 import { approvalRow, approvalRowById, draftsGroup, openApprovalRow, proposalsGroup } from "./approvals.ts";
 import { buildAll, endApproval, harnessSave, startStack, type Stack } from "./stack.ts";
 import { lineStarts } from "./layout.ts";
-import { inboxRow, inboxView, openRow } from "./inbox.ts";
+import { inboxRow, inboxView, openRow, viewMenu } from "./inbox.ts";
 import { findParenthesisedPlurals } from "../../scripts/check-docs/plurals.mjs";
 
 const VENDOR = "memory/decisions/email-vendor.md";
@@ -391,7 +391,7 @@ test("look: focus rings, control edges and healthy states, measured on the surfa
     if ((await first.locator("[data-row-toggle]").getAttribute("aria-expanded")) !== "true") await first.locator("[data-row-toggle]").press("Enter");
     // The opened row's decisions are outlined icon actions; the collapsed row's own icons are quiet until hovered.
     const onCard = first.locator(".inbox-actions").getByRole("button", { name: /^Done:/ });
-    const onCanvas = page.locator("#inbox").getByRole("button", { name: /^View options/ });
+    const onCanvas = viewMenu(page);
     const onQuiet = page.getByRole("region", { name: "The Daily Briefing" }).getByRole("button", { name: "Briefing options" });
     // Control edges: a secondary button on a card and on the canvas.
     for (const control of [onCard, onQuiet, onCanvas]) {
@@ -484,22 +484,17 @@ test("drafts: a rejected draft frees its item to be drafted again and stays list
   const page = await journeys.open("/");
   const pr = inboxRow(page, "Add checkout retry");
   await openRow(pr);
-  // Home's decision count sits beside the Inbox heading; with no Draft waiting every row below is a decision here.
+  // Home's decision count sits beside the Inbox heading.
   const needYou = page.locator("[data-need-you]");
-  const countLine = page.locator(".count-line");
   await expect(needYou).toHaveText(/^\d+ needs? you here$/);
-  await expect(countLine).toHaveCount(0);
   const before = Number((await needYou.textContent())!.match(/\d+/)![0]);
   await pr.getByRole("button", { name: "Prepare draft" }).click();
   await expect(pr.getByRole("button", { name: "View draft" })).toBeVisible({ timeout: 30_000 });
-  // The item's decision is now its Draft's, counted once, in Approvals; the line relates the rows to the decisions.
+  // The item's decision is now its Draft's, counted once, in Approvals: the heading counts one fewer here.
   await expect(needYou).toHaveText(new RegExp(`^${before - 1} needs? you here$`));
-  await expect(countLine).toHaveText(new RegExp(`^${before - 1} items? below needs? you · 1 Draft in Approvals$`));
-  // The line speaks of the open rows, so it leaves with them when the dismissed and snoozed ones show instead.
   await inboxView(page, "Hidden");
-  await expect(countLine).toHaveText("Snoozed and dismissed items. Reopen one to bring it back.");
+  await expect(page.locator("#inbox .inbox-hidden-note")).toHaveText("Snoozed and dismissed items. Reopen one to bring it back.");
   await inboxView(page, "Priority order");
-  await expect(countLine).toHaveText(/Draft in Approvals$/);
   // The row stays in the list with its Draft's state and View draft.
   await expect(pr).toContainText("Draft waiting");
   await openRow(pr);
@@ -527,7 +522,6 @@ test("drafts: a rejected draft frees its item to be drafted again and stays list
   await expect(pr.getByRole("button", { name: "View draft" })).toHaveCount(0);
   // The rejected Draft is finished, so the item is a decision on Home again.
   await expect(needYou).toHaveText(new RegExp(`^${before} needs? you here$`));
-  await expect(countLine).toHaveCount(0);
   // Finished lists it with its outcome; it opens in place and leads to its own page.
   await page.goto(`${stack.url}/approvals`);
   await page.getByRole("tab", { name: "Finished" }).click();

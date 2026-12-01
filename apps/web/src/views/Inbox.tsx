@@ -3,19 +3,19 @@ import { plural, type AttentionItemView } from "@attache/contracts";
 import { useResource } from "../live.ts";
 import { Empty, Link, Loading, TurnOnInSettings } from "../components/ui.tsx";
 import { GroupFailure } from "../components/GroupFailure.tsx";
-import { ChoiceMenu } from "../components/ChoiceMenu.tsx";
+import { choiceGroup, ChoiceMenu } from "../components/ChoiceMenu.tsx";
 import { Logo } from "../components/Logo.tsx";
 import type { ConnectionsStatus } from "../connection-status.ts";
 import { emptyInbox, inboxReach, type EmptyInbox } from "../inbox-empty.ts";
 import { approvalsHref } from "../routes.ts";
 import { anchorOf, useReturnToAnchor } from "./inbox-return.ts";
-import { homeLine } from "../count.ts";
 import { useSignals } from "../nav-signals.ts";
 import { AttentionDot } from "../components/AttentionDot.tsx";
 import type { HeadsUpClock } from "../heads-up-clock.ts";
-import { ALL_TYPES, groupRows, listedNow, PAGE_SIZE, pageLabel, revealRow, typeOptions, withType } from "../inbox-view.ts";
+import { ALL_TYPES, groupRows, listedNow, PAGE_SIZE, pageLabel, revealRow, showNewLine, typeOptions, withType } from "../inbox-view.ts";
+import { useHold } from "../hold.ts";
 import { snoozeChoices } from "../inbox-rows.ts";
-import { DEFAULT_PLACE, INBOX_VIEWS, useInboxPlace, type InboxViewId } from "../inbox-place.ts";
+import { INBOX_VIEWS, useInboxPlace, viewMenuWords, type InboxViewId } from "../inbox-place.ts";
 import { moveAmongRows, useRowKeys, type RowKey } from "../shortcuts.ts";
 import { DecidedRow, InboxRow, type RowActions, type RowDecision } from "./InboxRow.tsx";
 import { useInboxList, type ListEntry } from "./inbox-list.ts";
@@ -51,66 +51,60 @@ const KEY_DECISION: Readonly<Partial<Record<RowKey, RowDecision>>> = { start: "s
 
 /**
  * The Inbox heading with Home's decision count beside it ("4 need you here"), while the navigation leaves Home's
- * number out, the line that relates the rows to the decisions when they differ, and the view controls. Neither the
- * number nor the line shows while the open list failed (`failed`).
+ * number out, and the View menu. The number does not show while the open list failed (`failed`).
  */
-function InboxHeading({ id, children, open, failed = false }: { id: string; children?: ReactNode; open: boolean; failed?: boolean }) {
+function InboxHeading({ id, children, failed = false }: { id: string; children?: ReactNode; failed?: boolean }) {
   const signals = useSignals();
   const home = signals.count.home;
   // While the open list itself failed the heading makes no claim beside it; the total stays in the shell.
   const needYou = home.count > 0 && !failed ? `${home.exact ? "" : "At least "}${home.count} ${home.count === 1 && home.exact ? "needs" : "need"} you here` : null;
-  const line = open && !failed ? homeLine(signals.inbox, home) : null;
   return (
-    <>
-      <div className="inbox-head">
-        <div className="inbox-title">
-          <h2 className="heading-section" id={id}>
-            Inbox
-          </h2>
-          {needYou && (
-            <span className="need-you" data-need-you>
-              <AttentionDot decorative />
-              {needYou}
-            </span>
-          )}
-        </div>
-        {children}
+    <div className="inbox-head">
+      <div className="inbox-title">
+        <h2 className="heading-section" id={id}>
+          Inbox
+        </h2>
+        {needYou && (
+          <span className="need-you" data-need-you>
+            <AttentionDot decorative />
+            {needYou}
+          </span>
+        )}
       </div>
-      {line && <p className="count-line">{line}</p>}
-    </>
+      {children}
+    </div>
   );
 }
 
-interface ToolsProps {
-  /** The rows the type picker counts; null before the first answer and after a failed one. */
+interface ViewMenuProps {
+  /** The rows the type choices count; null before the first answer and after a failed one. */
   items: readonly AttentionItemView[] | null;
   type: string;
   view: InboxViewId;
-  arrivals: number;
-  /** The visible range (or the count under Group by type), which fills Show new items' place on a narrow window while nothing waits. */
-  range: string;
   onType: (type: string) => void;
   onView: (view: InboxViewId) => void;
-  onShowNew: () => void;
 }
 
-/** The view controls: Show new items in a place kept for it, then the "All types" and "View options" menus. */
-function InboxTools({ items, type, view, arrivals, range, onType, onView, onShowNew }: ToolsProps) {
+/** The one View menu: the view choice, then the type filter while there are rows to count. */
+function ViewMenu({ items, type, view, onType, onView }: ViewMenuProps) {
   // Nothing to count (no answer yet, a failed one, or an empty list with no type chosen): no "All types (0)".
   const options = useMemo(() => (items && (items.length > 0 || type !== ALL_TYPES) ? typeOptions(items, type) : null), [items, type]);
+  const groups = [choiceGroup({ name: "View", choices: INBOX_VIEWS, chosen: view, onChoose: onView }), ...(options ? [choiceGroup({ name: "Type", choices: options, chosen: type, onChoose: onType })] : [])];
+  const typeLabel = type === ALL_TYPES ? null : (options?.find((o) => o.id === type)?.label ?? null);
   return (
     <div className="inbox-tools">
-      {arrivals === 0 && (
-        <span className="inbox-tools-range" aria-hidden>
-          {range}
-        </span>
-      )}
-      <button className="inbox-show-new" data-show-new data-waiting={arrivals > 0 || undefined} disabled={arrivals === 0} aria-hidden={arrivals === 0 || undefined} tabIndex={arrivals === 0 ? -1 : undefined} onClick={onShowNew}>
-        Show {plural(arrivals, "new item")}
-      </button>
-      {options && <ChoiceMenu name="Type" shown={options.find((o) => o.id === type)!.label} choices={options} chosen={type} onChoose={onType} />}
-      <ChoiceMenu name="View options" shown={view === DEFAULT_PLACE.view ? "View options" : INBOX_VIEWS.find((v) => v.id === view)!.label} choices={INBOX_VIEWS} chosen={view} onChoose={onView} />
+      <ChoiceMenu name="View" shown={viewMenuWords(view, typeLabel)} groups={groups} />
     </div>
+  );
+}
+
+/** "Show 3 new items": a line under the heading, drawn while `shown` (`inbox-view.ts` `showNewLine`). */
+function ShowNew({ shown, arrivals, onShowNew }: { shown: boolean; arrivals: number; onShowNew: () => void }) {
+  if (!shown || arrivals === 0) return null;
+  return (
+    <button className="inbox-show-new" data-show-new onClick={onShowNew}>
+      Show {plural(arrivals, "new item")}
+    </button>
   );
 }
 
@@ -183,10 +177,9 @@ function useInboxKeys(live: readonly AttentionItemView[] | null, actions: RowAct
  * shows as a failure row with Retry, never as an empty list: on first load alone, after a good load above the rows it
  * keeps and their time. `suggested` holds the items For you now shows: their rows carry "Suggested now". Meeting prep
  * whose meeting has ended leaves at that instant, until the service resolves it. `clock` is Home's, shared with For
- * you now, so a meeting leaves both at the same instant. `after` closes the area (Home's Recently added), whatever
- * state the list is in.
+ * you now, so a meeting leaves both at the same instant.
  */
-export function Inbox({ attentionOn, draftsOn, connections, suggested, clock, after }: { attentionOn: boolean | null; draftsOn: boolean; connections: ConnectionsStatus; suggested: ReadonlySet<string>; clock: HeadsUpClock; after?: ReactNode }) {
+export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: { attentionOn: boolean | null; draftsOn: boolean; connections: ConnectionsStatus; suggested: ReadonlySet<string>; clock: HeadsUpClock }) {
   const [place, setPlace] = useInboxPlace();
   const [said, setSaid] = useState("");
   const heading = useId();
@@ -210,8 +203,6 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock, af
   const expanded = useMemo(() => new Set(place.expanded), [place.expanded]);
   const grouped = place.view === "grouped" ? groupRows(typed.map((e) => e.item), expanded, null) : null;
   const shown = grouped ? typed : typed.slice(0, place.shown);
-  // The range counts items listed here: a row standing in for a meeting that moved up is not one.
-  const listedCount = (entries: readonly ListEntry[]) => entries.length;
 
   // A decision moves an item between the open list and Hidden, so both are asked again.
   const reloadOpen = open.reload;
@@ -239,8 +230,14 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock, af
   const openRow = useCallback((id: string) => setPlace({ openId: id }), [setPlace]);
   useInboxKeys(live, actions, place.openId, openRow);
 
+  // The line waits to appear, and to go, while the pointer or focus holds the Inbox and it has rows to move.
+  const { held, holdProps } = useHold("data-item-id");
+  const [lineShown, setLineShown] = useState(false);
+  const lineNow = showNewLine(lineShown, arrivals.length, held && list.entries.length > 0);
+  if (lineNow !== lineShown) setLineShown(lineNow);
   const showNew = () => {
     const first = arrivals[0]?.id;
+    setLineShown(false);
     setSaid(`${plural(arrivals.length, "new item")} added.`);
     list.showNew();
     if (first) focusAfter(first, "row");
@@ -262,15 +259,14 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock, af
   if (attentionOn === null)
     return (
       <section id="inbox" className="inbox" aria-labelledby={heading}>
-        <InboxHeading id={heading} open={false} />
+        <InboxHeading id={heading} />
         <Loading label="Loading the Inbox" />
-        {after}
       </section>
     );
   if (!attentionOn)
     return (
       <section id="inbox" className="inbox" aria-labelledby={heading}>
-        <InboxHeading id={heading} open={false} />
+        <InboxHeading id={heading} />
         <div className="inbox-empty" data-inbox-empty="off" role="status">
           <div className="inbox-empty-words">
             <p className="inbox-empty-title">Attention and briefings is off.</p>
@@ -278,30 +274,27 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock, af
             <TurnOnInSettings />
           </div>
         </div>
-        {after}
       </section>
     );
 
   return (
-    <section ref={section} id="inbox" className="inbox" aria-labelledby={heading}>
-      <InboxHeading id={heading} open={!hiddenView} failed={!hiddenView && failure !== null}>
-        <InboxTools
+    <section ref={section} id="inbox" className="inbox" aria-labelledby={heading} {...holdProps}>
+      <InboxHeading id={heading} failed={!hiddenView && failure !== null}>
+        <ViewMenu
           items={live}
           type={place.type}
           view={place.view}
-          arrivals={arrivals.length}
-          range={grouped ? plural(listedCount(typed), "item") : listedCount(typed) > 0 ? pageLabel(listedCount(shown), listedCount(typed)) : ""}
           onType={(type) => setPlace({ type, shown: PAGE_SIZE })}
           onView={(view) => {
             setPlace({ view, shown: PAGE_SIZE, openId: null, expanded: [] });
           }}
-          onShowNew={showNew}
         />
       </InboxHeading>
+      <ShowNew shown={lineNow} arrivals={arrivals.length} onShowNew={showNew} />
       <p className="sr-only" role="status">
-        {arrivals.length ? `${plural(arrivals.length, "new item")} waiting. Show new items adds them.` : said}
+        {arrivals.length ? `${plural(arrivals.length, "new item")} waiting.${lineNow ? " Show new items adds them." : ""}` : said}
       </p>
-      {hiddenView && <p className="count-line">Snoozed and dismissed items. Reopen one to bring it back.</p>}
+      {hiddenView && <p className="inbox-hidden-note">Snoozed and dismissed items. Reopen one to bring it back.</p>}
       {failure && <GroupFailure what={hiddenView ? "Hidden items" : "The Inbox"} error={failure} answeredAt={source.answeredAt} retry={source.reload} retained={live !== null} />}
       {!failure && ((source.loading && !source.data) || (live && !hiddenView && list.entries.length === 0 && arrivals.length === 0 && !empty)) && <Loading label="Loading the Inbox" />}
       {!failure && live && list.entries.length === 0 && arrivals.length > 0 && <p className="inbox-none">New items arrived. Show new items adds them.</p>}
@@ -326,12 +319,11 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock, af
       {!grouped && typed.length > 0 && (
         <div className="inbox-more">
           <span className="inbox-range" data-range>
-            {pageLabel(listedCount(shown), listedCount(typed))}
+            {pageLabel(shown.length, typed.length)}
           </span>
           {shown.length < typed.length && <button onClick={() => setPlace({ shown: place.shown + PAGE_SIZE })}>Load more</button>}
         </div>
       )}
-      {after}
     </section>
   );
 }
