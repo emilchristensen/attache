@@ -34,7 +34,9 @@ export interface BrainFormatSupport {
  *   decision to the same format; a release reads format 2 only once it reads both.
  *
  * This release learns to read format 2 and still writes format 1 (ADR 0008's first step): it applies rule notes it
- * finds and writes none from the Dashboard. The release that writes format 2 makes Not for me and typed rules.
+ * finds and writes no new one from the Dashboard; the Audit may narrow or remove a rule note already in the Brain,
+ * which adds nothing a Machine on format 1 could not hold. The release that writes format 2 makes Not for me and
+ * typed rules.
  */
 export const RELEASE_BRAIN_FORMAT: BrainFormatSupport = Object.freeze({ reads: 2, writes: 1 });
 /** The newest Brain format this release can read, as its Machine record says. */

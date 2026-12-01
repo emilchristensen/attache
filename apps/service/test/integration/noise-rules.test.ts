@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RulesAuditView } from "@attache/contracts";
 import { startTestService, type TestService } from "./harness.ts";
+import { gmailIntake } from "./gmail-intake.ts";
 import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-server.ts";
 import { installScenarios, type ScenarioState } from "../fixtures/scenarios.ts";
 import { useFakeClaude } from "../fixtures/claude-connectors.ts";
@@ -19,6 +20,7 @@ let svc: TestService;
 let fx: FixtureServer;
 let scenario: ScenarioState;
 let clock: ManualClock;
+let gmail: ReturnType<typeof gmailIntake>;
 
 beforeAll(async () => {
   fx = await startFixtureServer();
@@ -26,46 +28,27 @@ beforeAll(async () => {
   useFakeClaude(fx.url);
   clock = new ManualClock();
   svc = await startTestService({ clock });
+  gmail = gmailIntake(svc, scenario, clock);
   await svc.post("/setup/identity", { name: "Alex", email: "alex@example.com", confirm: true });
   const r = await svc.post("/connections/gmail/configure", { method: "claude-ai", fields: {} });
   expect(r.test).toMatchObject({ ok: true });
-  await idle();
+  await gmail.idle();
 });
 afterAll(async () => {
   await svc.stop();
   await fx.close();
 });
 
-/** Waits until no job runs, such as the first Source refresh that connecting starts. */
-async function idle() {
-  for (;;) {
-    const busy = ((await svc.get("/jobs")) as Array<{ id: string; status: string }>).find((j) => j.status === "queued" || j.status === "running");
-    if (!busy) return;
-    await svc.waitJob(busy.id);
-  }
-}
-
-async function refreshGmail() {
-  await idle();
-  const { job } = await svc.post("/connections/gmail/refresh");
-  expect((await svc.waitJob(job.id)).job.status).toBe("succeeded");
-}
-
+const refreshGmail = () => gmail.refresh();
 const audit = () => svc.get<RulesAuditView>("/audit/rules");
 const observations = async () => (await svc.get("/connections/gmail/disconnect-preview")).observations as number;
-const openTitles = async () => ((await svc.get("/attention")).items as Array<{ title: string }>).map((i) => i.title);
+const openTitles = () => gmail.openTitles();
 const evidenceHits = async (q: string) => ((await svc.get(`/memory/search?q=${encodeURIComponent(q)}&area=evidence`)).hits as Array<{ relPath: string }>).map((h) => h.relPath);
 
-/** Today's Gmail snapshot on this Machine, as the evidence folder holds it. */
-function snapshots(): Map<string, string> {
-  const dir = join(svc.dataDir, "evidence/connectors/gmail");
-  return new Map(readdirSync(dir).map((f) => [f.slice(0, 10), readFileSync(join(dir, f), "utf8")] as const));
-}
+const snapshots = () => gmail.snapshots();
 const dayOf = (d: Date) => d.toISOString().slice(0, 10);
 
-function addThread(id: string, from: string, subject: string, labels: string[] = []) {
-  scenario.gmail.threads.set(id, [{ id: `${id}m1`, from, subject, labels: ["INBOX", "UNREAD", "IMPORTANT", ...labels], at: clock.now().getTime() - HOUR }]);
-}
+const addThread = (id: string, from: string, subject: string, labels: string[] = []) => gmail.addThread(id, from, subject, labels);
 
 describe("Noise rules at intake", () => {
   it("an observation stored before the rule existed is marked removed on the next complete read, and its evidence stays", async () => {

@@ -11,7 +11,7 @@ export interface MemoryChange {
   /** Insertion order: a later change has a higher number, even within one millisecond. */
   seq: number;
   docRelPath: string;
-  change: "create" | "correct" | "append" | "proposal" | "delete";
+  change: "create" | "correct" | "retitle" | "append" | "proposal" | "delete";
   subject: string | null;
   beforeValue: string | null;
   afterValue: string | null;
