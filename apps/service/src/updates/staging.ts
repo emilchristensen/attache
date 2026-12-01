@@ -34,12 +34,12 @@ export interface StageInput {
 }
 
 /**
- * A staged release as it was found: its folder's name, and which folder that was (`null` when it could not be told),
- * so a release staged again under the same name since is never taken for it.
+ * A staged release as it was found: its folder's name, and which folder that was, so a release staged again under the
+ * same name since is never taken for it.
  */
 export interface StagedRelease {
   name: string;
-  id: string | null;
+  id: string;
 }
 
 /** A staged release that could not be removed, and why (`EBUSY` or `EPERM` while a Windows installer still holds it). */
@@ -84,7 +84,7 @@ export function removeStaged(stateDir: string, releases: readonly StagedRelease[
   for (const release of releases) {
     const folder = join(root, release.name);
     try {
-      if (release.id !== null && folderId(folder) !== release.id) continue;
+      if (folderId(folder) !== release.id) continue;
       rmSync(folder, { recursive: true, force: true });
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code ?? "unknown";

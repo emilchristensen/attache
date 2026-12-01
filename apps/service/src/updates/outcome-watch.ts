@@ -68,7 +68,7 @@ export class OutcomeWatch {
       // Marking is idempotent, so every start does it: one that stopped right after reading the outcome still marks it.
       const bad = outcome.outcome === "updated" ? null : this.markBad(outcome);
       notifyRollbackOnce({ stateDir: this.deps.stateDir, notify: this.deps.notify, now: this.deps.clock.now() }, outcome);
-      this.clearStaged(outcome.to);
+      this.clearStaged();
       this.deps.settled({ lastUpdate: lastUpdateOf(outcome, request), bad });
       return;
     }
@@ -112,14 +112,14 @@ export class OutcomeWatch {
   }
 
   /**
-   * Remove the releases staged now, `installed` among them; one still in use is tried again until it is gone. A
-   * removal already waiting takes these on too, and tries again at once when there are new ones.
+   * Remove the releases staged now; one still in use is tried again until it is gone. A removal already waiting takes
+   * these on too, and tries again at once when there are new ones.
    */
-  private clearStaged(installed: string): void {
-    const found = this.stagedNow(installed);
+  private clearStaged(): void {
+    const found = this.stagedNow();
     const prev = this.clearing;
     const known = prev?.releases ?? [];
-    const added = found.filter((r) => !known.some((k) => k.name === r.name && (k.id === r.id || k.id === null || r.id === null)));
+    const added = found.filter((r) => !known.some((k) => k.name === r.name && k.id === r.id));
     this.clearing = {
       releases: [...known, ...added],
       attempt: prev && !added.length ? prev.attempt : 0,
@@ -131,16 +131,15 @@ export class OutcomeWatch {
   }
 
   /**
-   * The releases staged now. When the staging folder cannot be listed, only the release the installer ran from: it is
-   * never staged again, being installed now or marked bad, so removing it by name can never take a later download.
+   * The releases staged now. None when the staging folder cannot be listed: a release known only by its name could be
+   * one staged again since, so they are left for the next download or start, which clear the folder too.
    */
-  private stagedNow(installed: string): StagedRelease[] {
+  private stagedNow(): StagedRelease[] {
     try {
       return listStaged(this.deps.stateDir);
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
-      this.deps.log.warn("could not list the staged releases; removing only the one the installer ran from", { error: (e as Error).message });
-      return [{ name: installed, id: null }];
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") this.deps.log.warn("could not list the staged releases; they are removed with the next download or start", { error: (e as Error).message });
+      return [];
     }
   }
 
