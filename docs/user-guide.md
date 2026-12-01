@@ -243,7 +243,7 @@ Each area responds to the space it is given, so an area in a narrow column looks
   Each row says what it is with a coloured stamp, a glyph and a word, such as **Review request** (blue, a branch fork), **Pending reply** (rust, an envelope), **Slack DM** (plum, a speech bubble), **Deadline** (rust, a clock), **Jira work item** (blue, a ticket) or **Fact to check** (green, a dated page), so two kinds never look alike even without colour.
   A kind Attache does not know yet still shows, under its own readable word with a plain document glyph.
   Beside the type is the subject, with where it comes from on the line below (for example "GitHub · acme/web #42" or "Gmail · Nora Lind"), and on the right when it is due or when it arrived.
-  The actions end the row's line as icons: a play triangle for **Start working**, an alarm clock for **Snooze** and a green check for **Done**.
+  The actions end the row's line as icons: a play triangle for **Start working**, an alarm clock for **Snooze**, a green check for **Done** and, on an item from a Connection, a crossed circle for **Not for me**.
   With a mouse, hover an icon to see its word after a moment; with the keyboard, the word shows as soon as the icon has focus, and `Esc` hides it.
   On a touch screen every action shows its icon and its word, in one row of large targets under the subject that wraps when it runs out of room.
   On a narrow window the type comes first, then the whole subject, then the source and time.
@@ -256,14 +256,14 @@ Each area responds to the space it is given, so an area in a narrow column looks
   When the list is 800 px wide or less, as on a tablet, the time moves under the actions; at every width each action stays one click or tap away.
   Select a row to open it in place for the summary, why it is here, evidence, the main action and every decision, including **Dismiss**.
   The main action keeps its word beside its icon: **View draft** when a Draft waits, **Prepare draft** when Attache can draft a reply, otherwise **Start working**.
-  The others are icons with their word on hover and focus: **Open in** the source (an arrow out of a box), **Not started** while the item is in progress, **Done**, **Snooze**, **Dismiss** (a cross), and **Reopen** (a turning arrow) for an item already decided.
-  **Dismiss** hides an item until its evidence changes; **Snooze** hides it until a time; **Done** closes it.
+  The others are icons with their word on hover and focus: **Open in** the source (an arrow out of a box), **Not started** while the item is in progress, **Done**, **Snooze**, **Dismiss** (a cross), **Not for me** on an item from a Connection, and **Reopen** (a turning arrow) for an item already decided.
+  **Dismiss** hides an item until its evidence changes; **Snooze** hides it until a time; **Done** closes it; **Not for me** says things like it should never reach Attache (see [Not for me](#not-for-me)).
   A decided row stays where it was as one line with **Undo**, so nothing below it moves.
   The list does not reorder itself while you read: new items wait until you press **Show 1 new item**, a line that appears under the Inbox heading only while new items wait.
   While your pointer or keyboard focus is in the Inbox the line waits to appear (a screen reader hears that new items wait), so the row you are reading never moves and stays open.
   Up to 20 rows show at a time, with the range ("1–20 of 34") and **Load more**.
   One **View** menu sits at the right of the Inbox heading, beside how many need you there.
-  Its **View** group offers **Priority order** (the default), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed and dismissed items, where **Reopen** brings one back.
+  Its **View** group offers **Priority order** (the default), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed, dismissed and Not for me items, where **Reopen** brings one back.
   Its **Type** group lists **All types** and every type with its count, and shows one type at a time.
   The button names what you chose, such as "Newest first · Pending reply", and reads **View** in the default view with every type.
   The view, the type and the open row are kept for the tab, so they are as you left them when you come back from a Draft, and the row you opened the Draft from stands where it stood on screen.
@@ -690,6 +690,7 @@ Give the fact a new Review date with a later save if it still needs one.
 ## Noise and Signal rules
 
 A Noise rule keeps things you already know are useless out of Attache entirely: what it matches is not stored, not indexed, not in your briefings and not in the Inbox.
+The quickest way to make one is **Not for me** on an Inbox row.
 A Signal rule names what matters to you; this release reads Signal rules but does not act on them yet.
 Rules are notes in the Rules area of your Brain, `memory/rules/`, so they replicate to every Machine and you can read them like any note:
 
@@ -732,7 +733,32 @@ Rules run on the Reader, the Machine that reads your Connections.
 For 7 days the Reader keeps a caught list of what each Noise rule kept out (source, sender or channel, subject, link and time, never the message itself), so you can spot a rule that keeps out too much and open the one message that mattered in its source.
 The caught list never leaves that Machine and never enters your Brain; the Brain's Audit shows it.
 You can narrow or remove a rule in the Audit, and Revert in Recent saves undoes either.
-Making rules from the Dashboard, with Not for me and in your own words, comes in a later release; until then you can write a rule note by hand in your editor.
+Writing rules in your own words comes in a later release; until then you can write a rule note by hand in your editor.
+
+### Not for me
+
+**Not for me** is for an Inbox item that should never have been there: a marketing email, a bot's message, a thread you have nothing to do with.
+**Dismiss** says "not this one"; Not for me says "never things like this".
+Every row from a Connection offers it, collapsed and opened; Facts to check, Replication notices and other System items do not, and it has no key, so a slip of the finger never stops Attache taking in a source.
+
+It opens a small panel with the scopes the item offers, the narrowest chosen:
+
+| Source | Scopes |
+| --- | --- |
+| Gmail | this thread, this sender, this sender's domain, everything of this type |
+| Slack | this thread, this person, this channel (not for a direct message), everything of this type |
+| GitHub | this pull request or issue, this author, this repository, everything of this type |
+| Jira | this work item, this project, everything of this type |
+| Confluence | this page, this space, everything of this type |
+| Google Calendar | this series (for a recurring meeting), this organiser |
+
+Add a reason under **Why?** if you like, then press **Not for me**.
+Attache writes a Noise rule note in the Rules area at that scope, with origin Not for me and your reason, closes the item and every other open item the rule matches, and takes them off the Decision count.
+The row stays where it was as one line, such as "Not for me: Autumn sale · rule: sender news@shop.example", with **Undo**.
+Undo, or **Reopen** on any item the decision closed in the **Hidden** view, removes the rule note (the Change log records it) and reopens every item that decision closed; what the rule kept out in the meantime comes in again at the next Source refresh.
+The Hidden view keeps an item closed as Not for me, marked **Not for me**, while its source still reports it.
+The decision and the rule note replicate like any other, so the item is closed on every Machine and the Reader applies the rule.
+Not for me waits until every Machine heard from in the last 30 days runs a release that reads rules; until then the Dashboard does not offer it (see [Replication](#replication)).
 
 ## Editing notes in Obsidian
 

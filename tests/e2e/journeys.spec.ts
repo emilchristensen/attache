@@ -493,7 +493,7 @@ test("drafts: a rejected draft frees its item to be drafted again and stays list
   // The item's decision is now its Draft's, counted once, in Approvals: the heading counts one fewer here.
   await expect(needYou).toHaveText(new RegExp(`^${before - 1} needs? you here$`));
   await inboxView(page, "Hidden");
-  await expect(page.locator("#inbox .inbox-hidden-note")).toHaveText("Snoozed and dismissed items. Reopen one to bring it back.");
+  await expect(page.locator("#inbox .inbox-hidden-note")).toHaveText("Snoozed, dismissed and Not for me items. Reopen one to bring it back.");
   await inboxView(page, "Priority order");
   // The row stays in the list with its Draft's state and View draft.
   await expect(pr).toContainText("Draft waiting");

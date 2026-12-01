@@ -86,11 +86,12 @@ export interface RuleNoteDraft {
 
 /**
  * Write a rule note through the memory writer, so it is indexed and recorded in
- * the Change log like any save. Throws when a condition would not read back.
+ * the Change log like any save, and answer its path and rule id. Throws when a
+ * condition would not read back.
  * The caller decides whether the Brain format lets this Machine write the Rules
  * area yet (ADR 0008).
  */
-export function writeRuleNote(memory: MemoryStore, draft: RuleNoteDraft, actor: WriteActor): { relPath: string } {
+export function writeRuleNote(memory: MemoryStore, draft: RuleNoteDraft, actor: WriteActor): { relPath: string; id: string } {
   const state = [
     { subject: SUBJECT.rule, value: draft.kind },
     { subject: SUBJECT.source, value: RULE_SOURCE_LABELS[draft.source] },
@@ -98,5 +99,7 @@ export function writeRuleNote(memory: MemoryStore, draft: RuleNoteDraft, actor: 
     { subject: SUBJECT.origin, value: RULE_ORIGIN_WORDS[draft.origin] },
     ...(draft.reason?.trim() ? [{ subject: SUBJECT.reason, value: draft.reason.trim() }] : []),
   ];
-  return memory.createMemory({ type: "rule", title: draft.words, state, provenance: actor === "user" ? "user-stated" : "inferred" }, actor);
+  const { relPath } = memory.createMemory({ type: "rule", title: draft.words, state, provenance: actor === "user" ? "user-stated" : "inferred" }, actor);
+  // The rule's id is the note's `id`, as every Machine reads it back.
+  return { relPath, id: readRuleNote(relPath, memory.read(relPath)).id ?? relPath };
 }

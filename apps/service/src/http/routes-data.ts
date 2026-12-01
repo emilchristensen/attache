@@ -1,4 +1,4 @@
-import { ArchiveInput, AttentionDecision, type AttentionItemView, MemorySaveInput, MemorySaveProposalInput, ProposalInput, type FeatureId, type ProposalView, type RecentChangesResult } from "@attache/contracts";
+import { ArchiveInput, AttentionDecision, type AttentionDecisionBody, type AttentionItemView, type NotForMeAnswer, MemorySaveInput, MemorySaveProposalInput, ProposalInput, type FeatureId, type ProposalView, type RecentChangesResult } from "@attache/contracts";
 import type { Router } from "./router.ts";
 import { HttpError } from "./router.ts";
 import type { App } from "../app.ts";
@@ -16,6 +16,7 @@ import { auditMemory } from "../memory/audit.ts";
 import { expandHome } from "../platform/locations.ts";
 import { recentChanges, unreviewedChanges } from "../memory/recent-changes.ts";
 import { revertChange } from "../memory/revert.ts";
+import { NotForMeError } from "../rules/not-for-me.ts";
 
 const PROPOSAL_STATUSES = ["proposed", "applied", "rejected"];
 
@@ -36,6 +37,23 @@ function rootPath(app: App, root: string): string {
   const rec = app.connections.record(id);
   if (!rec || rec.kind !== "vault") throw new HttpError(404, "not_found", "Unknown source folder");
   return String(rec.settings.path);
+}
+
+/**
+ * One decision on an Inbox item. Not for me makes its rule and answers what it closed; `reopen` on an item closed as
+ * Not for me is its Undo, which removes that rule; every other decision answers the item.
+ */
+function decideItem(app: App, id: string, body: AttentionDecisionBody, actor: string): AttentionItemView | NotForMeAnswer {
+  if (body.decision === "not_for_me") {
+    requireData(app);
+    return app.notForMe.decide(id, { scope: body.scope!, reason: body.reason }, actor);
+  }
+  if (body.decision === "reopen") {
+    const undone = app.notForMe.undo(id, actor);
+    if (undone) return undone;
+  }
+  app.inbox.decide(id, body.decision, actor, { until: body.until });
+  return getItem(app.db, id, { notForMe: app.notForMe.offered() })!;
 }
 
 export function memoryRoots(app: App): Array<{ root: string; path: string; label: string }> {
@@ -210,24 +228,26 @@ export function registerDataRoutes(r: Router, app: App) {
     // Each item carries its draft's status, so drafts past their deadline are settled first, as `GET /actions` does,
     // and announced, so the count and the Drafts lists in other tabs follow.
     app.settleActions();
-    return { items: listItems(app.db, { states, limit: Number(c.query("limit") ?? 200) }) };
+    return { items: listItems(app.db, { states, limit: Number(c.query("limit") ?? 200), notForMe: app.notForMe.offered() }) };
   });
   r.post("/attention/:id/decision", async (c) => {
     requireFeature(app, "attention");
     const body = await c.body(AttentionDecision);
-    const before = getItem(app.db, c.params.id!);
+    const id = c.params.id!;
+    const before = getItem(app.db, id);
     if (!before) throw new HttpError(404, "not_found", "Attention item not found");
-    let item: AttentionItemView;
+    let answer: AttentionItemView | NotForMeAnswer;
     try {
-      item = app.inbox.decide(c.params.id!, body.decision, c.client!.id, body.until);
+      answer = decideItem(app, id, body, c.client!.id);
     } catch (e) {
+      if (e instanceof NotForMeError) throw new HttpError(e.code === "brain_format" ? 409 : 400, e.code, e.message);
       throw new HttpError(400, "invalid_decision", (e as Error).message);
     }
     app.bus.emit("event", { type: "attention.changed" });
     // After the decision is made and outside its try: recording never fails or undoes it. It is held against the item
     // as it was when the owner decided, so meeting prep counts as in For you now only if For you now showed it.
     app.recordHeadsUpDecision(before, body.decision);
-    return item;
+    return answer;
   });
   r.get("/briefings/latest", () => {
     requireFeature(app, "attention");

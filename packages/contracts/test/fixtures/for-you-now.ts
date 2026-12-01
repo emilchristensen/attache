@@ -28,6 +28,8 @@ export function item(id: string, over: Partial<AttentionItemView> = {}): Attenti
     changedSinceDecision: false,
     draftable: null,
     meeting: null,
+    notForMe: [],
+    notForMeRule: null,
     ...over,
   };
 }

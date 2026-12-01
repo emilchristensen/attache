@@ -17,7 +17,7 @@ import { useHold } from "../hold.ts";
 import { snoozeChoices } from "../inbox-rows.ts";
 import { INBOX_VIEWS, useInboxPlace, viewMenuWords, type InboxViewId } from "../inbox-place.ts";
 import { moveAmongRows, useRowKeys, type RowKey } from "../shortcuts.ts";
-import { DecidedRow, InboxRow, type RowActions, type RowDecision } from "./InboxRow.tsx";
+import { DecidedRow, InboxRow, type DecidedKind, type RowActions, type RowDecision } from "./InboxRow.tsx";
 import { useInboxList, type ListEntry } from "./inbox-list.ts";
 import { useRowActions } from "./row-actions.ts";
 
@@ -213,7 +213,7 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
   }, [reloadOpen, reloadHidden, hiddenView]);
   const { decided } = list;
   const onDecided = useCallback(
-    (item: AttentionItemView, decision: RowDecision, until: string | null) => {
+    (item: AttentionItemView, decision: DecidedKind, until: string | null) => {
       decided(item, decision, until);
       focusAfter(item.id, "undo");
     },
@@ -294,7 +294,7 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
       <p className="sr-only" role="status">
         {arrivals.length ? `${plural(arrivals.length, "new item")} waiting.${lineNow ? " Show new items adds them." : ""}` : said}
       </p>
-      {hiddenView && <p className="inbox-hidden-note">Snoozed and dismissed items. Reopen one to bring it back.</p>}
+      {hiddenView && <p className="inbox-hidden-note">Snoozed, dismissed and Not for me items. Reopen one to bring it back.</p>}
       {failure && <GroupFailure what={hiddenView ? "Hidden items" : "The Inbox"} error={failure} answeredAt={source.answeredAt} retry={source.reload} retained={live !== null} />}
       {!failure && ((source.loading && !source.data) || (live && !hiddenView && list.entries.length === 0 && arrivals.length === 0 && !empty)) && <Loading label="Loading the Inbox" />}
       {!failure && live && list.entries.length === 0 && arrivals.length > 0 && <p className="inbox-none">New items arrived. Show new items adds them.</p>}

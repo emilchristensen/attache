@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AttentionItemView } from "@attache/contracts";
 import { frozenList, ordered, type InboxOrder } from "../inbox-view.ts";
-import type { RowDecision } from "./InboxRow.tsx";
+import type { DecidedKind } from "./InboxRow.tsx";
 import { orderMark } from "../live.ts";
 
 /**
@@ -12,7 +12,7 @@ import { orderMark } from "../live.ts";
 
 export interface DecidedEntry {
   item: AttentionItemView;
-  decision: RowDecision;
+  decision: DecidedKind;
   until: string | null;
   /** When the decision succeeded, as an `orderMark()`: only an answer asked later can retire the receipt. */
   decidedAt: number;
@@ -42,7 +42,7 @@ export interface InboxList {
   arrivals: AttentionItemView[];
   /** Take the arrivals in, re-sorting the whole list; decided lines go. */
   showNew: () => void;
-  decided: (item: AttentionItemView, decision: RowDecision, until: string | null) => void;
+  decided: (item: AttentionItemView, decision: DecidedKind, until: string | null) => void;
 }
 
 const NONE: ReadonlyMap<string, DecidedEntry> = new Map();

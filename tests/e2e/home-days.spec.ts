@@ -238,6 +238,8 @@ function heavyDay(template: AttentionItemView, now: number): AttentionItemView[]
       changedSinceDecision: false,
       draftable: null,
       meeting: kind === "meeting_prep" ? { start: new Date(start).toISOString(), end: new Date(start + 30 * MINUTE).toISOString(), meetLink: null, attendees: ["Priya Shah"] } : null,
+      notForMe: [],
+      notForMeRule: null,
     };
   });
 }

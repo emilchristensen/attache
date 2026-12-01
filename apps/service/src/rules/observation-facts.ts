@@ -42,6 +42,11 @@ export function observationFacts(source: RuleSource, o: Observation): RuleFacts 
   }
 }
 
+/** What an Inbox item keeps of its observation's facts, as plain data: the facts the source reported, and only those. */
+export function keptFacts(source: RuleSource, o: Observation): Record<string, string | string[] | boolean> {
+  return Object.fromEntries(Object.entries(observationFacts(source, o)).flatMap(([k, v]) => (v === undefined ? [] : [[k, typeof v === "object" ? [...v] : v]])));
+}
+
 /** A Jira issue's project, or its key's prefix when the view leaves the project out. */
 export function jiraProjectOf(o: Observation): string | undefined {
   return text(o.data.project) ?? /^([A-Z][A-Z0-9_]*)-\d+$/.exec(o.externalId)?.[1];

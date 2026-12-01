@@ -4,13 +4,14 @@ import { decisionKeysOn } from "./decision-keys.ts";
 import { navigate } from "./components/ui.tsx";
 import { SCREENS } from "./routes.ts";
 import { browserPlatform, isSearchChord, SEARCH_SLASH, searchKeyLabel } from "./search-keys.ts";
+import { DECISION_KEYS, MOVE_KEYS, type RowKey } from "./row-keys.ts";
 
 /**
  * The Dashboard's keyboard shortcuts: one keymap the shell listens with and the shortcut sheet lists.
  * Row movement works on whichever screen lists rows (`useRowKeys`, or `useMoveKeys` for a list that only moves and
  * opens: Approvals, Jobs, Connections and the Brain's notes); the Inbox's decision keys only once the
  * owner switches them on in the sheet (`decision-keys.ts`). There is never a single key for Apply, Reject, Approve,
- * Send, Revert or Disconnect.
+ * Send, Revert, Disconnect or Not for me (`row-keys.ts`).
  */
 
 /** The key that starts a jump, and how long the second key may take. */
@@ -32,13 +33,7 @@ export interface ShortcutGroup {
   switchable?: true;
 }
 
-/** What a row key asks the listed rows to do. Moving changes nothing; a decision has Undo in its row. */
-export type RowKey = "next" | "previous" | "start" | "done" | "snooze" | "dismiss";
-
-/** Keys that move between rows and open one; they change nothing. */
-export const MOVE_KEYS: Readonly<Record<string, RowKey>> = { j: "next", k: "previous" };
-/** The Inbox's decision keys, off until switched on. */
-export const DECISION_KEYS: Readonly<Record<string, RowKey>> = { w: "start", d: "done", s: "snooze", x: "dismiss" };
+export { DECISION_KEYS, MOVE_KEYS, type RowKey } from "./row-keys.ts";
 
 export const SHORTCUT_GROUPS: readonly ShortcutGroup[] = [
   { title: "Go to", rows: SCREENS.map((s) => ({ keys: [JUMP_KEY, s.key], does: s.label })) },

@@ -9,7 +9,7 @@ import { useForYouNowAnswer } from "../for-you-now-route.ts";
 import { useHold } from "../hold.ts";
 import { useHeadsUpRecording } from "../heads-up-recording.ts";
 import type { RecordedEntry } from "../heads-up-recorder.ts";
-import { DecidedRow, InboxRow, type RowDecision } from "./InboxRow.tsx";
+import { DecidedRow, InboxRow, type DecidedKind } from "./InboxRow.tsx";
 import { orderMark } from "../live.ts";
 import { useBriefings } from "./briefings.ts";
 import { useRowActions } from "./row-actions.ts";
@@ -20,7 +20,7 @@ import { useRowActions } from "./row-actions.ts";
  */
 interface Decided {
   item: AttentionItemView;
-  decision: RowDecision;
+  decision: DecidedKind;
   until: string | null;
   /** Its place in the list when it was decided. */
   at: number;
@@ -149,7 +149,7 @@ export function ForYouNow({
   };
 
   const onDecided = useCallback(
-    (item: AttentionItemView, decision: RowDecision, until: string | null) => {
+    (item: AttentionItemView, decision: DecidedKind, until: string | null) => {
       setOpenId(null);
       const at = Math.max(0, rows.findIndex((r) => r.entry?.item.id === item.id));
       const entry = rows.find((r) => r.entry?.item.id === item.id)?.entry ?? null;

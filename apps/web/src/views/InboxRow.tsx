@@ -15,9 +15,12 @@ import { DELIVERY_UNCONFIRMED, unconfirmedDraftId } from "../delivery.ts";
 import { DeliveryUnconfirmed } from "./InboxDelivery.tsx";
 import { MeetingPrepDetail } from "./MeetingPrepDetail.tsx";
 import { useReadPrep } from "./row-actions.ts";
+import { NotForMePanel } from "./NotForMePanel.tsx";
 
 /** What the owner decided in a row; Undo reopens the item. */
 export type RowDecision = "start" | "done" | "dismiss" | "snooze" | "reopen";
+/** What a decided line says was decided: a row decision, or Not for me, which also made a rule (`notForMeRule`). */
+export type DecidedKind = RowDecision | "not_for_me";
 
 /** Where a row stands, for Start working: whether it is open, and how to open it in place. */
 export interface RowPlace {
@@ -28,6 +31,8 @@ export interface RowPlace {
 export interface RowActions {
   /** Records a decision; answers whether it was recorded (a failure is already said in a notification). */
   decide: (item: AttentionItemView, decision: RowDecision, until?: string) => Promise<boolean>;
+  /** Not for me at one of the item's scopes: makes the Noise rule and closes the item and every open item it matches. */
+  notForMe: (item: AttentionItemView, scope: string, reason: string) => Promise<boolean>;
   /** Start working: the item in progress and the first step for its kind, from the button or the `w` key. */
   start: (item: AttentionItemView, row: RowPlace) => Promise<void>;
   prepareDraft: (item: AttentionItemView) => void;
@@ -115,19 +120,24 @@ function RowAction({ id, item, ...rest }: { id: RowActionId; item: AttentionItem
  * for an item already decided. Snooze opens its times in place.
  */
 function Decisions({ item, actions }: { item: AttentionItemView; actions: RowActions }) {
-  const [snoozing, setSnoozing] = useState(false);
+  const [shown, setShown] = useState<"snooze" | "not-for-me" | null>(null);
   const times = useId();
+  const panel = useId();
   const ids = openedActions(item, false).others.filter((id) => id !== "open-source");
+  const toggle = (what: "snooze" | "not-for-me") => setShown(shown === what ? null : what);
   return (
     <>
       {ids.map((id) =>
         id === "snooze" ? (
-          <RowAction key={id} id={id} item={item} aria-expanded={snoozing} aria-controls={times} onClick={() => setSnoozing(!snoozing)} />
+          <RowAction key={id} id={id} item={item} aria-expanded={shown === "snooze"} aria-controls={times} onClick={() => toggle("snooze")} />
+        ) : id === "not-for-me" ? (
+          <RowAction key={id} id={id} item={item} aria-expanded={shown === "not-for-me"} aria-controls={panel} onClick={() => toggle("not-for-me")} />
         ) : (
           <RowAction key={id} id={id} item={item} disabled={actions.busy} onClick={() => void actions.decide(item, DECISION[id as DecisionAction])} />
         ),
       )}
-      {snoozing && <SnoozeTimes item={item} actions={actions} id={times} />}
+      {shown === "snooze" && <SnoozeTimes item={item} actions={actions} id={times} />}
+      {shown === "not-for-me" && <NotForMePanel item={item} id={panel} busy={actions.busy} onConfirm={(scope, reason) => void actions.notForMe(item, scope, reason)} onCancel={() => setShown(null)} />}
     </>
   );
 }
@@ -204,9 +214,13 @@ function OpenInSource({ item }: { item: AttentionItemView }) {
   return <IconAction href={item.url!} icon={ROW_ACTIONS["open-source"].icon} word={word} label={`${word}: ${rowText(item).subject}`} />;
 }
 
-/** A collapsed row's own actions as icons: Start working (Continue once in progress), Snooze, which opens its times, and Done. */
+/**
+ * A collapsed row's own actions as icons: Start working (Continue once in progress), Snooze, which opens its times,
+ * Done, and Not for me, which opens its panel.
+ */
 function RowQuickActions({ item, actions, row }: { item: AttentionItemView; actions: RowActions; row: RowPlace }) {
   const snooze = usePopover();
+  const notForMe = usePopover();
   const ids = lineActions(item);
   if (!ids.length) return null;
   return (
@@ -216,11 +230,15 @@ function RowQuickActions({ item, actions, row }: { item: AttentionItemView; acti
           <RowAction key={id} id={id} item={item} className="inbox-snooze-button" buttonRef={snooze.buttonProps.ref} aria-expanded={snooze.open} aria-controls={snooze.buttonProps["aria-controls"]} onClick={snooze.buttonProps.onClick} />
         ) : id === "done" ? (
           <RowAction key={id} id={id} item={item} className="inbox-done-button" disabled={actions.busy} onClick={() => void actions.decide(item, "done")} />
+        ) : id === "not-for-me" ? (
+          <RowAction key={id} id={id} item={item} buttonRef={notForMe.buttonProps.ref} aria-expanded={notForMe.open} aria-controls={notForMe.buttonProps["aria-controls"]} onClick={notForMe.buttonProps.onClick} />
         ) : (
           <RowAction key={id} id={id} item={item} className="inbox-start" disabled={actions.busy} onClick={() => void actions.start(item, row)} />
         ),
       )}
       {snooze.open && <SnoozeTimes item={item} actions={actions} popover={snooze.listProps} />}
+      {/* Cancel, like every button in a popover, closes it (`usePopover`). */}
+      {notForMe.open && <NotForMePanel item={item} busy={actions.busy} popover={notForMe.listProps} onConfirm={(scope, reason) => void actions.notForMe(item, scope, reason)} onCancel={() => undefined} />}
     </div>
   );
 }
@@ -235,7 +253,7 @@ function Labels({ item, clock }: { item: AttentionItemView; clock: Clock }) {
       {item.changedSinceDecision && item.state === "open" && <Tag tone="attention">Changed since your decision</Tag>}
       {item.startedAt && item.state === "open" && <Tag tone="outline">In progress</Tag>}
       {item.state === "snoozed" && item.snoozeUntil && <Tag tone="outline">Snoozed until {untilText(item.snoozeUntil, clock.now, clock.timeZone)}</Tag>}
-      {item.state === "dismissed" && <Tag tone="outline">Dismissed</Tag>}
+      {item.state === "dismissed" && <Tag tone="outline">{item.notForMeRule ? "Not for me" : "Dismissed"}</Tag>}
     </>
   );
 }
@@ -282,12 +300,16 @@ export function InboxRow({ item, open, onToggle, actions, draftsOn, clock, reaso
   );
 }
 
-const DECIDED_WORDS: Readonly<Record<RowDecision, string>> = { start: "In progress", done: "Done", dismiss: "Dismissed", snooze: "Snoozed", reopen: "Back in the Inbox" };
+const DECIDED_WORDS: Readonly<Record<DecidedKind, string>> = { start: "In progress", done: "Done", dismiss: "Dismissed", snooze: "Snoozed", reopen: "Back in the Inbox", not_for_me: "Not for me" };
 
-/** A decided row stays in its place as one line with Undo, so nothing below it moves. */
-export function DecidedRow({ item, decision, until, onUndo, busy, clock }: { item: AttentionItemView; decision: RowDecision; until: string | null; onUndo: (() => void) | null; busy: boolean; clock: Clock }) {
+/**
+ * A decided row stays in its place as one line with Undo, so nothing below it moves. Not for me also names the rule
+ * it made ("· rule: sender mia@client.example"), which Undo removes.
+ */
+export function DecidedRow({ item, decision, until, onUndo, busy, clock }: { item: AttentionItemView; decision: DecidedKind; until: string | null; onUndo: (() => void) | null; busy: boolean; clock: Clock }) {
   const type = inboxType(item);
   const when = decision === "snooze" && until ? ` until ${untilText(until, clock.now, clock.timeZone)}` : "";
+  const rule = decision === "not_for_me" ? item.notForMeRule?.rule : undefined;
   return (
     <li className="inbox-row decided" data-inbox-row data-item-id={item.id} data-item-key={item.key} data-type={type.id} data-decided={decision}>
       <div className="inbox-line">
@@ -298,6 +320,7 @@ export function DecidedRow({ item, decision, until, onUndo, busy, clock }: { ite
             {when}:
           </strong>{" "}
           <span>{rowText(item).subject}</span>
+          {rule && <span className="inbox-decided-rule"> · rule: {rule}</span>}
         </p>
         {onUndo && (
           <button className="small inbox-undo" data-undo onClick={onUndo} disabled={busy}>
