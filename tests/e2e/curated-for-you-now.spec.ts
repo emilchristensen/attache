@@ -2,9 +2,11 @@
  * For you now as the curated list (spec #82): meeting prep with its reason and Suggested now on its Inbox row, Open
  * prep taking it off, Done with Undo and the hold while focus is inside, a failed Inbox with Retry, and the Daily
  * Briefing's picks when it could not be read, and Adaptive For you now: the service's answer drawn, and the Dashboard's
- * own answer when the switch is off or the route fails. It sets itself up through the API, so it runs on its own.
+ * own answer when the switch is off or the route fails, and what the Dashboard tells the service for this Machine's
+ * interaction history. It sets itself up through the API, so it runs on its own.
  */
 import { test, expect, type Page, type Route } from "@playwright/test";
+import type { HeadsUpInteraction, InteractionHistoryView } from "@attache/contracts";
 import { api, JourneyBrowser, nextFrames } from "./browser.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
 import { setCalendar as setFixtureCalendar, type Meeting } from "./meetings.ts";
@@ -229,6 +231,45 @@ test("with Adaptive For you now off, or its route failing or answering nonsense,
   }
   await page.unrouteAll({ behavior: "ignoreErrors" });
   await setAdaptive(page, false);
+});
+
+/** This Machine's interaction history for one item, as the service answers it. */
+async function historyOf(page: Page, itemKey: string): Promise<HeadsUpInteraction[]> {
+  return (await api<InteractionHistoryView>(page, "GET", "/for-you-now/interactions")).events.filter((e) => e.itemKey === itemKey);
+}
+
+test("with Adaptive For you now on, the Dashboard tells the service what For you now showed, for how long, and what opened", async () => {
+  const page = await journeys.open("/");
+  await setCalendar(page, [{ id: "recorded", summary: "Partner sync", start: 10, end: 40 }]);
+  await setAdaptive(page, true);
+  await page.reload();
+  const entry = forYou(page).locator("[data-inbox-row]").filter({ hasText: "Partner sync" });
+  await expect(entry).toContainText("prep not read");
+  const key = (await entry.getAttribute("data-item-key"))!;
+  const events = async () => (await historyOf(page, key)).map((e) => e.event);
+  // Shown once for this page view, sent after the list is drawn, so drawing never waits on it.
+  await expect.poll(events).toEqual(["shown"]);
+
+  // Opening the entry in place is sent too; opening meeting prep is Open prep, which the service records as started.
+  await entry.getByRole("button", { name: "Partner sync", exact: true }).click();
+  await expect(entry.locator("[data-meeting-detail]")).toBeVisible();
+  await expect.poll(async () => (await events()).toSorted()).toEqual(["opened", "shown", "started"]);
+
+  // Leaving the page sends the time the entry was on screen while the page was visible, as the page goes.
+  await page.goto(`${stack.url}/settings`);
+  await expect.poll(async () => (await events()).filter((e) => e === "visible")).toEqual(["visible"]);
+  expect((await historyOf(page, key)).find((e) => e.event === "visible")!.visibleMs).toBeGreaterThan(0);
+
+  // Switched off, the Dashboard sends nothing, not even as the page goes.
+  await setAdaptive(page, false);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().includes("/for-you-now/interactions")) sent.push(r.url());
+  });
+  await page.goto(stack.url);
+  await expect(forYou(page).getByRole("heading", { name: "For you now" })).toBeVisible();
+  await page.goto(`${stack.url}/settings`);
+  expect(sent).toEqual([]);
 });
 
 test("curated list fits light, dark and narrow captures", async () => {

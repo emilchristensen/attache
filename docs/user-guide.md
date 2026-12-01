@@ -224,6 +224,9 @@ Each area responds to the space it is given, so an area in a narrow column looks
   With Attention and briefings switched off, the area says so with a link to Settings.
   With **Adaptive For you now** on in Settings → Features, the service works the list out and the Dashboard draws its answer, so a new kind of reason reaches you without a Dashboard update.
   The list looks the same either way: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
+  With the feature on, this Machine keeps a private interaction history of the Heads-ups For you now shows you: that each was shown, how long it was on screen while the page was visible, whether you opened it, what you decided on it (wherever you decided, the Inbox included) and which ones passed with no decision.
+  It stays in this Machine's service database: it never enters your Brain, is never searched or replicated, is never sent to a model, and is deleted after 90 days.
+  Turn it off, or clear it, under Settings → *Schedules and notifications*.
 - **Your day** is the ruled band between Home's upper areas.
   It shows today's calendar meetings in start order in your computer's current time zone, with all-day events on one compact line above timed meetings.
   The meeting in progress is marked, ended meetings are dimmed, declined meetings are left out, and an invitation you have not answered says **Not answered**, all-day ones included.
@@ -413,6 +416,9 @@ Each section has its own address (`/settings/identity`, `/settings/machines` and
 `/settings` itself opens Features.
 On a narrow window Settings opens on the list; a section then fills the screen, with **All settings** above it to go back.
 Every feature is on in a new install except **Adaptive For you now**, which needs Attention and briefings and starts off.
+While it is on, *Schedules and notifications* has a **For you now** part for this Machine.
+**Learn my timing** (on unless you switch it off) keeps the interaction history described under Home; off, Attache records nothing on this Machine and your meeting prep lead time stays as it is.
+**Clear history** asks first, then deletes this Machine's history; your lead time stays, and no Inbox item, Draft or note changes.
 A feature switch says nothing more while the feature works or is off; one that is on but not fully working shows **needs setup**, **partly working** or **unavailable** with the reason.
 Changing your identity record still asks you to confirm it first.
 

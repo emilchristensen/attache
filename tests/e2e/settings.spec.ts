@@ -1,7 +1,8 @@
 /**
  * Settings (#32 of spec #14): a section list in four groups beside the one section the address names, every setting
  * and action in exactly one section, and feature switches that only speak up about a problem. Updates on a
- * development install are here; their other states are in `settings-updates.spec.ts`. Driven through the
+ * development install are here; their other states are in `settings-updates.spec.ts`. For you now's part of
+ * Schedules and notifications (Learn my timing, Clear history) shows while Adaptive For you now is on. Driven through the
  * Dashboard against the real bundled service and the TEST-ONLY fixtures; set up through the API, so it runs on its own.
  */
 import { test, expect, type Locator, type Page } from "@playwright/test";
@@ -9,7 +10,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { FeatureStatus } from "@attache/contracts";
+import type { FeatureStatus, InteractionHistoryView } from "@attache/contracts";
 import { api, JourneyBrowser, settled } from "./browser.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
 
@@ -50,6 +51,8 @@ const INVENTORY: ReadonlyArray<[section: string, role: Role, name: string | RegE
   ["schedules", "checkbox", "Prepare a daily briefing"],
   ["schedules", "checkbox", "Desktop notification for new urgent items"],
   ["schedules", "button", "Save"],
+  ["schedules", "checkbox", "Learn my timing"],
+  ["schedules", "button", "Clear history"],
   ["identity", "textbox", "Email"],
   ["identity", "checkbox", "I want to change my protected identity record"],
   ["identity", "button", "Save identity"],
@@ -160,11 +163,23 @@ test("sections: in a window too short to keep the list in view, a link chosen lo
   await page.setViewportSize({ width: 1360, height: 900 });
 });
 
+test("features: Adaptive For you now is off on a fresh install and needs Attention and briefings", async () => {
+  const page = await journeys.open("/settings/features");
+  const row = featureRow(page, "adaptive-for-you-now");
+  await expect(row.getByRole("checkbox", { name: "Adaptive For you now" })).not.toBeChecked();
+  await expect(row.locator(".deps")).toHaveText("Needs: Attention and briefings");
+});
+
 /** A control in the section on screen, by its whole name. */
 const control = (page: Page, role: Role, name: string | RegExp) => shown(page).getByRole(role, { name, exact: typeof name === "string" });
 
+/** Adaptive For you now on or off, with Attention and briefings it needs. */
+const setAdaptive = (page: Page, on: boolean) => api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": on }, cascade: true });
+
 test("sections: every setting and action is in exactly one section", async () => {
   const page = await journeys.open("/settings");
+  // Every part shows, For you now's included.
+  await setAdaptive(page, true);
   for (const id of Object.keys(SECTIONS)) {
     await page.goto(`${stack.url}/settings/${id}`);
     await expectSection(page, id);
@@ -178,6 +193,7 @@ test("sections: every setting and action is in exactly one section", async () =>
   await page.goto(`${stack.url}/settings/machines`);
   await expect(shown(page).getByRole("region", { name: "Replication" })).toBeVisible();
   await expect(shown(page).locator("[data-machine-name]")).not.toHaveValue("");
+  await setAdaptive(page, false);
 });
 
 test("identity: a change still asks for confirmation, and the confirmation is asked again for the next change", async () => {
@@ -224,11 +240,68 @@ test("features: a switch names only a problem, with its reason; a healthy or swi
   }
 });
 
-test("features: Adaptive For you now is off on a fresh install and needs Attention and briefings", async () => {
-  const page = await journeys.open("/settings/features");
-  const row = featureRow(page, "adaptive-for-you-now");
-  await expect(row.getByRole("checkbox", { name: "Adaptive For you now" })).not.toBeChecked();
-  await expect(row.locator(".deps")).toHaveText("Needs: Attention and briefings");
+/** How many interaction events this Machine holds, as the service answers it. */
+const historyCount = async (page: Page) => (await api<InteractionHistoryView>(page, "GET", "/for-you-now/interactions")).events.length;
+
+test("for you now: Learn my timing switches recording on this Machine, and Clear history asks first, then deletes the history", async () => {
+  const page = await journeys.open("/settings/schedules");
+  const part = shown(page).getByRole("region", { name: "For you now" });
+  // Off with Adaptive For you now, so the part is not there.
+  await expect(shown(page).getByRole("button", { name: "Save", exact: true })).toBeVisible();
+  await expect(part).toHaveCount(0);
+
+  await setAdaptive(page, true);
+  const learn = part.getByRole("checkbox", { name: "Learn my timing" });
+  await expect(learn).toBeChecked();
+  await expect(learn).toHaveAccessibleDescription(/^Keeps a private record, on this Machine only/);
+  const event = { occurrenceId: "f".repeat(32), itemKey: "gcal:e2e", reason: "meeting-prep", event: "shown", at: new Date().toISOString() };
+  expect(await api(page, "POST", "/for-you-now/interactions", { events: [event] })).toEqual({ stored: 1 });
+
+  // Off: recorded nothing more, and says so.
+  await learn.click();
+  await expect(page.getByText("Attache records nothing on this Machine")).toBeVisible();
+  await expect(learn).not.toBeChecked();
+  await expect(learn).toHaveAccessibleDescription("Records nothing on this Machine. Your meeting prep lead time stays as it is.");
+  expect(await api(page, "POST", "/for-you-now/interactions", { events: [event] })).toEqual({ stored: 0 });
+  await learn.click();
+  await expect(learn).toBeChecked();
+
+  // Clear history asks first, saying the lead time stays; Cancel keeps everything and hands focus back.
+  const clear = part.getByRole("button", { name: "Clear history" });
+  await clear.click();
+  const confirm = part.getByRole("alertdialog", { name: "Clear this Machine’s history?" });
+  await expect(confirm).toHaveAccessibleDescription("Attache deletes what it recorded here about the Heads-ups you saw, opened and decided on. Your meeting prep lead time stays as it is.");
+  await expect(confirm.getByRole("button", { name: "Clear history" })).toBeFocused();
+  await confirm.getByRole("button", { name: "Cancel" }).click();
+  await expect(confirm).toHaveCount(0);
+  await expect(clear).toBeFocused();
+  expect(await historyCount(page)).toBe(1);
+
+  // Escape cancels too.
+  await clear.click();
+  await page.keyboard.press("Escape");
+  await expect(confirm).toHaveCount(0);
+  await expect(clear).toBeFocused();
+
+  // The confirmation as it looks, light, dark and narrow.
+  await clear.click();
+  for (const [scheme, viewport] of [["light", { width: 1280, height: 800 }], ["dark", { width: 1280, height: 800 }], ["narrow", { width: 390, height: 844 }]] as const) {
+    await page.emulateMedia({ colorScheme: scheme === "dark" ? "dark" : "light" });
+    await page.setViewportSize(viewport);
+    await settled(page);
+    await part.screenshot({ path: `test-results/screens/${scheme}-settings-for-you-now-clear.png` });
+  }
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.setViewportSize({ width: 1360, height: 900 });
+  await confirm.getByRole("button", { name: "Clear history" }).click();
+  await expect(page.getByText("History cleared on this Machine")).toBeVisible();
+  await expect(confirm).toHaveCount(0);
+  expect(await historyCount(page)).toBe(0);
+  // The part at rest, narrow; light and dark are in the section captures below, which it is left on for.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await settled(page);
+  await part.screenshot({ path: "test-results/screens/narrow-settings-for-you-now.png" });
+  await page.setViewportSize({ width: 1360, height: 900 });
 });
 
 test("narrow: Settings opens on the section list; a section fills the screen with a way back to the list, and Back works", async () => {
