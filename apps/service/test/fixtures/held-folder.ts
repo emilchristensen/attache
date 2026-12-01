@@ -1,11 +1,12 @@
 /**
  * A folder something else holds, so it cannot be removed until that lets go: on Windows, a program whose working
  * folder it is, as the exiting installer of an Update holds its staged release (issue #152); elsewhere, where a
- * running program never holds a folder, its parent made read-only, so removing the folder fails the same way.
+ * running program never holds a folder, the folder made read-only with a file in it, so removing it fails the same
+ * way while the folders beside it can still be removed.
  */
 import { spawn } from "node:child_process";
-import { chmodSync, statSync } from "node:fs";
-import { dirname } from "node:path";
+import { chmodSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 export interface HeldFolder {
   /** Let go of the folder, as the installer does once it exits. */
@@ -28,10 +29,11 @@ export async function holdFolder(folder: string): Promise<HeldFolder> {
         }),
     };
   }
-  const parent = dirname(folder);
-  const mode = statSync(parent).mode & 0o777;
-  chmodSync(parent, 0o500);
+  // An empty read-only folder can still be removed: its parent says so. One with a file in it cannot.
+  writeFileSync(join(folder, ".held"), "");
+  const mode = statSync(folder).mode & 0o777;
+  chmodSync(folder, 0o500);
   return {
-    release: async () => chmodSync(parent, mode),
+    release: async () => chmodSync(folder, mode),
   };
 }

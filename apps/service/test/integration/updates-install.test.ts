@@ -1,5 +1,5 @@
 // Installing an Update (spec #130, ticket #137): the Updater downloads and checks the artifact, then hands it to the installer runner, here a fake that records the request.
-import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { UpdatesView } from "@attache/contracts";
@@ -93,6 +93,25 @@ describe("installing an Update", () => {
     m.runner.onStart = null;
     await install(m);
     expect(updateFiles(m.stateDir).filter((f) => f.startsWith("staging/")).map((f) => f.split("/")[1])).toEqual(["0.7.1", "0.7.1", "0.7.1"]);
+  });
+
+  // Writing into a held earlier download would leave the new one to a try at removing the earlier one (issue #152).
+  it("leaves an earlier download of the same release alone while something still holds it, and says why", async () => {
+    const m = await machine("0.6.0", await releases("0.7.0"));
+    const earlier = join(m.stateDir, "updates", "staging", "0.7.0");
+    mkdirSync(earlier, { recursive: true });
+    writeFileSync(join(earlier, "earlier"), "the earlier download");
+    const held = await holdFolder(earlier);
+    try {
+      const v = await install(m);
+      expect(v.status).toBe("check_failed");
+      expect(v.reason).toMatch(/^The download of Attache 0\.7\.0 did not start: an earlier download of it is still in use \(E[A-Z]+\), so it was left alone\. It is downloaded again at the next check\.$/);
+      expect(m.runner.requests).toEqual([]);
+      expect(readFileSync(join(earlier, "earlier"), "utf8")).toBe("the earlier download");
+    } finally {
+      await held.release();
+    }
+    expect((await install(m)).status).toBe("installing");
   });
 });
 

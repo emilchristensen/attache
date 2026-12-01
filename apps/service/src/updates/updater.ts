@@ -42,7 +42,7 @@ import { OutcomeWatch } from "./outcome-watch.ts";
 import type { Notify } from "./rollback-notice.ts";
 import type { ReleaseFeed } from "./release-feed.ts";
 import type { CanUpdate } from "./release-install.ts";
-import { stageUpdate, type StagedUpdate } from "./staging.ts";
+import { stageUpdate, StagingInUseError, type StagedUpdate } from "./staging.ts";
 /** How often a Machine looks for an Update, after the check when the service starts. */
 export const CHECK_EVERY_MS = 6 * 60 * 60_000;
 
@@ -389,7 +389,12 @@ export class Updater {
         this.set(this.resting());
         return false;
       }
-      const reason = e instanceof ReleaseRefusedError ? `The Update to Attache ${to} was refused: ${e.message}` : `The download of Attache ${to} failed. ${unreachable(this.deps.feed, e).message}`;
+      const reason =
+        e instanceof ReleaseRefusedError
+          ? `The Update to Attache ${to} was refused: ${e.message}`
+          : e instanceof StagingInUseError
+            ? `The download of Attache ${to} did not start: ${e.message}`
+            : `The download of Attache ${to} failed. ${unreachable(this.deps.feed, e).message}`;
       this.deps.log.warn("the Update was not installed", { version: to, reason });
       this.set("check_failed", reason);
       return false;
