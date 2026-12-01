@@ -139,7 +139,7 @@ export const REASONS: readonly Reason[] = [
   },
   {
     id: "picked-this-morning",
-    applies: (item, { briefing, now, timeZone }) => item.kind !== "meeting_prep" && briefing?.kind === "daily" && dayKey(Date.parse(briefing.createdAt), timeZone) === dayKey(now, timeZone) && briefing.topPicks.includes(item.id),
+    applies: (item, { briefing, now, timeZone }) => item.kind !== "meeting_prep" && briefing?.kind === "daily" && dayKey(Date.parse(briefing.createdAt), timeZone) === dayKey(now, timeZone) && (briefing.priorityPicks ?? briefing.topPicks).includes(item.id),
     text: () => "Picked in today’s Daily Briefing",
     // The briefing's date, so a briefing written again the same day, or on another Machine, is the same occurrence.
     about: (_, { briefing, timeZone }) => dayKey(Date.parse(briefing!.createdAt), timeZone),

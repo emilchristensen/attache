@@ -44,6 +44,16 @@ describe("For you now reasons", () => {
     expect(decide([{ ...picked, state: "snoozed" }], { briefing: briefing([picked.id]) }).entries).toEqual([]);
   });
 
+  it("reads the picks a briefing made by the service's priority alone, never the ones Signal rules moved up", () => {
+    const followed = item("followed", { signalRule: "rule-1" });
+    const plain = item("plain");
+    // The briefing leaned to the Followed item; without Signal rules it would have picked the plain one.
+    const leaning = briefing([followed.id], { priorityPicks: [plain.id] });
+    expect(decide([followed, plain], { briefing: leaning }).entries.map((e) => e.item.id)).toEqual([plain.id]);
+    // A briefing from before Signal rules has only its picks, which are the service's priority alone.
+    expect(decide([plain], { briefing: briefing([plain.id]) }).entries[0]?.reason).toBe("picked-this-morning");
+  });
+
   it.each<[string, Partial<BriefingView>]>([
     ["an away summary", { kind: "away" }],
     ["a briefing the owner asked for", { kind: "manual" }],

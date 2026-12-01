@@ -73,6 +73,8 @@ export function composeBriefing(db: Db, input: { kind: Briefing["kind"]; since: 
   // words them later (`applyModelWords`).
   const ranked = [...items.filter((item) => item.signalRule), ...items.filter((item) => !item.signalRule)];
   const topPicks = ranked.slice(0, BRIEFING_TOP_PICKS).map((item) => item.id);
+  // For you now reads the picks Signal rules did not move (spec #158, Out of Scope).
+  const priorityPicks = items.slice(0, BRIEFING_TOP_PICKS).map((item) => item.id);
   const picked = new Set(topPicks);
   const sections = new Map<string, BriefingSection>();
   let newCount = 0;
@@ -106,6 +108,7 @@ export function composeBriefing(db: Db, input: { kind: Briefing["kind"]; since: 
     sections: order.filter((o) => sections.has(o)).map((o) => sections.get(o)!),
     lead: leadItem ? { itemId: leadItem.id, headline: ownWords(leadItem).headline, explanation: ownWords(leadItem).text } : null,
     topPicks,
+    priorityPicks,
     updates: flagged.map((item) => ({ itemId: item.id, ...ownWords(item) })),
     coverage: input.coverage,
     counts: { open: items.length, new: newCount, changed: changedCount, drafts: drafts.length, proposals: proposals.length, failedSources: input.coverage.filter((c) => c.coverage && !["complete", "empty"].includes(c.coverage.state)).length },
@@ -168,7 +171,7 @@ export function renderBriefingMarkdown(b: Briefing): string {
 }
 
 export function saveBriefing(db: Db, b: Briefing, jobId: string | null) {
-  db.prepare("insert into briefings (id, created_at, kind, summary, items, coverage, job_id, deliverable_path) values (?,?,?,?,?,?,?,?)").run(b.id, b.createdAt, b.kind, b.summary, JSON.stringify({ sections: b.sections, lead: b.lead, topPicks: b.topPicks, updates: b.updates, counts: b.counts, since: b.since }), JSON.stringify(b.coverage), jobId, b.deliverablePath);
+  db.prepare("insert into briefings (id, created_at, kind, summary, items, coverage, job_id, deliverable_path) values (?,?,?,?,?,?,?,?)").run(b.id, b.createdAt, b.kind, b.summary, JSON.stringify({ sections: b.sections, lead: b.lead, topPicks: b.topPicks, priorityPicks: b.priorityPicks, updates: b.updates, counts: b.counts, since: b.since }), JSON.stringify(b.coverage), jobId, b.deliverablePath);
 }
 
 /** The newer of two briefings, either of which may be missing. */
@@ -196,6 +199,7 @@ interface StoredItems {
   sections: BriefingSection[];
   lead?: Briefing["lead"];
   topPicks?: string[];
+  priorityPicks?: string[];
   updates?: Briefing["updates"];
   counts: Briefing["counts"];
   since: string | null;
@@ -215,6 +219,7 @@ function latestOwnBriefing(db: Db, which: BriefingWhich): Briefing | null {
     sections: items.sections,
     lead: items.lead ?? null,
     topPicks: items.topPicks ?? [],
+    ...(items.priorityPicks ? { priorityPicks: items.priorityPicks } : {}),
     updates: items.updates ?? [],
     counts: items.counts,
     coverage: json(r.coverage, []),

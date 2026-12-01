@@ -743,6 +743,7 @@ A Followed item's type reads as what its source holds: Email, Slack message, Pul
 Group by type lists them together under **Followed**, and the type filter offers each source's type on its own.
 In the Priority view every item a Signal rule matched sorts first in Everything else; Newest first, Group by type and a type filter keep their usual order.
 The Daily Briefing leans the same way: its picks put what your Signal rules matched first, and with a model connected the model is told your Signal rules in their own words.
+For you now does not: an item it lists as picked in today's Daily Briefing is one the briefing would have picked without your Signal rules.
 A Followed item closes at the next complete Source refresh once no Signal rule matches it, for example after you remove the rule.
 A Signal rule acts only on what your Connections already read: a channel or repository you have not chosen in Connections matches nothing.
 

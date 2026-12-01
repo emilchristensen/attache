@@ -136,6 +136,9 @@ describe("The Daily Briefing and Signal rules", () => {
 
     expect(b.topPicks.slice(0, followed.length)).toEqual(followed);
     expect(b.lead?.itemId).toBe(followed[0]);
+    // For you now reads the picks Signal rules did not move: the service's own order.
+    expect(b.priorityPicks).toEqual(open.slice(0, 5).map((i) => i.id));
+    expect(b.priorityPicks).not.toEqual(b.topPicks);
   });
 
   it("with a model, the briefing prompt names the Signal rules' plain words and no Noise rule's", async () => {

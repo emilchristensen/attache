@@ -19,8 +19,8 @@ const StoredBriefing = BriefingViewSchema.omit({ deliverablePath: true }).extend
 
 /** What a briefing's deliverable carries in its frontmatter. */
 export function briefingFrontmatter(b: Omit<Briefing, "deliverablePath">): Record<string, unknown> {
-  const { id, kind, createdAt, since, summary, sections, lead, topPicks, updates, coverage, counts } = b;
-  return { [BRIEFING_KEY]: { id, kind, createdAt, since, summary, sections, lead, topPicks, updates, coverage, counts } };
+  const { id, kind, createdAt, since, summary, sections, lead, topPicks, priorityPicks, updates, coverage, counts } = b;
+  return { [BRIEFING_KEY]: { id, kind, createdAt, since, summary, sections, lead, topPicks, ...(priorityPicks ? { priorityPicks } : {}), updates, coverage, counts } };
 }
 
 /** Which briefings a lookup wants: any kind, the Daily Briefing, or an away summary or one the owner asked for. */

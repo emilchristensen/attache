@@ -205,7 +205,14 @@ export const BriefingViewSchema = z.object({
   summary: z.string(),
   sections: z.array(BriefingSection),
   lead: BriefingLead.nullable(),
+  /** The items the briefing picks, Signal-matched first (story 65), in the order it lists them. */
   topPicks: z.array(z.string().min(1)).max(BRIEFING_TOP_PICKS),
+  /**
+   * The picks by the service's priority alone, as if no Signal rule had matched: what For you now's "Picked in today's
+   * Daily Briefing" reads, since Signal rules never change For you now. Absent in briefings written before Signal
+   * rules ranked picks, whose `topPicks` are exactly these.
+   */
+  priorityPicks: z.array(z.string().min(1)).max(BRIEFING_TOP_PICKS).optional(),
   updates: z.array(BriefingUpdate),
   coverage: z.array(BriefingSourceCoverage),
   counts: BriefingCounts,
