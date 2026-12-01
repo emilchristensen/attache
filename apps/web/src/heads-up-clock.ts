@@ -13,14 +13,14 @@ function read(at = Date.now()): HeadsUpClock {
 }
 
 /**
- * The instants a meeting prep item changes on Home: its Heads-up comes (at the default lead time the Dashboard draws
- * For you now with), Join shows, its meeting starts, and it ends.
+ * The instants a meeting prep item changes on Home: its Heads-up comes (at `meetingPrepLeadMs`, the lead time For you
+ * now is drawn with), Join shows (at its own fixed window), its meeting starts, and it ends.
  */
-export function meetingBoundaries(items: readonly { meeting?: { start: string; end: string } | null }[] | null): number[] {
+export function meetingBoundaries(items: readonly { meeting?: { start: string; end: string } | null }[] | null, meetingPrepLeadMs: number): number[] {
   return (items ?? []).flatMap((i) => {
     if (!i.meeting) return [];
     const start = Date.parse(i.meeting.start);
-    return [start - DEFAULT_MEETING_PREP_LEAD_MS, start - JOIN_WINDOW_MS, start, Date.parse(i.meeting.end)];
+    return [start - meetingPrepLeadMs, start - JOIN_WINDOW_MS, start, Date.parse(i.meeting.end)];
   });
 }
 
@@ -65,19 +65,21 @@ export function useHeadsUpClock(boundaries: readonly number[] = []): HeadsUpCloc
 /**
  * Home's one clock, shared by its areas (For you now, Your day, the Inbox) so a meeting leaves them at the same instant.
  * It reads the time at the boundaries of every meeting the open Inbox has listed while Home is open, also one that a
- * later answer no longer lists while For you now still holds it, so no Join outlasts its meeting.
+ * later answer no longer lists while For you now still holds it, so no Join outlasts its meeting. Meeting prep comes
+ * at `meetingPrepLeadMs`, the lead time For you now is drawn with (`useMeetingPrepLeadMs`); a page that draws no For
+ * you now keeps the default.
  */
-export function useHomeClock(): HeadsUpClock {
+export function useHomeClock(meetingPrepLeadMs = DEFAULT_MEETING_PREP_LEAD_MS): HeadsUpClock {
   const items = useSignals().openInbox.data?.items ?? null;
   const [seen, setSeen] = useState<readonly number[]>([]);
   const clock = useHeadsUpClock(seen);
   // Kept until the clock has read them: one that an answer brings just after it passed is read at once, not a minute on.
   useEffect(() => {
-    const fresh = meetingBoundaries(items);
+    const fresh = meetingBoundaries(items, meetingPrepLeadMs);
     setSeen((prev) => {
       const next = [...new Set([...prev, ...fresh])].filter((b) => b > clock.now).sort((a, b) => a - b);
       return next.length === prev.length && next.every((b, n) => b === prev[n]) ? prev : next;
     });
-  }, [items, clock.now]);
+  }, [items, meetingPrepLeadMs, clock.now]);
   return clock;
 }

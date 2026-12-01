@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
+import { DEFAULT_MEETING_PREP_LEAD_MS, ForYouNowSettings, MINUTE_MS } from "@attache/contracts";
 import { api } from "./api.ts";
-import { REFRESH_DELAY_MS, useLiveEvent } from "./live.ts";
+import { REFRESH_DELAY_MS, useLiveEvent, useResource } from "./live.ts";
 
 /** How long the Dashboard waits for `GET /for-you-now` before it draws its own answer instead. */
 export const FOR_YOU_NOW_ASK_TIMEOUT_MS = 5_000;
@@ -55,4 +56,26 @@ export function useForYouNowAnswer({ enabled, timeZone, now, inboxAnsweredAt, br
     );
   }, [enabled, timeZone, now, inboxAnsweredAt, briefingAnsweredAt, changes]);
   return enabled ? answer : null;
+}
+
+const LeadTimeAnswer = ForYouNowSettings.pick({ leadTime: true });
+
+/**
+ * The meeting prep lead time For you now is drawn with, from what `GET /for-you-now/settings` answered (unchecked):
+ * the effective lead time `GET /for-you-now` uses, or the default the Dashboard's own answer uses when there is no
+ * answer (the feature is off, or the read failed) or it does not validate.
+ */
+export function meetingPrepLeadMs(settings: unknown): number {
+  const parsed = LeadTimeAnswer.safeParse(settings);
+  return parsed.success ? parsed.data.leadTime.minutes * MINUTE_MS : DEFAULT_MEETING_PREP_LEAD_MS;
+}
+
+/**
+ * The meeting prep lead time Home's clock reads its boundaries at (`meetingPrepLeadMs`), read again when For you now's
+ * settings change (a lead time saved or reset here, on another Dashboard or pulled from another Machine). Not read
+ * while Adaptive For you now is off.
+ */
+export function useMeetingPrepLeadMs(enabled: boolean): number {
+  const settings = useResource<unknown>(enabled ? "/for-you-now/settings" : null, ["for-you-now.changed", "config.changed"]);
+  return meetingPrepLeadMs(enabled ? settings.data : null);
 }
