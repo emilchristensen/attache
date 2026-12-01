@@ -1,33 +1,26 @@
-import { useCallback, useState, type FocusEvent, type PointerEvent } from "react";
-
-/** The value of `attribute` on the closest element at or above `target`, or null. */
-function placeOf(target: EventTarget | null, attribute: string): string | null {
-  return target instanceof Element ? (target.closest(`[${attribute}]`)?.getAttribute(attribute) ?? null) : null;
-}
+import { useCallback, useState, type FocusEvent } from "react";
 
 /**
  * Whether the pointer or the keyboard focus is inside an element, so what it shows can hold still: nothing moves or
- * leaves under the owner. Spread `holdProps` on the element. `holding` names what the pointer and the focus are on:
- * the `attribute` value of the closest element that has one (For you now: each Heads-up's key), so something new can
- * come in below them without moving them.
+ * leaves under the owner (#88's hold rule; the Inbox holds its whole area). Spread `holdProps` on the element.
  */
-export function useHold(attribute: string) {
-  const [pointer, setPointer] = useState<string | null | false>(false);
-  const [focus, setFocus] = useState<string | null | false>(false);
+export function useHold() {
+  const [pointer, setPointer] = useState(false);
+  const [focusRoot, setFocusRoot] = useState<HTMLElement | null>(null);
+  // A focused element that is removed leaves the focus on the page without a blur: the hold lets go at the next
+  // render then, rather than waiting for a blur that never comes.
+  const focused = focusRoot !== null && focusRoot.contains(document.activeElement);
   const onBlur = useCallback((e: FocusEvent<HTMLElement>) => {
-    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocus(false);
+    if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusRoot(null);
   }, []);
-  const onPointer = useCallback((e: PointerEvent<HTMLElement>) => setPointer(placeOf(e.target, attribute)), [attribute]);
+  const onPointer = useCallback(() => setPointer(true), []);
   return {
-    held: pointer !== false || focus !== false,
-    holding: [pointer, focus].filter((k): k is string => typeof k === "string"),
-    /** The `attribute` value the keyboard focus is on, or null. */
-    focused: typeof focus === "string" ? focus : null,
+    held: pointer || focused,
     holdProps: {
       onPointerEnter: onPointer,
       onPointerOver: onPointer,
       onPointerLeave: () => setPointer(false),
-      onFocus: (e: FocusEvent<HTMLElement>) => setFocus(placeOf(e.target, attribute)),
+      onFocus: (e: FocusEvent<HTMLElement>) => setFocusRoot(e.currentTarget),
       onBlur,
     },
   };

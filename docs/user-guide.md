@@ -178,7 +178,7 @@ When a Source refresh changes how many decisions wait, it hears the new total on
 
 ### Home
 
-Home is one column at every window width: Search the Brain, The Daily Briefing, Your day, For you now and the Inbox, top to bottom.
+Home is one column at every window width: Search the Brain, The Daily Briefing, Your day and the Inbox, with For you now at the top of the Inbox, top to bottom.
 The keyboard and a screen reader meet them in that order too.
 Each area responds to the space it is given, so an area in a narrow column looks and behaves as it does on a phone.
 
@@ -207,27 +207,27 @@ Each area responds to the space it is given, so an area in a narrow column looks
   An Away summary or a briefing you asked for appears above the Daily Briefing as a plain card named for what it is, until **Got it** or for at most four hours, and never folds at midday; **Read briefing** opens its page under that name, without a painting.
   An Away summary counts and marks only what is new or changed since the time you give.
   It still names its first item and Top to-dos from the whole Inbox, and lists them even when they have not changed.
-- **For you now** is a short curated list of the Inbox items to act on now.
+- **For you now** is the top section of the Inbox's **Priority** view: a short curated list of the Inbox items to act on now.
   It orders unread meeting prep from 15 minutes before a meeting, replies that have waited a working day or are nearly due, items due today, and today's Daily Briefing picks.
   A due date without a time of day is never nearly due: it counts as due today on its own day, wherever you are.
   Each row gives its reason, such as "Starts in 12 min, prep not read" or "Nora has waited since Tuesday"; an item appears once under its most urgent reason.
-  At most five items show, followed by the count of the rest in the Inbox.
+  At most five items show, with no count; the Inbox lists every other open item under **Everything else**, and no item is listed in both.
   Every row has **Start working**, **Snooze** and **Done**, and opens with the same detail as its Inbox row.
   Starting an item keeps it in progress when its reason still applies.
-  Opening meeting prep (the meeting's time, the other attendees and the notes the newest briefing related to it) marks it read, whether you open its row, press **Start working** or press `w`: it goes **In progress** and leaves the list on every page and Machine; its row stays in the complete Inbox throughout, with **Suggested now** while it is listed here.
+  Opening meeting prep (the meeting's time, the other attendees and the notes the newest briefing related to it) marks it read, whether you open its row, press **Start working** or press `w`: it goes **In progress** and moves from For you now to Everything else on every page and Machine.
   **Done** or **Snooze** on an entry leaves one line with **Undo** in its place, and **Undo** puts the entry back in that place, even while your pointer or focus is in the list.
-  An entry never moves or leaves while your pointer or keyboard focus is in the list, but it shows what changes at once, such as **In progress**; one whose reason has ended leaves when you move away.
-  With nothing timely the area says what comes next, and a failed Inbox request shows an error with **Retry** rather than an empty list.
+  An entry never moves or leaves while your pointer or keyboard focus is anywhere in the Inbox, but it shows what changes at once, such as **In progress**; one whose reason has ended moves to Everything else when you move away, and one whose reason starts leaves Everything else then.
+  With nothing timely the section is one quiet line that says what comes next, such as the next meeting prep and its time.
+  A failed Inbox request shows an error with **Retry** rather than an empty list.
   When the Daily Briefing could not be read, a quiet line says its picks are missing, with **Retry**, under any entries the list still has.
   When it could not be read again after a good read, the list keeps the picks it had and the line says from what time they are, also with **Retry**.
-  With Attention and briefings switched off, the area says so with a link to Settings.
   With **Adaptive For you now** on in Settings → Features, the service works the list out and the Dashboard draws its answer, so a new kind of reason reaches you without a Dashboard update.
-  The list looks the same either way: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
+  The Inbox looks the same either way, For you now and Everything else included: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
   With the feature on, meeting prep comes at the lead time set in Settings → Schedules and notifications (15 minutes unless you change it), on every Machine; Your day's **Join** still shows 15 minutes before a meeting.
   With the feature on, this Machine keeps a private interaction history of the Heads-ups For you now shows you: that each was shown, how long it was on screen while the page was visible, whether you opened it, what you decided on it (wherever you decided, the Inbox included) and which ones passed with no decision.
   It stays in this Machine's service database: it never enters your Brain, is never searched or replicated, is never sent to a model, and is deleted after 90 days.
   Turn it off, or clear it, under Settings → *Schedules and notifications*.
-- **Your day** is the ruled band between The Daily Briefing and For you now.
+- **Your day** is the ruled band between The Daily Briefing and the Inbox.
   It shows today's calendar meetings in start order in your computer's current time zone, with all-day events on one compact line above timed meetings.
   The meeting in progress is marked, ended meetings are dimmed, declined meetings are left out, and an invitation you have not answered says **Not answered**, all-day ones included.
   Select a meeting or an all-day event to open it in Google Calendar.
@@ -263,8 +263,10 @@ Each area responds to the space it is given, so an area in a narrow column looks
   While your pointer or keyboard focus is in the Inbox the line waits to appear (a screen reader hears that new items wait), so the row you are reading never moves and stays open.
   Up to 20 rows show at a time, with the range ("1–20 of 34") and **Load more**.
   One **View** menu sits at the right of the Inbox heading, beside how many need you there.
-  Its **View** group offers **Priority order** (the default), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed and dismissed items, where **Reopen** brings one back.
+  Its **View** group offers **Priority** (the default: For you now, then **Everything else** with its count), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed and dismissed items, where **Reopen** brings one back.
   Its **Type** group lists **All types** and every type with its count, and shows one type at a time.
+  Newest first, Group by type, Hidden and any type shows one plain list of every matching item, urgent ones included, without For you now and without reasons; choose **All types** again in Priority and For you now comes back.
+  `j` and `k` move through For you now and Everything else as one list, and the decision keys work on a For you now row as on any other.
   The button names what you chose, such as "Newest first · Pending reply", and reads **View** in the default view with every type.
   The view, the type and the open row are kept for the tab, so they are as you left them when you come back from a Draft, and the row you opened the Draft from stands where it stood on screen.
   When the list could not be loaded, the Inbox says so with **Retry** where the rows would be; it never shows that as an empty list.

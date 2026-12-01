@@ -20,6 +20,8 @@ import { moveAmongRows, useRowKeys, type RowKey } from "../shortcuts.ts";
 import { DecidedRow, InboxRow, type RowActions, type RowDecision } from "./InboxRow.tsx";
 import { useInboxList, type ListEntry } from "./inbox-list.ts";
 import { useRowActions } from "./row-actions.ts";
+import { ForYouNowSection, useForYouNow, type ForYouNowState } from "./ForYouNow.tsx";
+import { inboxSections, keepRemoved } from "../inbox-sections.ts";
 
 /**
  * The empty open list: exactly what is known (`inbox-empty.ts`), with the logo without its dot only beside "Nothing
@@ -118,14 +120,14 @@ interface RowsProps {
   onUndo: (entry: ListEntry) => void;
 }
 
-function Rows({ entries, clock, openId, onToggle, actions, draftsOn, onUndo, suggested }: RowsProps & { suggested: ReadonlySet<string> }) {
+function Rows({ entries, clock, openId, onToggle, actions, draftsOn, onUndo }: RowsProps) {
   return (
     <ul className="inbox-rows">
       {entries.map((e) =>
         e.decided ? (
           <DecidedRow key={e.item.id} item={e.item} decision={e.decided.decision} until={e.decided.until} onUndo={e.decided.decision === "reopen" ? null : () => onUndo(e)} busy={actions.busy} clock={clock} />
         ) : (
-          <InboxRow key={e.item.id} item={e.item} open={openId === e.item.id} onToggle={() => onToggle(e.item.id)} actions={actions} draftsOn={draftsOn} clock={clock} suggested={suggested.has(e.item.id)} />
+          <InboxRow key={e.item.id} item={e.item} open={openId === e.item.id} onToggle={() => onToggle(e.item.id)} actions={actions} draftsOn={draftsOn} clock={clock} />
         ),
       )}
     </ul>
@@ -148,38 +150,79 @@ function useFocusAfter(): (id: string, target: "undo" | "row") => void {
   }, []);
 }
 
+/** A list of rows the keys act on: its row actions and its open row. */
+interface KeyedList {
+  actions: RowActions;
+  openId: string | null;
+  openRow: (id: string) => void;
+}
+
 /**
- * `j`/`k` move between rows; the decision keys, once switched on, decide on the focused row, and `w` takes Start
- * working's first step as the button does (`openRow` opens a row in place).
+ * `j`/`k` move between the Inbox area's rows as one list, For you now's first; the decision keys, once switched on,
+ * decide on the focused row in either section, and `w` takes Start working's first step as the button does.
  */
-function useInboxKeys(live: readonly AttentionItemView[] | null, actions: RowActions, openId: string | null, openRow: (id: string) => void): void {
-  const { decide, start, busy } = actions;
+function useInboxKeys(live: readonly AttentionItemView[] | null, list: KeyedList, forYouNow: KeyedList): void {
   const onRowKey = useCallback(
     (key: RowKey): boolean => {
       if (key === "next" || key === "previous") return moveAmongRows([...document.querySelectorAll<HTMLElement>("#inbox [data-row-toggle]")], key);
       const row = document.activeElement?.closest<HTMLElement>("#inbox [data-inbox-row]") ?? null;
+      // A row in For you now is decided there, so its line with Undo takes the row's place in that section.
+      const { actions, openId, openRow } = row?.closest("[data-for-you-now]") ? forYouNow : list;
       const decision = KEY_DECISION[key];
       const item = live?.find((i) => i.id === row?.dataset.itemId);
-      if (!decision || !item || item.state !== "open" || busy) return false;
-      if (decision === "start") void start(item, { open: openId === item.id, openRow: () => openRow(item.id) });
-      else void decide(item, decision, decision === "snooze" ? snoozeChoices(new Date())[1]!.iso : undefined);
+      if (!decision || !item || item.state !== "open" || actions.busy) return false;
+      if (decision === "start") void actions.start(item, { open: openId === item.id, openRow: () => openRow(item.id) });
+      else void actions.decide(item, decision, decision === "snooze" ? snoozeChoices(new Date())[1]!.iso : undefined);
       return true;
     },
-    [live, busy, decide, start, openId, openRow],
+    [live, list, forYouNow],
   );
   useRowKeys(onRowKey);
 }
 
 /**
- * The Inbox list: every open item, For you now's included. `attentionOn` is null until the feature switches are known.
+ * The rows as shown: while the pointer or focus holds the Inbox area, a row that left keeps its place
+ * (`keepRemoved`) until the hold ends. A new view or type starts afresh.
+ */
+function useHeldRows(rows: readonly ListEntry[], held: boolean, listKey: string): readonly ListEntry[] {
+  const last = useRef<{ key: string; rows: readonly ListEntry[] }>({ key: listKey, rows });
+  const shown = useMemo(() => (held && last.current.key === listKey ? keepRemoved(last.current.rows, rows) : rows), [held, listKey, rows]);
+  useEffect(() => {
+    last.current = { key: listKey, rows: shown };
+  });
+  return shown;
+}
+
+/** The items of For you now's rows as drawn, decided lines included, for the split. */
+const forYouNowRows = (rows: ForYouNowState["rows"]) => rows.map((r) => ({ item: r.entry ? r.entry.item : r.decided.item }));
+
+/**
+ * The Inbox area. Its default view, Priority, draws For you now on top and Everything else below, the open items For
+ * you now does not hold (`inboxSections`); every other view and any type filter draws one plain list of every matching
+ * item. `attentionOn` is null until the feature switches are known.
  * `connections` is the shell's Connections status: an empty list says nothing needs the owner only when the count is
  * exactly zero and every source was read, and names what was read otherwise (`inbox-empty.ts`). A failed request
  * shows as a failure row with Retry, never as an empty list: on first load alone, after a good load above the rows it
- * keeps and their time. `suggested` holds the items For you now shows: their rows carry "Suggested now". Meeting prep
- * whose meeting has ended leaves at that instant, until the service resolves it. `clock` is Home's, shared with For
- * you now, so a meeting leaves both at the same instant.
+ * keeps and their time. Meeting prep whose meeting has ended leaves at that instant, until the service resolves it.
+ * `clock` is Home's, so a meeting leaves both sections at the same instant; `onLeadTime` hears the meeting prep lead
+ * time For you now was worked out with, for that clock. While the pointer or focus is inside the area, nothing moves
+ * or leaves in either section (#88's hold rule).
  */
-export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: { attentionOn: boolean | null; draftsOn: boolean; connections: ConnectionsStatus; suggested: ReadonlySet<string>; clock: HeadsUpClock }) {
+export function Inbox({
+  attentionOn,
+  adaptiveOn,
+  draftsOn,
+  connections,
+  clock,
+  onLeadTime,
+}: {
+  attentionOn: boolean | null;
+  adaptiveOn: boolean;
+  draftsOn: boolean;
+  connections: ConnectionsStatus;
+  clock: HeadsUpClock;
+  onLeadTime: (meetingPrepLeadMs: number) => void;
+}) {
   const [place, setPlace] = useInboxPlace();
   const [said, setSaid] = useState("");
   const heading = useId();
@@ -195,10 +238,20 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
   const failure = source.error && source.error.code !== "feature_disabled" ? source.error : null;
   const answered = source.data?.items ?? null;
   const live = useMemo(() => (answered && !hiddenView ? listedNow(answered, clock.now) : answered), [answered, hiddenView, clock.now]);
-  const list = useInboxList(live, source.askedAt, hiddenView ? "hidden" : order, order);
   const focusAfter = useFocusAfter();
-
-  const typed = useMemo(() => list.entries.filter((e) => withType([e.item], place.type).length > 0), [list.entries, place.type]);
+  // The hold covers the whole area: both sections, the heading and Show new items.
+  const { held, holdProps } = useHold();
+  const drawsForYouNow = place.view === "priority" && place.type === ALL_TYPES;
+  const setOpenId = useCallback((openId: string | null) => setPlace({ openId }), [setPlace]);
+  const forYouNow = useForYouNow({ attentionOn: attentionOn === true, adaptiveOn, draftsOn, clock, drawn: drawsForYouNow, held, focusAfter, onLeadTime, openId: place.openId, setOpenId });
+  const forYouNowItems = useMemo(() => forYouNowRows(forYouNow.rows), [forYouNow.rows]);
+  // An item For you now draws takes its place in the list's snapshot, so when its reason ends it shows in Everything
+  // else where it belongs, not as a new item.
+  const inForYouNow = useMemo(() => new Set(drawsForYouNow ? forYouNowItems.map((r) => r.item.id) : []), [drawsForYouNow, forYouNowItems]);
+  const list = useInboxList(live, source.askedAt, hiddenView ? "hidden" : order, order, inForYouNow);
+  const listKey = `${place.view}:${place.type}`;
+  const sections = useMemo(() => inboxSections({ view: place.view, type: place.type, forYouNow: forYouNowItems, rows: list.entries }), [place.view, place.type, forYouNowItems, list.entries]);
+  const typed = useHeldRows(sections.rows, held, listKey);
   const arrivals = useMemo(() => withType(list.arrivals, place.type), [list.arrivals, place.type]);
   const expanded = useMemo(() => new Set(place.expanded), [place.expanded]);
   const grouped = place.view === "grouped" ? groupRows(typed.map((e) => e.item), expanded, null) : null;
@@ -228,10 +281,11 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
     draftsOn,
   });
   const openRow = useCallback((id: string) => setPlace({ openId: id }), [setPlace]);
-  useInboxKeys(live, actions, place.openId, openRow);
+  const keyedList = useMemo(() => ({ actions, openId: place.openId, openRow }), [actions, place.openId, openRow]);
+  const keyedForYouNow = { actions: forYouNow.actions, openId: forYouNow.openId, openRow: forYouNow.openRow };
+  useInboxKeys(live, keyedList, keyedForYouNow);
 
   // The line waits to appear, and to go, while the pointer or focus holds the Inbox and it has rows to move.
-  const { held, holdProps } = useHold("data-item-id");
   const [lineShown, setLineShown] = useState(false);
   const lineNow = showNewLine(lineShown, arrivals.length, held && list.entries.length > 0);
   if (lineNow !== lineShown) setLineShown(lineNow);
@@ -254,7 +308,9 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
     live && !failure && !hiddenView && list.entries.length === 0 && arrivals.length === 0
       ? emptyInbox({ count: signals.count, reach: inboxReach(connections), failed: signals.countFailures, now: clock.now, timeZone: clock.timeZone })
       : null;
-  const rowsProps = { clock, openId: place.openId, onToggle: toggle, actions, draftsOn, onUndo: (e: ListEntry) => undo(e.item), suggested };
+  const rowsProps = { clock, openId: place.openId, onToggle: toggle, actions, draftsOn, onUndo: (e: ListEntry) => undo(e.item) };
+  // For you now shows once the list has answered and is not empty: an empty Inbox says what is known instead.
+  const forYouNowShown = sections.forYouNow !== null && live !== null && !empty && (list.entries.length > 0 || arrivals.length > 0);
 
   if (attentionOn === null)
     return (
@@ -300,7 +356,13 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
       {!failure && live && list.entries.length === 0 && arrivals.length > 0 && <p className="inbox-none">New items arrived. Show new items adds them.</p>}
       {!failure && live && list.entries.length === 0 && arrivals.length === 0 && hiddenView && <Empty title="Nothing snoozed or dismissed" />}
       {empty && <InboxEmpty empty={empty} retry={signals.countRetry} />}
-      {live && typed.length === 0 && list.entries.length > 0 && <p className="inbox-none">No items of this type.</p>}
+      {forYouNowShown && <ForYouNowSection state={forYouNow} draftsOn={draftsOn} clock={clock} />}
+      {forYouNowShown && (
+        <h3 className="inbox-section-title inbox-everything-else" data-everything-else>
+          Everything else <span className="inbox-family-count">{typed.length}</span>
+        </h3>
+      )}
+      {live && typed.length === 0 && list.entries.length > 0 && <p className="inbox-none">{forYouNowShown ? "Nothing else is open." : "No items of this type."}</p>}
       {grouped
         ? grouped.map((g) => (
             <section key={g.family} id={`attention-${g.family}`} className="inbox-family" aria-label={g.label} data-family={g.family}>

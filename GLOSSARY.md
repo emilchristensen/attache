@@ -256,16 +256,15 @@ It is not a Proposal: a Proposal changes the Brain, and a learned lead time chan
 
 **Meeting prep**:
 An Inbox item for a meeting with other people, open from 24 hours before it starts until its scheduled end, carrying the meeting's start, end, call and attendees.
-From the meeting prep lead time before the start until the meeting ends, prep the owner has not opened shows in For you now, and it remains in the Inbox throughout.
+From the meeting prep lead time before the start until the meeting ends, prep the owner has not opened shows in For you now; before and after that it is in Everything else.
 The lead time is a Preference, 15 minutes by default, which the owner can set from 5 to 120 minutes, or approve as a Learned lead time, while Adaptive For you now is on; Your day's Join keeps its own 15 minutes.
 Open prep, the first step Start working takes for it, shows the meeting's time, the other attendees and the notes the newest briefing related to it.
-Opening it by any route (its row, Start working or `w`) marks it In progress, which takes it off For you now on every Machine.
+Opening it by any route (its row, Start working or `w`) marks it In progress, which moves it from For you now to Everything else on every Machine.
 _Avoid_: Occupant, nudge
 
 **For you now**:
-The area on Home that curates open Inbox items by urgency: meeting prep, a reply nearly late, something due today, then a Daily Briefing pick.
-It shows at most five entries, each with its reason, while every open item stays listed in the Inbox with a Suggested now tag when it is also curated.
-Home draws it in its one column, after Your day and above the Inbox, at every width.
+The top section of the Inbox's Priority view, which curates open Inbox items by urgency: meeting prep, a reply nearly late, something due today, then a Daily Briefing pick.
+It shows at most five entries, each with its reason and no count, or one quiet line when nothing is urgent; an item it shows is not listed again in Everything else.
 With the Adaptive For you now feature on, the service works the list out and the Dashboard draws its answer; off, or when that answer fails, the Dashboard works it out itself by the same rules.
 _Avoid_: Proactive area
 
@@ -273,7 +272,7 @@ _Avoid_: Proactive area
 The ruled band on Home that shows today's calendar meetings in the browser's current time zone, using the last events the Google Calendar Connection read, which reaches back to the start of today.
 All-day events sit on one line above the meetings and never count as a meeting in progress.
 It is a schedule, not an Inbox item, so it never adds to the Decision count.
-Home draws it after the Daily Briefing and before For you now, in one column at every width.
+Home draws it after the Daily Briefing and before the Inbox, in one column at every width.
 
 **Briefing**:
 A short summary Attache writes of what changed, what needs the owner and what is prepared: the daily briefing on a schedule, or an Away summary or a briefing the owner asked for.
@@ -287,6 +286,12 @@ Each decision counts once, so an Inbox item whose Draft waits counts as the Draf
 The service counts every part exactly, however many decisions wait.
 When it cannot, the Dashboard counts the lists it has, and a part that could not be read fully makes the count a lower bound, written "12+".
 _Avoid_: unread count, badge count
+
+**Priority view**:
+The Inbox's default view: For you now on top, then Everything else, the open items For you now does not hold, so each open item is listed once.
+Newest first, Group by type, Hidden and any type filter show one plain list instead, without For you now and without reason lines.
+It does not depend on Adaptive For you now, and it looks the same whether the service or the Dashboard worked For you now out.
+_Avoid_: Priority order, Priority Inbox
 
 **Open item**:
 An Inbox item in the open state, whether or not its Draft waits.

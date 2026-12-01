@@ -62,8 +62,10 @@ export const meetingHeadsUp = (page: Page, subject: string) =>
 /** The Inbox heading's count: "4 need you here", or "At least 4 need you here". */
 export const needYou = (page: Page) => page.locator("#inbox [data-need-you]");
 export const inboxRowFor = (page: Page, subject: string) => page.locator("#inbox [data-inbox-row]", { hasText: subject });
-/** The Inbox row of the fixture event `id`. */
+/** The Inbox row of the fixture event `id`, in For you now or in the list below it. */
 export const rowFor = (page: Page, id: string) => page.locator(`#inbox [data-inbox-row][data-item-key="gcal:${id}"]`);
+/** The row of the fixture event `id` in the list below For you now: Everything else in the Priority view. */
+export const listRowFor = (page: Page, id: string) => page.locator(`#inbox [data-inbox-row][data-item-key="gcal:${id}"]:not([data-for-you-now] [data-inbox-row])`);
 
 /** Opens a curated row's meeting prep in place. */
 export async function openPrep(headsUp: Locator): Promise<void> {

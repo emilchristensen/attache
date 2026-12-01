@@ -239,6 +239,8 @@ test("failed: after a good load the Inbox keeps its rows, says how old they are,
   fails = false;
   await failure(page).getByRole("button", { name: "Retry" }).click();
   await expect(failure(page)).toHaveCount(0);
+  // The pointer on Retry holds the Inbox still; once it leaves, the dismissed row goes.
+  await page.mouse.move(2, 2);
   await expect(step).toHaveCount(0);
   await api(page, "POST", `/attention/${item.id}/decision`, { decision: "reopen" });
   await page.close();

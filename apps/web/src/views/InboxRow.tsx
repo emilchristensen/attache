@@ -217,7 +217,8 @@ function RowQuickActions({ item, actions, row }: { item: AttentionItemView; acti
         ) : id === "done" ? (
           <RowAction key={id} id={id} item={item} className="inbox-done-button" disabled={actions.busy} onClick={() => void actions.decide(item, "done")} />
         ) : (
-          <RowAction key={id} id={id} item={item} className="inbox-start" disabled={actions.busy} onClick={() => void actions.start(item, row)} />
+          // One button for Start working and Continue, so the focus stays on it when the item goes In progress.
+          <RowAction key="start" id={id} item={item} className="inbox-start" disabled={actions.busy} onClick={() => void actions.start(item, row)} />
         ),
       )}
       {snooze.open && <SnoozeTimes item={item} actions={actions} popover={snooze.listProps} />}
@@ -243,9 +244,9 @@ function Labels({ item, clock }: { item: AttentionItemView; clock: Clock }) {
 /**
  * One Inbox row: kind (stamp and word), the subject with its source line, and the time. The subject is the button
  * that opens the row in place; the whole line is its click target. In For you now the entry's `reason` takes the
- * source line's place; in the Inbox a row whose item is also in For you now carries "Suggested now" (`suggested`).
+ * source line's place; every other row, and every row outside the Priority view, has no reason line.
  */
-export function InboxRow({ item, open, onToggle, actions, draftsOn, clock, reason, suggested = false }: { item: AttentionItemView; open: boolean; onToggle: () => void; actions: RowActions; draftsOn: boolean; clock: Clock; reason?: string; suggested?: boolean }) {
+export function InboxRow({ item, open, onToggle, actions, draftsOn, clock, reason }: { item: AttentionItemView; open: boolean; onToggle: () => void; actions: RowActions; draftsOn: boolean; clock: Clock; reason?: string }) {
   const detail = useId();
   const described = useId();
   const text = rowText(item);
@@ -264,7 +265,6 @@ export function InboxRow({ item, open, onToggle, actions, draftsOn, clock, reaso
           <p className="inbox-source" id={described}>
             <span className="sr-only">{type.word}, </span>
             <span>{reason ?? text.source}</span>
-            {suggested && <Tag tone="outline">Suggested now</Tag>}
             <Labels item={item} clock={clock} />
             {reason !== time.text && <span className="sr-only">, {time.label}</span>}
           </p>

@@ -1,6 +1,6 @@
 /**
  * Home's fold criterion (spec #14): at 1280 x 800, scroll position zero and disclosures closed, how many complete
- * Inbox rows show under the Inbox heading. For you now, meeting prep and the Connections area all take from it.
+ * Inbox rows show under the Inbox heading, For you now's first. Meeting prep and the Connections area take from it.
  */
 import { expect, type Page } from "@playwright/test";
 
@@ -28,7 +28,7 @@ function countComplete(page: Page, selector: string, parts: readonly string[], h
   }, { selector, parts, heading, optional });
 }
 
-/** The fold criterion for the two complete rows in the Inbox. */
+/** The fold criterion for the two complete rows in the Inbox, For you now's included. */
 export async function completeRows(page: Page): Promise<number> {
   await expect(page.locator("#inbox [data-inbox-row]").first()).toBeVisible();
   return countComplete(page, "#inbox [data-inbox-row]", [".inbox-kind-word", ".inbox-subject", ".inbox-source", ".inbox-time"], "#inbox h2");
@@ -38,7 +38,7 @@ export async function completeRows(page: Page): Promise<number> {
 export async function completeForYouNow(page: Page): Promise<number> {
   await expect(page.locator(".for-you-now [data-inbox-row]").first()).toBeVisible();
   // The time is left out of an entry whose reason already says it.
-  return countComplete(page, ".for-you-now [data-inbox-row]", [".inbox-kind-word", ".inbox-subject", ".inbox-source"], ".for-you-now h2", [".inbox-time"]);
+  return countComplete(page, ".for-you-now [data-inbox-row]", [".inbox-kind-word", ".inbox-subject", ".inbox-source"], ".for-you-now .inbox-section-title", [".inbox-time"]);
 }
 
 /** How far above the fold at 1280 x 800 the fold criterion's rows end: room left for a taller system font. */

@@ -10,7 +10,7 @@ import { FAMILIES, type FamilyId } from "./inbox-types.ts";
 export type InboxViewId = "priority" | "newest" | "grouped" | "hidden";
 
 export const INBOX_VIEWS: ReadonlyArray<{ id: InboxViewId; label: string }> = [
-  { id: "priority", label: "Priority order" },
+  { id: "priority", label: "Priority" },
   { id: "newest", label: "Newest first" },
   { id: "grouped", label: "Group by type" },
   { id: "hidden", label: "Hidden" },

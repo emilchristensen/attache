@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MEETING_PREP_LEAD_MS, forYouNowAnswer, headsUpOccurrenceId, meetingPrepOccurrence, FOR_YOU_NOW_LIMIT, REPLY_DUE_SOON_MS, REPLY_WORKING_DAY_MS, type AttentionItemView, type BriefingView } from "@attache/contracts";
+import { DEFAULT_MEETING_PREP_LEAD_MS, forYouNowAnswer, headsUpOccurrenceId, splitPriority, meetingPrepOccurrence, FOR_YOU_NOW_LIMIT, REPLY_DUE_SOON_MS, REPLY_WORKING_DAY_MS, type AttentionItemView, type BriefingView } from "@attache/contracts";
 import { briefing, CPH, decide, item, NOW, prep } from "./fixtures/for-you-now.ts";
 
 describe("For you now reasons", () => {
@@ -107,12 +107,13 @@ describe("For you now curation", () => {
     ]);
   });
 
-  it("shows at most the named limit and reports the Inbox remainder", () => {
+  it("shows at most the named limit, with no count of the rest", () => {
     expect(FOR_YOU_NOW_LIMIT).toBe(5);
     const items = Array.from({ length: 8 }, (_, n) => item(String(n)));
     const result = decide(items, { briefing: briefing(items.map((i) => i.id)) });
     expect(result.entries.map((e) => e.item.id)).toEqual(["0", "1", "2", "3", "4"]);
-    expect(result.moreInInbox).toBe(3);
+    expect(result).not.toHaveProperty("moreInInbox");
+    expect(forYouNowAnswer(result)).not.toHaveProperty("moreInInbox");
   });
 
   it("says what comes next when no reason applies", () => {
@@ -246,5 +247,37 @@ describe("Heads-up occurrence ids", () => {
     ["k:ø✓😀", "r", "2026-11-18", "4a3c2bbd4e51d8127ff7977c86d0c688"],
   ])("keeps the id of a known occurrence (%s, %s, %s) across versions", (itemKey, reason, about, id) => {
     expect(headsUpOccurrenceId({ itemKey, reason, about })).toBe(id);
+  });
+});
+
+describe("The Priority view split", () => {
+  const ids = (xs: readonly { id: string }[]) => xs.map((x) => x.id);
+  const open = ["a", "b", "c", "d"].map((id) => item(id));
+
+  it("lists every open item once: For you now's entries, then Everything else in the items' order", () => {
+    const result = decide(open, { briefing: briefing(["c", "a"]) });
+    const { forYouNow, everythingElse } = splitPriority(result.entries, open);
+    expect(forYouNow.map((e) => e.item.id)).toEqual(["a", "c"]);
+    expect(ids(everythingElse)).toEqual(["b", "d"]);
+  });
+
+  it("gives every open item to Everything else when For you now is quiet", () => {
+    const { forYouNow, everythingElse } = splitPriority([], open);
+    expect(forYouNow).toEqual([]);
+    expect(ids(everythingElse)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("moves an item between the sections as its reason starts and ends", () => {
+    const morning = decide(open, { briefing: briefing(["b"]) });
+    expect(ids(splitPriority(morning.entries, open).everythingElse)).toEqual(["a", "c", "d"]);
+    const later = decide(open, { briefing: null });
+    expect(ids(splitPriority(later.entries, open).everythingElse)).toEqual(["a", "b", "c", "d"]);
+  });
+
+  it("keeps an entry whose item has left the open list out of Everything else, and Everything else keeps any order", () => {
+    const held = decide([item("gone"), ...open], { briefing: briefing(["gone", "d"]) }).entries;
+    const { forYouNow, everythingElse } = splitPriority(held, open.toReversed());
+    expect(forYouNow.map((e) => e.item.id)).toEqual(["gone", "d"]);
+    expect(ids(everythingElse)).toEqual(["c", "b", "a"]);
   });
 });
