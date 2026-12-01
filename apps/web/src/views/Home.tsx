@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useRef, useState, type ReactNode } from "react";
+import { DEFAULT_MEETING_PREP_LEAD_MS } from "@attache/contracts";
 import { useReadingPlace } from "../reading-place.ts";
 import { useHomeClock } from "../heads-up-clock.ts";
-import { useMeetingPrepLeadMs } from "../for-you-now-route.ts";
 import { useResource } from "../live.ts";
 import { useConnections } from "../connections-view.ts";
 import { HomeSearch } from "./HomeSearch.tsx";
@@ -30,12 +30,14 @@ export function Home() {
   const page = useRef<HTMLElement>(null);
   const attentionOn = f.attention ?? false;
   const adaptiveOn = f["adaptive-for-you-now"] ?? false;
-  const clock = useHomeClock(useMeetingPrepLeadMs(attentionOn && adaptiveOn));
+  // The lead time the For you now on screen was drawn with, so meeting prep comes at the boundary the list uses.
+  const [meetingPrepLeadMs, setMeetingPrepLeadMs] = useState(DEFAULT_MEETING_PREP_LEAD_MS);
+  const clock = useHomeClock(meetingPrepLeadMs);
   useReadingPlace(page);
   const order = homeAreaOrder(usePhoneWindow());
   const areas: Record<HomeArea, ReactNode> = {
     "your-day": cfg.data && <YourDay clock={clock} enabled={attentionOn} />,
-    "for-you-now": cfg.data && <ForYouNow attentionOn={attentionOn} adaptiveOn={adaptiveOn} draftsOn={f.drafts ?? false} clock={clock} onShown={onShown} />,
+    "for-you-now": cfg.data && <ForYouNow attentionOn={attentionOn} adaptiveOn={adaptiveOn} draftsOn={f.drafts ?? false} clock={clock} onShown={onShown} onLeadTime={setMeetingPrepLeadMs} />,
     inbox: <Inbox attentionOn={cfg.data ? attentionOn : null} draftsOn={f.drafts ?? false} connections={connections.status} suggested={suggested} clock={clock} after={f.capture && <RecentlyAdded />} />,
   };
   return (

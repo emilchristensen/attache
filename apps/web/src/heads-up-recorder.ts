@@ -1,17 +1,19 @@
+import type { HeadsUpInteractionInput } from "@attache/contracts";
+
+type Occurrence = Pick<HeadsUpInteractionInput, "occurrenceId" | "itemKey" | "reason">;
+
 /** One Heads-up occurrence as For you now draws it: what the history needs to know about the entry. */
-export interface RecordedEntry {
-  occurrenceId: string;
-  itemKey: string;
-  reason: string;
+export type RecordedEntry = Occurrence & {
   /** When the reason ends by itself, or null when only a decision ends it. */
   endsAt: string | null;
-}
+};
+
+/** A client event of `HeadsUpInteractionInput` with the fields its kind carries made required. */
+type Sent<E extends HeadsUpInteractionInput["event"], Carries extends "endsAt" | "visibleMs" = never> = Occurrence &
+  Pick<HeadsUpInteractionInput, "at"> & { event: E } & Required<Pick<HeadsUpInteractionInput, Carries>>;
 
 /** An event for `POST /for-you-now/interactions`. */
-export type ClientInteraction =
-  | { occurrenceId: string; itemKey: string; reason: string; event: "shown"; at: string; endsAt: string | null }
-  | { occurrenceId: string; itemKey: string; reason: string; event: "visible"; at: string; visibleMs: number }
-  | { occurrenceId: string; itemKey: string; reason: string; event: "opened"; at: string };
+export type ClientInteraction = Sent<"shown", "endsAt"> | Sent<"visible", "visibleMs"> | Sent<"opened">;
 
 /**
  * What For you now tells the service about its entries during one page view, worked out without a browser: each

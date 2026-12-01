@@ -27,11 +27,16 @@ export const ForYouNowAnswer = z.object({
   moreInInbox: z.number().int().nonnegative(),
   /** The one quiet line when no reason applies, else null. */
   quiet: z.string().min(1).nullable(),
+  /**
+   * The meeting prep lead time this answer was worked out with, in milliseconds, so a client's clock reads meeting
+   * prep's boundaries at the lead time the list it draws used.
+   */
+  meetingPrepLeadMs: z.number().int().nonnegative(),
 });
 export type ForYouNowAnswer = z.infer<typeof ForYouNowAnswer>;
 
 /** The answer for a result of the shared rules. Every entry the rules give carries its reason's words. */
-export function forYouNowAnswer({ entries, moreInInbox, quiet }: ForYouNowResult): ForYouNowAnswer {
+export function forYouNowAnswer({ entries, moreInInbox, quiet, meetingPrepLeadMs }: ForYouNowResult): ForYouNowAnswer {
   return {
     entries: entries.map(({ item, reason, reasonText, occurrenceId, endsAt }) => {
       if (reasonText === null) throw new Error(`For you now's rules gave ${item.id} no reason words.`);
@@ -39,5 +44,6 @@ export function forYouNowAnswer({ entries, moreInInbox, quiet }: ForYouNowResult
     }),
     moreInInbox,
     quiet,
+    meetingPrepLeadMs,
   };
 }

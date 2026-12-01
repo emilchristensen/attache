@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MEETING_PREP_LEAD_MS, headsUpOccurrenceId, meetingPrepOccurrence, FOR_YOU_NOW_LIMIT, REPLY_DUE_SOON_MS, REPLY_WORKING_DAY_MS, type AttentionItemView, type BriefingView } from "@attache/contracts";
+import { DEFAULT_MEETING_PREP_LEAD_MS, forYouNowAnswer, headsUpOccurrenceId, meetingPrepOccurrence, FOR_YOU_NOW_LIMIT, REPLY_DUE_SOON_MS, REPLY_WORKING_DAY_MS, type AttentionItemView, type BriefingView } from "@attache/contracts";
 import { briefing, CPH, decide, item, NOW, prep } from "./fixtures/for-you-now.ts";
 
 describe("For you now reasons", () => {
@@ -139,6 +139,12 @@ describe("the meeting prep lead time", () => {
     expect(at(justBefore, lead)).toEqual([]);
     expect(at(from, lead)).toEqual(["meeting-prep"]);
     expect(at("2026-11-18T09:59:59.999Z", lead)).toEqual(["meeting-prep"]);
+  });
+
+  it("says which lead time it used, so a clock can read meeting prep's boundary at it", () => {
+    expect(decide([meeting]).meetingPrepLeadMs).toBe(DEFAULT_MEETING_PREP_LEAD_MS);
+    expect(decide([meeting], { meetingPrepLeadMs: 30 * 60_000 }).meetingPrepLeadMs).toBe(30 * 60_000);
+    expect(forYouNowAnswer(decide([meeting], { meetingPrepLeadMs: 30 * 60_000 })).meetingPrepLeadMs).toBe(30 * 60_000);
   });
 
   it("says the next prep comes when its lead time has not begun", () => {

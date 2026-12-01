@@ -66,7 +66,7 @@ export function useHeadsUpClock(boundaries: readonly number[] = []): HeadsUpCloc
  * Home's one clock, shared by its areas (For you now, Your day, the Inbox) so a meeting leaves them at the same instant.
  * It reads the time at the boundaries of every meeting the open Inbox has listed while Home is open, also one that a
  * later answer no longer lists while For you now still holds it, so no Join outlasts its meeting. Meeting prep comes
- * at `meetingPrepLeadMs`, the lead time For you now is drawn with (`useMeetingPrepLeadMs`); a page that draws no For
+ * at `meetingPrepLeadMs`, the lead time the For you now on screen was drawn with (`DrawnForYouNow`); a page that draws no For
  * you now keeps the default.
  */
 export function useHomeClock(meetingPrepLeadMs = DEFAULT_MEETING_PREP_LEAD_MS): HeadsUpClock {

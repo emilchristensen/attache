@@ -52,9 +52,10 @@ afterAll(async () => {
   delete process.env.ATTACHE_FIXTURE_URL;
 });
 
+const answer = async () => ForYouNowAnswer.parse(await svc.get(`/for-you-now?zone=${encodeURIComponent(LA)}`));
+
 async function meetingPrepShown(): Promise<boolean> {
-  const answer = ForYouNowAnswer.parse(await svc.get(`/for-you-now?zone=${encodeURIComponent(LA)}`));
-  return answer.entries.some((e) => e.reason === "meeting-prep");
+  return (await answer()).entries.some((e) => e.reason === "meeting-prep");
 }
 
 async function leadTime(): Promise<ForYouNowSettings["leadTime"]> {
@@ -72,6 +73,8 @@ describe("the meeting prep lead time", () => {
     expect(ForYouNowSettings.parse(set).leadTime).toEqual({ minutes: 30, source: "set", updatedAt: clock.now().toISOString() });
     expect(await leadTime()).toMatchObject({ minutes: 30, source: "set" });
     expect(await meetingPrepShown()).toBe(true);
+    // The answer says the lead time it used, so a Dashboard's clock reads the boundaries the list was drawn at.
+    expect((await answer()).meetingPrepLeadMs).toBe(30 * MINUTE);
     expect(JSON.parse(brainFile(svc, LEAD_TIME_FILE))).toEqual({ minutes: 30, source: "set", updatedAt: clock.now().toISOString(), machine: svc.app.machine.get().id });
     // One line of JSON, so a change both Machines made conflicts whole.
     expect(brainFile(svc, LEAD_TIME_FILE).split("\n")).toHaveLength(2);
@@ -81,6 +84,7 @@ describe("the meeting prep lead time", () => {
     expect(ForYouNowSettings.parse(reset.body).leadTime).toEqual({ minutes: 15, source: "default", updatedAt: null });
     expect(existsSync(join(svc.dataDir, LEAD_TIME_FILE))).toBe(false);
     expect(await meetingPrepShown()).toBe(false);
+    expect((await answer()).meetingPrepLeadMs).toBe(15 * MINUTE);
   });
 
   it("refuses minutes outside 5 to 120 or not whole", async () => {

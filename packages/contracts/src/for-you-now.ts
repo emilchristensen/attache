@@ -55,6 +55,8 @@ export interface ForYouNowResult {
   moreInInbox: number;
   /** The one quiet line when no reason applies, else null. */
   quiet: string | null;
+  /** The meeting prep lead time the list was worked out with, in milliseconds. */
+  meetingPrepLeadMs: number;
 }
 
 interface Context {
@@ -204,5 +206,5 @@ export function curateForYouNow({ items, briefing, now, timeZone, meetingPrepLea
   const all = items.flatMap((item) => entryFor(item, ctx) ?? []).toSorted((a, b) => rank(a) - rank(b));
   const entries = all.slice(0, FOR_YOU_NOW_LIMIT);
   const quiet = entries.length ? null : ["Nothing right now.", nextPrep(items, ctx)].filter(Boolean).join(" ");
-  return { entries, moreInInbox: all.length - entries.length, quiet };
+  return { entries, moreInInbox: all.length - entries.length, quiet, meetingPrepLeadMs };
 }

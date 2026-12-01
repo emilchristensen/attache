@@ -10,6 +10,8 @@ export interface DrawnForYouNow {
   entries: DrawnEntry[];
   moreInInbox: number;
   quiet: string | null;
+  /** The meeting prep lead time the list was worked out with: Home's clock reads meeting prep's boundaries at it. */
+  meetingPrepLeadMs: number;
 }
 
 export interface ToDrawInput {
@@ -32,7 +34,8 @@ function onHeldItems(answer: unknown, items: readonly AttentionItemView[]): Draw
     return item ? [{ item, ...entry }] : [];
   });
   if (entries.length !== parsed.data.entries.length) return null;
-  return { entries, moreInInbox: parsed.data.moreInInbox, quiet: parsed.data.quiet };
+  const { moreInInbox, quiet, meetingPrepLeadMs } = parsed.data;
+  return { entries, moreInInbox, quiet, meetingPrepLeadMs };
 }
 
 /**
