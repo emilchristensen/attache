@@ -5,7 +5,7 @@ import { DatabaseSync } from "node:sqlite";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { MIGRATIONS, migrate, openDb } from "../../src/core/db.ts";
-import { REFUSED_EXIT_CODE, REFUSED_TO_START_FILE } from "../../src/platform/service-manager/types.ts";
+import { REFUSED_EXIT_CODE, REFUSED_TO_START_FILE, SERVICE_MANAGER_ENV } from "../../src/platform/service-manager/types.ts";
 
 // Each case starts the real command line as a child process, which loads the whole service from source.
 const MAIN = join(import.meta.dirname, "../../src/main.ts");
@@ -45,10 +45,10 @@ function schemaOf(file: string): { version: number; tables: string[] } {
 }
 
 /** The real command line, as Attache OLDER. */
-function attache(args: string[]): Promise<{ status: number | null; stdout: string; stderr: string }> {
-  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDECODE|CLAUDE_SESSION_ID|CLAUDE_CODE_|CODEX_|ANTIGRAVITY_)/.test(k)));
+function attache(args: string[], env: NodeJS.ProcessEnv = {}): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  const clean = Object.fromEntries(Object.entries(process.env).filter(([k]) => !/^(CLAUDECODE|CLAUDE_SESSION_ID|CLAUDE_CODE_|CODEX_|ANTIGRAVITY_|ATTACHE_SERVICE_MANAGER$)/.test(k)));
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [MAIN, ...args], { env: { ...clean, ATTACHE_VERSION: OLDER } });
+    const child = spawn(process.execPath, [MAIN, ...args], { env: { ...clean, ATTACHE_VERSION: OLDER, ...env } });
     let stdout = "";
     let stderr = "";
     child.stdout.on("data", (d) => (stdout += d));
@@ -74,12 +74,20 @@ describe("a database newer than this Attache", () => {
 
     const serve = await attache(["serve", "--state-dir", stateDir, "--port", "0"]);
     expect(serve.stderr).toBe(REFUSAL);
-    // The exit code and file that tell launchd, systemd and the Windows supervisor not to start it again and again.
+    // The exit code that tells systemd and the Windows supervisor not to start it again and again, and the file the installers read.
     expect(serve.status).toBe(REFUSED_EXIT_CODE);
     expect(readFileSync(join(stateDir, REFUSED_TO_START_FILE), "utf8")).toBe(REFUSAL.replace(/^attache: /, ""));
     expect(existsSync(join(stateDir, "runtime.json")), "no service is announced").toBe(false);
     expect(schemaOf(db)).toEqual(before);
     expect(before.version).toBe(MIGRATIONS.length + 1);
+  });
+
+  it("under launchd, the refusal exits 0, which the agent does not restart, and still leaves the file", async () => {
+    const stateDir = newerState();
+    const serve = await attache(["serve", "--state-dir", stateDir, "--port", "0"], { [SERVICE_MANAGER_ENV]: "launchd" });
+    expect(serve.stderr).toBe(REFUSAL);
+    expect(serve.status).toBe(0);
+    expect(readFileSync(join(stateDir, REFUSED_TO_START_FILE), "utf8")).toBe(REFUSAL.replace(/^attache: /, ""));
   });
 
   it("once the service starts again, it is kept running again", async () => {

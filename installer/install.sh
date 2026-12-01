@@ -85,6 +85,9 @@ rollback() {
     "$NEW" service stop >/dev/null 2>&1 || true
     restore_database
     ln -sfn "$PREFIX/app/$PREVIOUS" "$PREFIX/current"
+    # The service definition the version gone back to writes itself: it may run its service differently, such as how
+    # launchd knows it refused to start, which changed after Attache 0.7.0-beta.3.
+    "$PREFIX/app/$PREVIOUS/bin/attache" service install --prefix "$PREFIX" --state-dir "$STATE" --port "$PORT" >/dev/null 2>&1 || true
     "$NEW" service start >/dev/null 2>&1 || true
     printf 'Attache install failed: %s\n' "$1" >&2
     outcome rolled_back "$1"

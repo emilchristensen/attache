@@ -76,7 +76,9 @@ Service state (`~/Library/Application Support/Attache/state` on macOS, `~/.local
 `attache.sqlite` carries its schema number in `user_version`, one per migration in `core/db.ts`, and the `schema_writer` table names the Attache version that applied the newest one.
 A version refuses a database past its own migrations before changing anything (`core/schema-guard.ts`), in the service, every command that opens it and `attache restore`, and names the version from `schema_writer` to install again.
 `schema_writer` is a contract between versions: its name and columns never change.
-A service that refuses exits with code 78 and leaves `refused-to-start` in the state folder, so it is not started again every few seconds: systemd stops on the code (`RestartPreventExitStatus`), the Windows supervisor ends on it, and the launchd agent is kept alive only while that file is absent (`KeepAlive` `PathState`).
+A service that refuses leaves `refused-to-start` in the state folder, which the installers read, and exits so that it is not started again every few seconds: with code 78, on which systemd stops (`RestartPreventExitStatus`) and the Windows supervisor ends, and with code 0 under launchd (`ATTACHE_SERVICE_MANAGER=launchd` in the agent's environment), whose agent restarts it only after a failure (`KeepAlive` `SuccessfulExit`).
+A `PathState` on that file did not hold: launchd could see the process end before it saw the file, and started it again.
+A rollback writes the service definition of the version it goes back to with that version's own `attache service install`, so a version from before this change never runs under an agent that restarts its refusal.
 The next service that starts removes the file.
 `attache data-folder` still reads such a database read-only, so an uninstall works whatever version wrote it.
 Writer locks (`~/Library/Application Support/Attache/locks`, `~/.local/state/attache/locks` on Linux, `%LOCALAPPDATA%\Attache\locks` on Windows, `ATTACHE_LOCK_DIR` in tests): one file per data folder in use, named by a hash of the folder's real path.
