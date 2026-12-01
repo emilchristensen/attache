@@ -50,7 +50,7 @@ export function useRuleDraft() {
  * A drafted rule before it is saved: its conditions in plain words, what it would have matched on this Machine in
  * the last week with the newest few, and for a Signal rule each place no Connection reads.
  */
-export function DraftPreview({ draft, className }: { draft: RuleDraft; className?: string }) {
+export function DraftPreview({ draft, className }: { draft: Pick<RuleDraft, "kind" | "plainWords" | "preview" | "warnings">; className?: string }) {
   return (
     <div className={["rule-draft-preview", className].filter(Boolean).join(" ")}>
       <p className="rule-draft-conditions">{draft.plainWords}</p>

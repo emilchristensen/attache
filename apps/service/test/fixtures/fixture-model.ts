@@ -144,12 +144,23 @@ export function fixtureRuleDraft(user: string): string {
   return JSON.stringify({ refused: "The fixture model cannot read these words as a rule." });
 }
 
+/**
+ * The rule learner's question without a scripted answer: the rule's words are its conditions read as noise ("Gmail:
+ * category Promotions is noise"), and the owner's reasons agree unless one says "only this".
+ */
+export function fixtureLearnedRule(user: string): string {
+  const rule = /^Rule: (.*)$/m.exec(user)?.[1] ?? "";
+  const reasons = /The owner's reasons:\n([\s\S]*)$/.exec(user)?.[1] ?? "";
+  return JSON.stringify({ words: `${rule.replace(/ is (?!one of)/, " ")} is noise`, agrees: !/only this/i.test(reasons) });
+}
+
 /** The built-in answer to a call no test scripted. */
 function builtInAnswer({ system, user }: ModelCall): string {
   if (/Reply with exactly the word: ready/.test(system)) return "ready";
   // Consolidation without a scripted answer: what the text asks for with a FIXTURE-CONSOLIDATE line, else nothing.
   if (/Consolidation/.test(system)) return fixtureConsolidation(user) ?? "NOTHING_DURABLE";
   if (/Noise or Signal rule/.test(system)) return fixtureRuleDraft(user);
+  if (/rule learner inferred/.test(system)) return fixtureLearnedRule(user);
   if (/keyword search queries/.test(system)) return user.split(/\s+/).slice(0, 3).join(" ");
   if (/Write .* the user could send/.test(user)) return "Thanks for the update. I reviewed the changes and have one question about the migration order.";
   if (/briefing/i.test(system + user) && /Attention items/.test(user)) return "Two deadlines need attention; nothing else changed.";

@@ -801,6 +801,7 @@ Approve and Send are never in the list.
 They are separate presses on the draft's page, with the version named, as in v3.
 
 **A Proposal row** opens in place and shows the whole change as today's `ProposalReview` does: every fact with its reason, events, notes, tags, why it was suggested, the evidence quote and the Machine it was made on.
+A rule the rule learner proposes is tagged "New rule", says the rule and how many Not for me decisions it comes from as its change, and opens into the indented preview a typed rule's draft shows (plain words, what it would have kept out, the newest examples), then "Learned from your Not for me decisions" as the same quiet list, in place of the note's facts.
 Apply and Reject sit under it and wait for the service.
 A refused Apply shows its reason in the row and the row stays, so the owner can reject it; a Proposal that can no longer be read offers only Reject.
 Astra's `spec-states.md` owns the conflict cases.

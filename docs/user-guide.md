@@ -379,6 +379,7 @@ The **Waiting** tab has two ruled sections, so sending a message and changing th
   Each row names the note and the change, the old value and the new one for a correction, such as "Owner: Sam → Nora", or what it adds.
   Opening a row shows every part, the reason and the evidence (as described above), with **Apply** and **Reject**.
   When Apply is refused, the reason shows in the row and the row stays, so you can still reject it.
+  A rule the Brain learned from your Not for me decisions is marked **New rule** and shows the rule, what it would have kept out and the decisions it was learned from instead (see [Learned rules](#learned-rules)).
 
 A row you decide stays as one line in its place, such as "Applied · Email vendor", until your next visit, so nothing below it moves.
 A Draft that is being sent shows under *In progress*; it is not counted, since nothing waits for you there.
@@ -790,6 +791,23 @@ Undo, or **Reopen** on any item the decision closed in the **Hidden** view, remo
 The Hidden view keeps an item closed as Not for me, marked **Not for me**, while its source still reports it.
 The decision and the rule note replicate like any other, so the item is closed on every Machine and the Reader applies the rule.
 Not for me waits until every Machine heard from in the last 30 days runs a release that reads rules; until then the Dashboard does not offer it (see [Replication](#replication)).
+
+### Learned rules
+
+When several of your Not for me decisions point the same way, the Brain proposes a wider Noise rule.
+Three decisions in the last 30 days, each with a rule of its own, whose items share something wider than themselves are enough: Promotions emails from three senders you said Not for me to point to "Gmail: category is Promotions", and three pull requests in one repository to that repository.
+When the same decisions point to several such rules, only the narrowest is proposed: three threads from one sender propose that sender, not their domain.
+It never proposes everything of a type from a source, which **Not for me** offers you directly, and never a rule you already have.
+
+The rule learner runs on the Reader after each Not for me and every half minute, and only with a model connected.
+For each rule it asks your model for the rule's plain words and whether your reasons under **Why?** agree with it; the model is sent the rules your decisions made and your reasons, never what your sources hold.
+When your reasons contradict it, such as "only this sender, the other updates matter", nothing is proposed.
+
+The rule waits in Approvals under *Changes to the Brain*, marked **New rule**, and counts in the Decision count like any Proposal.
+Opening it shows the rule in plain words, what it would have kept out of what the Reader read in the last 7 days with the newest five, and the Not for me decisions it was learned from (source, sender or channel, subject and time, never a message body).
+**Apply** writes the rule note with origin **Learned and accepted** and those decisions in its notes, and it keeps matching things out from the next Source refresh; Revert in Recent saves undoes it.
+**Reject** keeps the rule out: the same rule is not proposed again until three Not for me decisions newer than your rejection point to it.
+The rule learner learns only from Not for me, never from Dismiss, Snooze, Done or what you open, and never proposes a Signal rule.
 
 ## Editing notes in Obsidian
 

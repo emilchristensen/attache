@@ -264,3 +264,34 @@ export interface RuleTyping {
   model: boolean;
   writable: boolean;
 }
+
+/** One Not for me decision a learned rule rests on, as the Proposal and the rule note list it: no bodies. */
+export const LearnedRuleDecision = z.object({
+  source: z.enum(RULE_SOURCES),
+  /** The sender, channel, repository, project, space or organiser of the item it closed; null when the source names none. */
+  from: z.string().nullable(),
+  subject: z.string(),
+  /** When the owner decided. */
+  at: z.string(),
+  /** The narrower rule the decision made, in its words. */
+  rule: z.string(),
+}).loose();
+export type LearnedRuleDecision = z.infer<typeof LearnedRuleDecision>;
+
+/** A wider Noise rule the rule learner proposes from Not for me decisions, as its Proposal carries it. */
+export const LearnedRule = z.object({
+  source: z.enum(RULE_SOURCES),
+  /** The conditions as a rule note writes them. */
+  conditionsText: z.string().min(1),
+  /** The rule in plain words: "Gmail: category is Promotions". */
+  plainWords: z.string(),
+  /** Newest first. */
+  decisions: z.array(LearnedRuleDecision),
+  /** What it would have kept out of what the proposing Machine read, as a typed rule's draft shows it. */
+  preview: z.object({
+    matches: z.number(),
+    days: z.number(),
+    examples: z.array(z.object({ source: z.enum(RULE_SOURCES), from: z.string().nullable(), subject: z.string(), url: z.string().nullable(), at: z.string() })),
+  }),
+}).loose();
+export type LearnedRule = z.infer<typeof LearnedRule>;

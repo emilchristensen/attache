@@ -118,6 +118,16 @@ describe("proposalRowText", () => {
     ],
     ["a note whose title cannot be read is named by its path", { noteTitle: null }, { note: "memory/projects/pilot.md", added: null, change: "Owner: Nora" }],
     ["an unreadable Proposal says so", { item: null }, { note: "Pilot rollout", added: null, change: "This Proposal can no longer be read." }],
+    [
+      "a learned rule says what it keeps out and how many Not for me decisions it comes from",
+      {
+        item: { action: "create", type: "rule", title: "Gmail: promotions are noise", facts: [{ subject: "Rule", value: "noise" }] },
+        target: "(new rule: Gmail: promotions are noise)",
+        noteTitle: "Gmail: promotions are noise",
+        rule: { source: "gmail", conditionsText: "category is `Promotions`", plainWords: "Gmail: category is Promotions", decisions: [1, 2, 3].map((n) => ({ source: "gmail", from: null, subject: `Sale ${n}`, at: "2026-12-01T09:00:00Z", rule: "x" })), preview: { matches: 3, days: 7, examples: [] } },
+      },
+      { note: "Gmail: promotions are noise", added: "New rule", change: "Gmail: category is Promotions · from 3 Not for me decisions" },
+    ],
   ])("%s", (_, over, expected) => {
     expect(proposalRowText(proposal(over))).toEqual(expected);
   });
