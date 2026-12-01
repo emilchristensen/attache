@@ -4,6 +4,7 @@ import { post } from "../api.ts";
 import { settingsHref } from "../routes.ts";
 import { useReplication } from "../replication-live.ts";
 import { updateLine, type UpdateLine as Line, type UpdateLineAction } from "../update-line.ts";
+import { useDismissedUpdateLines } from "../update-line-memory.ts";
 import { useUpdates } from "../updates-live.ts";
 import { useModalDialog } from "./dialog.ts";
 import { Icon, type IconName } from "./icons.tsx";
@@ -70,13 +71,15 @@ function Action({ action, describedBy, onDone }: { action: UpdateLineAction; des
  * The line under the masthead about Attache itself (`update-line.ts`), after the Connection banner, and its polite
  * announcement, which is always there so a screen reader hears each new line once. In Settings' Updates section, which
  * says everything about Updates itself, only a paused Replication shows. The line of a finished Update goes after one
- * day, also on an open page.
+ * day, also on an open page. News of the last Update has Dismiss, remembered in this browser; focus then goes to the
+ * page, as the line it was on is gone.
  */
 export function UpdateLine({ inUpdatesSection }: { inUpdatesSection: boolean }) {
   const updates = useUpdates();
   const replication = useReplication();
+  const { dismissed, dismiss } = useDismissedUpdateLines();
   useNow(60_000);
-  const line = updateLine({ updates: updates.data, replication: replication.data, now: Date.now(), inUpdatesSection });
+  const line = updateLine({ updates: updates.data, replication: replication.data, now: Date.now(), inUpdatesSection, dismissed });
   const textId = useId();
   const text = useRef<HTMLSpanElement>(null);
   /** After Install or Restart now, the button is gone with the line that offered it: focus goes to the line's words. */
@@ -94,7 +97,23 @@ export function UpdateLine({ inUpdatesSection }: { inUpdatesSection: boolean }) 
           <span id={textId} ref={text} className="update-line-text" tabIndex={-1}>
             {line.text}
           </span>
-          {line.action && <Action key={line.key} action={line.action} describedBy={textId} onDone={installed} />}
+          {(line.action || line.dismissible) && (
+            <div className="update-line-actions">
+              {line.action && <Action key={line.key} action={line.action} describedBy={textId} onDone={installed} />}
+              {line.dismissible && (
+                <button
+                  className="ghost small update-line-dismiss"
+                  aria-describedby={textId}
+                  onClick={() => {
+                    dismiss(line.key);
+                    document.getElementById("main")?.focus();
+                  }}
+                >
+                  Dismiss
+                </button>
+              )}
+            </div>
+          )}
         </section>
       )}
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true" data-update-announcement>
