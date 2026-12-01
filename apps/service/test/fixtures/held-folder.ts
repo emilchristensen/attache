@@ -15,10 +15,12 @@ export interface HeldFolder {
 
 export async function holdFolder(folder: string): Promise<HeldFolder> {
   if (process.platform === "win32") {
-    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { cwd: folder, stdio: "ignore", windowsHide: true });
+    // The child opens its working folder while it starts, after `spawn` fires: it holds the folder once it says so.
+    const child = spawn(process.execPath, ["-e", "process.stdout.write('held\\n'); setInterval(() => {}, 1000)"], { cwd: folder, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
     await new Promise<void>((resolve, reject) => {
-      child.once("spawn", resolve);
+      child.stdout.once("data", () => resolve());
       child.once("error", reject);
+      child.once("exit", (code) => reject(new Error(`the process holding ${folder} exited (${code}) before it held it`)));
     });
     return {
       release: () =>
