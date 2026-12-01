@@ -142,3 +142,31 @@ describe("updateLine: a Machine whose Replication paused asks to be updated", ()
     expect(updateLine({ updates: view("up_to_date", { lastUpdate: rolledBack(ago(HOUR)) }), replication: null, now: NOW, inUpdatesSection: true })).toBeNull();
   });
 });
+
+describe("updateLine: Dismiss hides news of the last Update, and only that", () => {
+  const cases: ReadonlyArray<[name: string, v: UpdatesView, dismissible: boolean]> = [
+    ["updated", view("up_to_date", { version: "0.7.0", lastUpdate: updated(ago(HOUR)) }), true],
+    ["rolled back", view("up_to_date", { lastUpdate: rolledBack(ago(HOUR)) }), true],
+    ["ready in Ask first", view("ready", { mode: "ask_first", update: UPDATE }), false],
+    ["waiting for Jobs", view("waiting_for_jobs", { update: UPDATE, jobs: 1 }), false],
+    ["installing", view("installing", { update: UPDATE }), false],
+  ];
+  it.each(cases)("%s", (_name, v, dismissible) => {
+    const line = updateLine({ updates: v, now: NOW });
+    expect(line?.dismissible).toBe(dismissible);
+    const after = updateLine({ updates: v, now: NOW, dismissed: new Set([line!.key]) });
+    expect(after).toEqual(dismissible ? null : line);
+  });
+
+  it("a paused Replication cannot be dismissed", () => {
+    const line = updateLine({ updates: view("up_to_date"), replication: PAUSED, now: NOW });
+    expect(line?.dismissible).toBe(false);
+    expect(updateLine({ updates: view("up_to_date"), replication: PAUSED, now: NOW, dismissed: new Set([line!.key]) })).toEqual(line);
+  });
+
+  it("a dismissed line stays dismissed only for its own Update: the next one shows", () => {
+    const first = updateLine({ updates: view("up_to_date", { version: "0.7.0", lastUpdate: updated(ago(2 * HOUR)) }), now: NOW })!;
+    const next = view("up_to_date", { version: "0.7.1", lastUpdate: { ...updated(ago(HOUR)), from: "0.7.0", to: "0.7.1" } });
+    expect(read(updateLine({ updates: next, now: NOW, dismissed: new Set([first.key]) }))).toBe("Attache updated from 0.7.0 to 0.7.1 · What changed");
+  });
+});

@@ -6,7 +6,8 @@
  * with releases signed by a test key; its installer runner only records what it is asked, and the journey plays the
  * installer's outcome and the restart. Each line is captured in both themes at desktop and phone widths, with axe.
  * Last, a Machine whose Replication paused on a newer Brain format (#143) asks to be updated, and the line goes once
- * the Update that reads the format is installed and Replication resumes.
+ * the Update that reads the format is installed and Replication resumes. Dismiss hides news of the last Update in this
+ * browser, also after a reload.
  */
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
@@ -138,7 +139,7 @@ test("no line while nothing happened; Ask first: 'Attache 0.7.0 is ready to inst
   await capture(page, "installing");
 });
 
-test("'Attache updated from 0.6.0 to 0.7.0 · What changed' shows the release notes with no request outside the service, and is gone a day later", async () => {
+test("'Attache updated from 0.6.0 to 0.7.0 · What changed' shows the release notes with no request outside the service, Dismiss hides it for good, and it is gone a day later", async () => {
   installerFinished(stack.stateDir, { outcome: "updated", from: "0.6.0", to: "0.7.0" });
   await stack.stopService();
   await stack.startService({ version: "0.7.0" });
@@ -164,6 +165,18 @@ test("'Attache updated from 0.6.0 to 0.7.0 · What changed' shows the release no
   await expect(notes).toBeHidden();
   await expect(whatChanged).toBeFocused();
   expect(elsewhere, "the Dashboard asked nothing outside the service").toEqual([]);
+
+  // Dismiss: the line goes, focus moves to the page, and it stays gone after a reload while Settings still tells it.
+  await line(page).getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(line(page)).toHaveCount(0);
+  await expect(page.locator("#main")).toBeFocused();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 2, name: "Inbox" })).toBeVisible();
+  await settled(page);
+  await expect(line(page)).toHaveCount(0);
+  await page.goto(`${stack.url}/settings/updates`);
+  await expect(page.locator('[data-last-update="updated"]')).toBeVisible();
+  await page.goto(`${stack.url}/`);
 
   // The same Update, finished a day ago: Settings still tells it, the line no longer does.
   installerFinished(stack.stateDir, { outcome: "updated", from: "0.6.0", to: "0.7.0", at: new Date(Date.now() - DAY - 60_000).toISOString() });

@@ -11,6 +11,8 @@
  *   Settings offers them (contracts' `installAction`), otherwise Details in Settings' Updates section, which also tells
  *   when Updates are Off.
  * None of them counts toward the Decision count or turns on the Attention dot: they are not decisions.
+ * The two lines of news about the last Update (updated, rolled back) can be dismissed: Settings' Updates section keeps
+ * telling them, so nothing is lost. A line that waits for the owner or tells what happens now cannot.
  * The sentences are the ones Settings and `attache update` say (contracts' `update-wording.ts`).
  *
  * Pure, so every state has a table test (`test/update-line.test.ts`). `LINES` holds the rules in the order they win:
@@ -41,6 +43,8 @@ export interface UpdateLine {
   tone: "plain" | "warn" | "danger";
   text: string;
   action: UpdateLineAction | null;
+  /** The owner may dismiss it with Dismiss: news of the last Update only, which Settings' Updates section keeps. */
+  dismissible: boolean;
 }
 
 export interface UpdateLineInput {
@@ -55,6 +59,8 @@ export interface UpdateLineInput {
    * only a paused Replication shows there, without an action.
    */
   inUpdatesSection?: boolean;
+  /** Keys of the lines the owner dismissed in this browser (`update-line-memory.ts`): a dismissed line does not show. */
+  dismissed?: ReadonlySet<string>;
 }
 
 type Rule = (input: UpdateLineInput) => UpdateLine | null;
@@ -77,11 +83,11 @@ const pending: Rule = ({ updates: v }) => {
   const version = v.update?.version ?? "";
   switch (v.status) {
     case "installing":
-      return { key: `installing:${version}`, state: "installing", tone: "plain", text: updatesHeadline(v), action: null };
+      return { key: `installing:${version}`, state: "installing", tone: "plain", text: updatesHeadline(v), action: null, dismissible: false };
     case "waiting_for_jobs":
-      return v.update ? { key: `waiting:${version}:${v.jobs ?? 0}`, state: "waiting_for_jobs", tone: "plain", text: updatesHeadline(v), action: lineAction("restart") } : null;
+      return v.update ? { key: `waiting:${version}:${v.jobs ?? 0}`, state: "waiting_for_jobs", tone: "plain", text: updatesHeadline(v), action: lineAction("restart"), dismissible: false } : null;
     case "ready":
-      return v.update ? { key: `ready:${version}`, state: "ready", tone: "plain", text: updatesHeadline(v), action: lineAction("install") } : null;
+      return v.update ? { key: `ready:${version}`, state: "ready", tone: "plain", text: updatesHeadline(v), action: lineAction("install"), dismissible: false } : null;
     default:
       return null;
   }
@@ -91,9 +97,9 @@ const lastUpdate: Rule = (input) => {
   const last = recent(input);
   switch (last?.outcome) {
     case "updated":
-      return { key: `updated:${last.to}:${last.at}`, state: "updated", tone: "plain", text: lastUpdateHeadline(last), action: { kind: "what_changed", label: "What changed", version: last.to, notes: last.notes } };
+      return { key: `updated:${last.to}:${last.at}`, state: "updated", tone: "plain", text: lastUpdateHeadline(last), action: { kind: "what_changed", label: "What changed", version: last.to, notes: last.notes }, dismissible: true };
     case "rolled_back":
-      return { key: `rolled_back:${last.to}:${last.at}`, state: "rolled_back", tone: "danger", text: lastUpdateHeadline(last), action: { kind: "details", label: "Details" } };
+      return { key: `rolled_back:${last.to}:${last.at}`, state: "rolled_back", tone: "danger", text: lastUpdateHeadline(last), action: { kind: "details", label: "Details" }, dismissible: true };
     default:
       // An Update that installed nothing left the Machine as it was: Settings tells it.
       return null;
@@ -111,7 +117,7 @@ const paused: Rule = ({ replication, updates, inUpdatesSection }) => {
   const pause = replication?.status === "paused" ? replication.pause : null;
   if (!pause) return null;
   const action = inUpdatesSection ? null : pausedAction(updates);
-  return { key: `paused:${pause.brainFormat}:${action?.kind ?? "none"}`, state: "paused", tone: "warn", text: PAUSED_FOR_UPDATE, action };
+  return { key: `paused:${pause.brainFormat}:${action?.kind ?? "none"}`, state: "paused", tone: "warn", text: PAUSED_FOR_UPDATE, action, dismissible: false };
 };
 
 /** Installing Attache: what happens now, also when it is the Update a paused Replication waits for. */
@@ -125,7 +131,7 @@ const IN_UPDATES_SECTION: readonly Rule[] = [paused];
 export function updateLine(input: UpdateLineInput): UpdateLine | null {
   for (const rule of input.inUpdatesSection ? IN_UPDATES_SECTION : LINES) {
     const line = rule(input);
-    if (line) return line;
+    if (line && !(line.dismissible && input.dismissed?.has(line.key))) return line;
   }
   return null;
 }
