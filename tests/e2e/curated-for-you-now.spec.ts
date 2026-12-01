@@ -213,6 +213,24 @@ test("Done from an entry leaves one line with Undo in its place; the list holds 
   await expect(forYou(page).locator(`[data-item-id="${before}"]`)).toHaveCount(0);
 });
 
+test("an entry offers Not for me; choosing a scope leaves its decided line in place, and Undo brings it back", async () => {
+  const page = await journeys.open("/");
+  await setCalendar(page, [{ id: "standup", summary: "Vendor standup", start: 10, end: 40 }]);
+  await page.reload();
+  const entry = forYou(page).locator("[data-inbox-row]", { hasText: "Vendor standup" });
+  await expect(entry).toBeVisible();
+  const id = await entry.getAttribute("data-item-id");
+  await entry.getByRole("button", { name: /^Not for me:/ }).click();
+  const scopes = page.getByRole("group", { name: "Not for me: Vendor standup" });
+  await scopes.getByRole("radio", { name: "This organiser: mia@client.example" }).check();
+  await scopes.getByRole("button", { name: "Not for me", exact: true }).click();
+  const line = forYou(page).locator(`[data-item-id="${id}"][data-decided="not_for_me"]`);
+  await expect(line.getByRole("status")).toHaveText("Not for me: Vendor standup · rule: organiser mia@client.example");
+  await line.getByRole("button", { name: "Undo" }).click();
+  await expect(forYou(page).locator(`[data-item-id="${id}"]:not([data-decided])`)).toHaveCount(1);
+  expect((await api<{ rules: unknown[] }>(page, "GET", "/audit/rules")).rules).toEqual([]);
+});
+
 test("Inbox failure is an error with Retry, never an empty or quiet For you now", async () => {
   const page = await journeys.newPage();
   await page.route("**/api/v1/attention?state=open*", (route) => route.abort());
