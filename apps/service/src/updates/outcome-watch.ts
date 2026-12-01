@@ -4,7 +4,9 @@
  * while only the request is there. An outcome is read into the last Update; a version that failed on this Machine
  * (rolled back, or never switched to) is marked bad (`bad-versions.ts`), so no check offers it again; a rollback raises
  * its one system notification (`rollback-notice.ts`); and the staged release is done with. An installer that has not
- * said anything after 15 minutes is recorded as failed.
+ * said anything after 15 minutes is recorded as failed. On Windows the installer can still hold its staged release
+ * for a moment after it writes the outcome (issue #152), so removing it is tried again until the installer lets go;
+ * those tries remove only the releases that were staged when an outcome was read, never one staged since.
  */
 import type { LastUpdateView } from "@attache/contracts";
 import type { Logger } from "../core/log.ts";
@@ -12,18 +14,17 @@ import type { Clock, TimerHandle } from "../replication/clock.ts";
 import { markVersionBad } from "./bad-versions.ts";
 import { lastUpdateOf, readInstallRequest, readOutcome, recordOutcome, type OutcomeRecord } from "./install-records.ts";
 import { notifyRollbackOnce, type Notify } from "./rollback-notice.ts";
-import { clearStaging } from "./staging.ts";
+import { listStaged, removeStaged, type StagedRelease } from "./staging.ts";
 
 /** How often a service waiting for the installer's outcome looks for it. */
 const OUTCOME_POLL_MS = 1_000;
 /** How long an installer may take before the service stops waiting and says it never reported back. */
 const OUTCOME_WAIT_MS = 15 * 60_000;
-/**
- * How often, and how many times, the service tries again to remove a staged release still in use: on Windows the
- * installer that ran from it may still be exiting when the new service reads its outcome.
- */
-const STAGED_RETRY_MS = 2_000;
-const STAGED_RETRIES = 15;
+/** How soon a staged release still in use is tried again; each try waits twice as long, up to `CLEAR_RETRY_MAX_MS`. */
+const CLEAR_RETRY_FIRST_MS = 1_000;
+const CLEAR_RETRY_MAX_MS = 60_000;
+/** How long a staged release may stay in use before the log warns, once, that something other than an exiting installer holds it. */
+const CLEAR_HELD_WARN_MS = 10 * 60_000;
 
 export interface OutcomeWatchDeps {
   stateDir: string;
@@ -37,9 +38,19 @@ export interface OutcomeWatchDeps {
   installing: () => void;
 }
 
+/** Staged releases still to remove, and how the tries at it have gone since the first. */
+interface Clearing {
+  releases: StagedRelease[];
+  attempt: number;
+  since: number;
+  warned: boolean;
+}
+
 export class OutcomeWatch {
   private readonly deps: OutcomeWatchDeps;
   private timer: TimerHandle | null = null;
+  private clearing: Clearing | null = null;
+  /** The next try at removing a staged release still in use. */
   private clearTimer: TimerHandle | null = null;
 
   constructor(deps: OutcomeWatchDeps) {
@@ -88,9 +99,9 @@ export class OutcomeWatch {
 
   stop(): void {
     if (this.timer) this.deps.clock.clearTimeout(this.timer);
-    if (this.clearTimer) this.deps.clock.clearTimeout(this.clearTimer);
     this.timer = null;
-    this.clearTimer = null;
+    this.cancelClearing();
+    this.clearing = null;
   }
 
   /** Never try the version that failed on this Machine again here, while a newer release still is. */
@@ -100,17 +111,63 @@ export class OutcomeWatch {
     return outcome.to;
   }
 
-  /** Remove the staged release, trying again for half a minute while something still holds it. */
-  private clearStaged(retries = STAGED_RETRIES): void {
+  /**
+   * Remove the releases staged now; one still in use is tried again until it is gone. A removal already waiting takes
+   * these on too, and tries again at once when there are new ones.
+   */
+  private clearStaged(): void {
+    const found = this.stagedNow();
+    const prev = this.clearing;
+    const known = prev?.releases ?? [];
+    const added = found.filter((r) => !known.some((k) => k.name === r.name && k.id === r.id));
+    this.clearing = {
+      releases: [...known, ...added],
+      attempt: prev && !added.length ? prev.attempt : 0,
+      since: prev?.since ?? this.deps.clock.now().getTime(),
+      warned: prev?.warned ?? false,
+    };
+    this.cancelClearing();
+    this.tryClearing();
+  }
+
+  /**
+   * The releases staged now. None when the staging folder cannot be listed: a release known only by its name could be
+   * one staged again since, so they are left for the next download or start, which clear the folder too.
+   */
+  private stagedNow(): StagedRelease[] {
+    try {
+      return listStaged(this.deps.stateDir);
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "ENOENT") this.deps.log.warn("could not list the staged releases; they are removed with the next download or start", { error: (e as Error).message });
+      return [];
+    }
+  }
+
+  /** Try once to remove the releases still to remove, and try again later for the ones still in use. */
+  private tryClearing(): void {
+    const c = this.clearing;
+    if (!c) return;
+    const attempt = c.attempt + 1;
+    const left = removeStaged(this.deps.stateDir, c.releases);
+    const heldMs = this.deps.clock.now().getTime() - c.since;
+    if (!left.length) {
+      if (attempt > 1) this.deps.log.info("removed the staged release once nothing held it any more", { attempts: attempt, heldMs });
+      this.clearing = null;
+      return;
+    }
+    if (attempt === 1) this.deps.log.info("a staged release is still in use; trying again until it is let go", { left });
+    const warn = !c.warned && heldMs >= CLEAR_HELD_WARN_MS;
+    if (warn) this.deps.log.warn(`a staged release is still in use after ${CLEAR_HELD_WARN_MS / 60_000} minutes; trying again every ${CLEAR_RETRY_MAX_MS / 60_000} minute`, { left, attempts: attempt });
+    this.clearing = { releases: left.map(({ name, id }) => ({ name, id })), attempt, since: c.since, warned: c.warned || warn };
+    const wait = Math.min(CLEAR_RETRY_FIRST_MS * 2 ** (attempt - 1), CLEAR_RETRY_MAX_MS);
+    this.clearTimer = this.deps.clock.setTimeout(() => {
+      this.clearTimer = null;
+      this.tryClearing();
+    }, wait);
+  }
+
+  private cancelClearing(): void {
     if (this.clearTimer) this.deps.clock.clearTimeout(this.clearTimer);
     this.clearTimer = null;
-    try {
-      const left = clearStaging(this.deps.stateDir);
-      if (!left.length) return;
-      if (retries > 0) this.clearTimer = this.deps.clock.setTimeout(() => this.clearStaged(retries - 1), STAGED_RETRY_MS);
-      else this.deps.log.info("a staged release is still in use; it is removed with the next Update", { left });
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") this.deps.log.warn("could not clear the staged release", { error: (e as Error).message });
-    }
   }
 }

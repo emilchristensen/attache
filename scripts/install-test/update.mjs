@@ -100,8 +100,9 @@ export async function updateScenario(t) {
   const expected = P.os === "windows" ? [from, to, next].sort() : [to, next].sort();
   const heldIntact = P.os !== "windows" || ["VERSION", join("runtime", "node.exe"), join("service", "attache-service.mjs")].every((f) => existsSync(join(prefix, "app", from, f)));
   check("update", P.os === "windows" ? "only the current and previous versions remain, besides a folder a running program holds, which stays whole" : "only the current and previous versions remain after the Update", JSON.stringify(appsAfter) === JSON.stringify(expected) && heldIntact, `apps=${appsAfter.join(",")}`);
-  // The service removes the staged release once it reads the outcome; on Windows the installer may take a moment to let go of it.
-  await waitUntil(10, () => staged().length === 0);
+  // The service removes the staged release once it reads the outcome; on Windows the installer may take a moment to let
+  // go of it, and the service tries again after 1, 3, 7, 15 and 31 s.
+  await waitUntil(40, () => staged().length === 0);
   check("update", "the installed release is no longer staged", staged().length === 0, staged().join(","));
   check("update", "the Update leaves exactly one service definition", P.definitions().length === 1, P.definitions().join(","));
   return token;
