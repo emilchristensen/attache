@@ -1,6 +1,7 @@
 import { isRuleSource, parseConditions, RULE_FIELDS, RULE_SOURCE_LABELS, RULE_SOURCES, type RuleCondition, type RuleDraftInput, type RuleSource } from "@attache/contracts";
 import { GMAIL_CATEGORIES } from "../connectors/gmail.ts";
 import { complete, type ModelProvider } from "../models/providers.ts";
+import { readJsonObject } from "../models/json-answer.ts";
 
 /**
  * A typed rule's draft (spec #158, "Typed rules"): the model reads the owner's
@@ -55,23 +56,10 @@ export async function askForRule(model: ModelProvider, input: RuleDraftInput, si
   return (await complete(model, { system: SYSTEM, messages: [{ role: "user", content: user }], maxTokens: ANSWER_TOKENS, ...(signal ? { signal } : {}) })).text;
 }
 
-/** The answer without a Markdown code fence around it, which models add even when asked not to. */
-const withoutFence = (answer: string) =>
-  answer
-    .trim()
-    .replace(/^```[\w-]*\s*\n?/, "")
-    .replace(/\n?```\s*$/, "")
-    .trim();
-
 /** The source and conditions the model's answer names, checked against the vocabulary; throws `RuleDraftError` with the reason it fails. */
 export function readDraftAnswer(answer: string, fixed?: RuleSource): { source: RuleSource; conditions: RuleCondition[] } {
-  let value: unknown;
-  try {
-    value = JSON.parse(withoutFence(answer));
-  } catch {
-    throw new RuleDraftError("The model's answer could not be read as a rule. Try saying it another way.");
-  }
-  const o = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const o = readJsonObject(answer);
+  if (!o) throw new RuleDraftError("The model's answer could not be read as a rule. Try saying it another way.");
   if (typeof o.refused === "string" && o.refused.trim()) throw new RuleDraftError(o.refused.trim());
   const source = typeof o.source === "string" ? o.source.trim().toLowerCase() : "";
   if (!isRuleSource(source)) throw new RuleDraftError(`The model named no source Attache has rules for. Rules can name ${RULE_SOURCES.map((s) => RULE_SOURCE_LABELS[s]).join(", ")}.`);

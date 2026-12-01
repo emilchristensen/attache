@@ -7,13 +7,14 @@ import type { MachineIdentity } from "../core/machine.ts";
 import { writeFileWhole } from "../platform/replace-file.ts";
 import { REVIEW_STATE_DIR } from "../review-state/files.ts";
 import { ChangeLog, type ChangeMeta, type ListChangesOptions, type MemoryChange, type NewChange } from "./change-log.ts";
-import { agentSessionFile, archiveManifest, captureFile, captureTitle, connectorSnapshotFile, deliverableFile, formatSource, oneLine, sourceToYaml, sessionLogHead, withFrontmatter, wrapUpFile, type AgentSessionMeta } from "./evidence-files.ts";
+import { agentSessionFile, archiveManifest, captureFile, captureTitle, connectorSnapshotFile, deliverableFile, formatSource, sourceToYaml, sessionLogHead, withFrontmatter, wrapUpFile, type AgentSessionMeta } from "./evidence-files.ts";
 import { connectorSnapshotPath, deliverableName, sessionLogPath, wrapUpPath } from "./evidence-paths.ts";
 import { Indexer, planScan, type IndexRoot } from "./indexer.ts";
 import { applyStateCorrection, appendHistory, oneLineTitle, parseMarkdown, parseStateEntries, removeStateEntry, renderMemoryDoc, replaceHeading, slugify, splitFrontmatter, toLf } from "./markdown.ts";
 import { assertWritable, isProtected, normalizeRel, resolveInside, type WriteActor, PolicyError } from "./policy.ts";
 import { factDay } from "./review-date.ts";
 import { WriterLock } from "./writer-lock.ts";
+import { oneLine } from "../core/text.ts";
 
 /** Kept here as well, where callers have always imported them from. */
 export type { ChangeMeta, MemoryChange } from "./change-log.ts";

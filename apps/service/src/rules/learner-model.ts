@@ -1,4 +1,6 @@
 import { complete, type ModelProvider } from "../models/providers.ts";
+import { readJsonObject } from "../models/json-answer.ts";
+import { oneLine } from "../core/text.ts";
 
 /**
  * The model's part in the rule learner (spec #158): for one candidate, the rule's plain words and whether the owner's
@@ -31,8 +33,6 @@ export interface LearnedRuleQuestion {
 
 export type LearnedRuleAnswer = { words: string; agrees: boolean };
 
-const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
-
 /** Ask the model about one candidate; returns its raw answer, which `readLearnedRuleAnswer` checks. */
 export async function askAboutLearnedRule(model: ModelProvider, q: LearnedRuleQuestion, signal?: AbortSignal): Promise<string> {
   const user = [
@@ -45,18 +45,8 @@ export async function askAboutLearnedRule(model: ModelProvider, q: LearnedRuleQu
 
 /** The words and the yes or no in the model's answer; null when it does not read as both. */
 export function readLearnedRuleAnswer(answer: string): LearnedRuleAnswer | null {
-  const text = answer
-    .trim()
-    .replace(/^```[\w-]*\s*\n?/, "")
-    .replace(/\n?```\s*$/, "")
-    .trim();
-  let value: unknown;
-  try {
-    value = JSON.parse(text);
-  } catch {
-    return null;
-  }
-  const o = value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
+  const o = readJsonObject(answer);
+  if (!o) return null;
   const words = typeof o.words === "string" ? oneLine(o.words) : "";
   if (!words || words.length > WORDS_MAX || typeof o.agrees !== "boolean") return null;
   return { words, agrees: o.agrees };

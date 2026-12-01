@@ -5,6 +5,7 @@
 import { BRIEFING_HEADLINE_MAX, BRIEFING_TEXT_MAX, BriefingModelWords, BriefingUpdate } from "@attache/contracts";
 import { complete, type ModelProvider } from "../models/providers.ts";
 import type { Briefing, BriefingBase } from "./briefing.ts";
+import { jsonObject, withoutFence } from "../models/json-answer.ts";
 
 /** At most this many update texts are asked of the model, for the first flagged items in Inbox order; the rest keep their own words. */
 export const BRIEFING_MODEL_UPDATES = 5;
@@ -51,21 +52,6 @@ export interface BriefingWords {
   updates: Briefing["updates"];
   /** What the model gave that failed validation and was replaced by the item's own words, for the job's log. */
   rejected: string[];
-}
-
-/** The answer without a Markdown code fence around it, which models add even when asked not to. */
-function withoutFence(answer: string): string {
-  return answer.replace(/^```[\w-]*\s*\n?/, "").replace(/\n?```\s*$/, "").trim();
-}
-
-function jsonObject(text: string): Record<string, unknown> | null {
-  try {
-    const value: unknown = JSON.parse(text);
-    return value && typeof value === "object" && !Array.isArray(value) ? (value as Record<string, unknown>) : null;
-  } catch {
-    // Not one JSON object: the caller counts it as unreadable and keeps the words it stood for the items' own.
-    return null;
-  }
 }
 
 interface AnswerParts {

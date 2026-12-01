@@ -1,7 +1,7 @@
 import { placeholders, type Db } from "../core/db.ts";
 import { parseStateLine } from "./markdown.ts";
 import { markdownToPlainText } from "./plain-text.ts";
-import { collapseSpaces } from "./same-text.ts";
+import { oneLine } from "../core/text.ts";
 import { isPastReview } from "./review-date.ts";
 
 export interface SearchHit {
@@ -194,7 +194,7 @@ const WORD_SNAP = 20;
  * `…` where it was cut.
  */
 export function makeSnippet(text: string, terms: string[]): string {
-  const plain = collapseSpaces(markdownToPlainText(text));
+  const plain = oneLine(markdownToPlainText(text));
   const match = firstMatch(plain.toLowerCase(), terms) ?? { start: 0, end: 0 };
   const start = cutBefore(plain, Math.max(0, match.start - SNIPPET_LEAD), match.start);
   const end = cutAfter(plain, Math.min(plain.length, start + SNIPPET_WIDTH), Math.max(match.end, start));
