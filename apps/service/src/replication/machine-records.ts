@@ -1,9 +1,8 @@
-import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
 import { MACHINE_NAME_MAX } from "@attache/contracts";
-import { replaceWith } from "../platform/replace-file.ts";
+import { writeFileWhole } from "../platform/replace-file.ts";
 
 /**
  * Every Machine's record, kept in the Brain so all Machines read the same:
@@ -59,9 +58,7 @@ export function renderRecord(record: MachineRecord | PreferredReaderRecord): str
 /** Written beside the target and renamed over it, so another Machine's git never sees half a record. */
 function writeAtomic(abs: string, content: string): void {
   mkdirSync(dirname(abs), { recursive: true });
-  const tmp = join(dirname(abs), `.${randomUUID()}.tmp`);
-  writeFileSync(tmp, content);
-  replaceWith(tmp, abs);
+  writeFileWhole(abs, content);
 }
 
 function readJson(abs: string): unknown {

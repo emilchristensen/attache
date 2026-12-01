@@ -126,6 +126,12 @@
   border: 1px solid currentColor;
   border-radius: var(--r-tag);
 }
+/* Settings' "1 to review": words in the metadata size, in the link's own ink, with no dot. */
+.screen-note {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  white-space: nowrap;
+}
 .screen-warning {
   display: inline-flex;
   align-items: center;
@@ -566,6 +572,7 @@
   text-decoration: none;
 }
 .more-nav .count,
+.more-nav .screen-note,
 .more-nav .screen-warning {
   margin-left: auto;
   font-size: var(--fs-meta);

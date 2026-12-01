@@ -3,9 +3,8 @@
  * browser's current zone, against the clock: which show, in what order, which is in progress or ended, when Join
  * shows, and which state the area is in.
  */
-import type { AgendaEvent, AgendaResponse, Coverage } from "@attache/contracts";
-import { MEETING_LEAD_MS } from "./heads-up-rules.ts";
-import { instantOf, startOfDay } from "./zoned-time.ts";
+import { instantOf, startOfDay, type AgendaEvent, type AgendaResponse, type Coverage } from "@attache/contracts";
+import { joinOpen } from "./heads-up-rules.ts";
 
 /** Timed meetings shown side by side in the band; the rest are "N more" (a narrow list shows them all). */
 export const YOUR_DAY_VISIBLE = 4;
@@ -53,7 +52,7 @@ type Timed = AgendaEvent & { startMs: number; endMs: number };
 function decorate(event: Timed, now: number, visible: boolean): DayEvent {
   const { startMs, endMs, ...rest } = event;
   const phase = endMs <= now ? "ended" : startMs <= now ? "in-progress" : "upcoming";
-  const joinable = !event.allDay && !!event.meetLink && now >= startMs - MEETING_LEAD_MS && now < endMs;
+  const joinable = !event.allDay && !!event.meetLink && joinOpen(startMs, endMs, now);
   return { ...rest, phase, joinable, visible };
 }
 

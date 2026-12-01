@@ -2,8 +2,7 @@
  * Open prep for a meeting prep Inbox item (pure, table tests in `apps/web/test/meeting-prep.test.ts`): the meeting's
  * interval in the current zone, who else is in it, and the related notes the newest briefing that looked at it found.
  */
-import type { AttentionItemView, BriefingRelatedNote, BriefingView } from "@attache/contracts";
-import { clockTime } from "./zoned-time.ts";
+import { clockTime, type AttentionItemView, type BriefingRelatedNote, type BriefingView } from "@attache/contracts";
 
 export interface MeetingPrep {
   /** "14:30 to 15:00", in the current zone. */

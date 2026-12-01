@@ -1,9 +1,8 @@
 import { useEffect, useId, useMemo, useRef, type ReactNode } from "react";
-import type { AgendaResponse } from "@attache/contracts";
+import { clockTime, type AgendaResponse } from "@attache/contracts";
 import { useResource } from "../live.ts";
 import type { HeadsUpClock } from "../heads-up-clock.ts";
 import { yourDay, yourDayRange, type DayEvent, type YourDayView } from "../your-day.ts";
-import { clockTime } from "../zoned-time.ts";
 import { Link, TurnOnInSettings } from "../components/ui.tsx";
 
 /** An event's title, linking to it in Google Calendar when the read gave a link, and "Not answered" when it waits for a reply. */

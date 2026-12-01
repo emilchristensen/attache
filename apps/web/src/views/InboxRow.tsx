@@ -1,5 +1,5 @@
 import { useId, useState } from "react";
-import type { AttentionItemView } from "@attache/contracts";
+import { rowText, type AttentionItemView } from "@attache/contracts";
 import { TypeIcon } from "../components/TypeIcon.tsx";
 import { Icon } from "../components/icons.tsx";
 import { usePopover } from "../components/menu.ts";
@@ -7,7 +7,7 @@ import { Tag } from "../components/Tag.tsx";
 import { useOpenEvidence } from "../components/Evidence.tsx";
 import { hueClass } from "../theme/hues.ts";
 import { inboxType } from "../inbox-types.ts";
-import { draftTag, rowText, rowTime, rowWhy, snoozeChoices, untilText } from "../inbox-rows.ts";
+import { draftTag, rowTime, rowWhy, snoozeChoices, untilText } from "../inbox-rows.ts";
 import { openDraftId } from "../linked-draft.ts";
 import { DELIVERY_UNCONFIRMED, unconfirmedDraftId } from "../delivery.ts";
 import { DeliveryUnconfirmed } from "./InboxDelivery.tsx";

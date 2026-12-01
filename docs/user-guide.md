@@ -222,6 +222,12 @@ Each area responds to the space it is given, so an area in a narrow column looks
   When the Daily Briefing could not be read, a quiet line says its picks are missing, with **Retry**, under any entries the list still has.
   When it could not be read again after a good read, the list keeps the picks it had and the line says from what time they are, also with **Retry**.
   With Attention and briefings switched off, the area says so with a link to Settings.
+  With **Adaptive For you now** on in Settings → Features, the service works the list out and the Dashboard draws its answer, so a new kind of reason reaches you without a Dashboard update.
+  The list looks the same either way: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
+  With the feature on, meeting prep comes at the lead time set in Settings → Schedules and notifications (15 minutes unless you change it), on every Machine; Your day's **Join** still shows 15 minutes before a meeting.
+  With the feature on, this Machine keeps a private interaction history of the Heads-ups For you now shows you: that each was shown, how long it was on screen while the page was visible, whether you opened it, what you decided on it (wherever you decided, the Inbox included) and which ones passed with no decision.
+  It stays in this Machine's service database: it never enters your Brain, is never searched or replicated, is never sent to a model, and is deleted after 90 days.
+  Turn it off, or clear it, under Settings → *Schedules and notifications*.
 - **Your day** is the ruled band between Home's upper areas.
   It shows today's calendar meetings in start order in your computer's current time zone, with all-day events on one compact line above timed meetings.
   The meeting in progress is marked, ended meetings are dimmed, declined meetings are left out, and an invitation you have not answered says **Not answered**, all-day ones included.
@@ -402,7 +408,7 @@ When a Connection needs you to sign in again, a **Needs you** group comes first 
 
 **Settings** lists its sections on the left, in four groups, and shows one section at a time beside the list:
 
-- **Attache:** *Features*, *Schedules and notifications* and *Identity*.
+- **Attache:** *Features*, *Schedules and notifications* (with For you now's meeting prep lead time, Learn my timing and Clear history) and *Identity*.
 - **Brain:** *Saving and review* (Auto-accept for each connected Harness, and Consolidation), *Meaning-based search* and *Backup and export*.
 - **Machines:** *Machines and Replication* (this Machine's name, then Replication with every state and action it has) and *Paired clients*.
 - **Service:** *Service health*, with the credential store, *Rebuild index* and, under *Diagnostics*, the process, the jobs and when each schedule runs next; and *Updates* (see [Updates](#updates)).
@@ -410,8 +416,30 @@ When a Connection needs you to sign in again, a **Needs you** group comes first 
 Each section has its own address (`/settings/identity`, `/settings/machines` and so on), so a link or a bookmark opens it, and the browser's Back goes through the sections you opened.
 `/settings` itself opens Features.
 On a narrow window Settings opens on the list; a section then fills the screen, with **All settings** above it to go back.
+Every feature is on in a new install except **Adaptive For you now**, which needs Attention and briefings and starts off.
 A feature switch says nothing more while the feature works or is off; one that is on but not fully working shows **needs setup**, **partly working** or **unavailable** with the reason.
 Changing your identity record still asks you to confirm it first.
+
+*Schedules and notifications* ends with **For you now**.
+While **Adaptive For you now** is off, it only says so, with a link to turn it on in Features; while it is on, it holds the meeting prep lead time, **Learn my timing** and **Clear history**, all described below.
+**Meeting prep lead time (minutes)** is how long before a meeting its prep comes into For you now, from 5 to 120 whole minutes, with where the value comes from beside it: **Default** (15 minutes), **Set by you**, or **Learned on** the day you approved a learned lead time.
+Type the minutes and select **Save lead time**, or press Enter; **Reset** returns it to the default.
+The lead time is a Preference: it is kept in your Brain, so it follows you to every Machine through Replication, but it is not a note, so it never shows in Recent saves or in search and cannot be reverted there.
+When two Machines change it before hearing of each other, the later save wins; a Reset on one Machine loses to a save another Machine made before the two replicated, so reset again if that happens.
+**Learn my timing** (on unless you switch it off) keeps the interaction history described under Home, on this Machine only; off, Attache records nothing on this Machine and your meeting prep lead time stays as it is.
+**Clear history** asks first, then deletes this Machine's history and any learned lead time waiting for review; your lead time stays, and no Inbox item, Draft or note changes.
+
+With **Learn my timing** on, Attache watches when you open meeting prep on this Machine.
+When you open it at about the same time before at least three meetings within a week, such as 28, 31 and 30 minutes before, it offers that lead time for your review, rounded to 5 minutes, in a card above the lead time.
+The card shows the lead time now, the learned one, and what it was learned from ("You opened prep 28, 31 and 30 minutes before three meetings since Monday"), with **Use it** and **Reject**.
+Nothing changes until you select **Use it**; the lead time then changes on every Machine, and its source reads **Learned on** that day.
+**Reject** keeps your lead time, and the same value is offered again only after three more meetings point to it.
+While an offer waits, **Settings** in the navigation and *Schedules and notifications* in its list say **1 to review**; it is not a decision, so it never adds to the count or lights the dot.
+Attache offers nothing while you have set the lead time yourself, for a week after you set or reset it on any of your Machines, or when the times you open prep are scattered; it offers an earlier lead time only if you did not snooze meeting prep out of For you now that week.
+A waiting offer goes away when you set or reset the lead time, when you snooze meeting prep out of For you now while it offers an earlier lead time, and when you switch **Learn my timing** or **Adaptive For you now** off; one whose meetings are more than a week old still waits for you.
+An approved lead time stays until you approve another or change it yourself; a later habit only brings a new offer.
+An offer belongs to the Machine that learned it, and it goes away by itself when you approve the same value on another Machine.
+With the feature off, meeting prep comes 15 minutes before a meeting and the lead time you set waits, unchanged, until you turn the feature back on.
 
 ### Jobs
 
@@ -865,6 +893,8 @@ The inbox replicates with the Brain:
 - Inbox items live in the Brain's `review/inbox/` folder, one small file per item, and never show up in search.
 
 Proposals replicate the same way, from the Brain's `review/proposals/` folder, which search never reads either.
+
+Preferences, such as For you now's meeting prep lead time, replicate from the Brain's `preferences/` folder, one small file each, which search never reads; when two Machines changed one, the later save wins whole.
 
 Files that belong to one computer stay out of the repository: Attache's own `.attache/` folder, temporary files, `.DS_Store` and Obsidian's workspace layout.
 

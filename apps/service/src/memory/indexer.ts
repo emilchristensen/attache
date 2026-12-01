@@ -6,6 +6,7 @@ import { chunkSection } from "./chunker.ts";
 import { parseMarkdown } from "./markdown.ts";
 import { areaOf, type Area } from "./policy.ts";
 import { REVIEW_STATE_DIR } from "../review-state/files.ts";
+import { PREFERENCES_DIR } from "../preferences/store.ts";
 
 export interface IndexRoot {
   /** "data" for the Attache data folder, "import:<id>" for imported folders. */
@@ -21,9 +22,9 @@ const MAX_FILE_BYTES = 2 * 1024 * 1024;
 /**
  * Attache's own top-level folders in the data folder, never recall and never
  * reported as skipped: its working files, Replication's repository, and
- * replicated review state (Proposals, inbox).
+ * replicated review state (Proposals, inbox) and Preferences.
  */
-const DATA_OWN_TOP: ReadonlySet<string> = new Set([".attache", ".git", REVIEW_STATE_DIR]);
+const DATA_OWN_TOP: ReadonlySet<string> = new Set([".attache", ".git", REVIEW_STATE_DIR, PREFERENCES_DIR]);
 const NO_OWN: ReadonlySet<string> = new Set();
 
 export interface ScanPlan {

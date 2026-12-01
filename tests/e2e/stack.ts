@@ -4,6 +4,7 @@
  * nothing in these journeys is reported as a live integration result.
  */
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -211,6 +212,29 @@ export function endApproval(stack: Stack, actionId: string) {
     const approval = JSON.parse(row.approval) as Record<string, unknown>;
     const ended = Date.now() - 1_000;
     db.prepare("update actions set approval = ? where id = ?").run(JSON.stringify({ ...approval, approvedAt: new Date(ended - 15 * 60_000).toISOString(), expiresAt: new Date(ended).toISOString() }), actionId);
+  } finally {
+    db.close();
+  }
+}
+
+/**
+ * Seed this Machine's interaction history as if the owner had opened meeting prep `leads[i]` minutes before a meeting
+ * `i + 1` days ago, and forget earlier hand changes and rejections of the lead time, which would hold back an offer.
+ * The journeys run on the real clock, so past meetings cannot be opened live; the learning rule runs on the next
+ * change to Learn my timing, meeting prep decision or housekeeping.
+ */
+export function seedMeetingPrepOpens(stack: Stack, leads: readonly number[]) {
+  const db = new DatabaseSync(join(stack.stateDir, "attache.sqlite"), { timeout: 5_000 });
+  try {
+    db.exec("delete from lead_time_hand_changes; delete from lead_time_rejections;");
+    const insert = db.prepare("insert into heads_up_interactions (occurrence_id, item_key, reason, event, at, about, ends_at, in_for_you_now) values (?, ?, 'meeting-prep', 'started', ?, ?, ?, 0)");
+    const hour = 60 * 60_000;
+    const base = Math.floor(Date.now() / hour) * hour;
+    leads.forEach((lead, i) => {
+      const start = base - (i + 1) * 24 * hour;
+      const id = `seeded-${Date.now()}-${i}`;
+      insert.run(createHash("md5").update(id).digest("hex"), `gcal:${id}`, new Date(start - lead * 60_000).toISOString(), new Date(start).toISOString(), new Date(start + 30 * 60_000).toISOString());
+    });
   } finally {
     db.close();
   }
