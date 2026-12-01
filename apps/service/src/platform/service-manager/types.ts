@@ -2,12 +2,22 @@
  * The exit code of a service that refused to start and must not be started
  * again until something changes, such as a database a newer Attache wrote
  * (`core/schema-guard.ts`). 78 is EX_CONFIG from sysexits.h. systemd and the
- * Windows supervisor read this code; launchd cannot tell exit codes apart, so
- * the service also leaves `REFUSED_TO_START_FILE` in its state folder, and
- * removes it once it starts.
+ * Windows supervisor read this code. launchd tells only success from failure,
+ * so under launchd (`SERVICE_MANAGER_ENV`) the service exits 0 instead, and the
+ * agent restarts it only after a failure (`KeepAlive` `SuccessfulExit`).
+ * The service also leaves `REFUSED_TO_START_FILE` in its state folder, which
+ * the installers read, and removes it once it starts.
  */
 export const REFUSED_EXIT_CODE = 78;
 export const REFUSED_TO_START_FILE = "refused-to-start";
+
+/** Set in the launchd agent's environment to `launchd`, so the service knows how to exit when it refuses to start. */
+export const SERVICE_MANAGER_ENV = "ATTACHE_SERVICE_MANAGER";
+
+/** How a service that refused to start exits, so its service manager does not start it again. */
+export function refusedExitCode(env: NodeJS.ProcessEnv = process.env): number {
+  return env[SERVICE_MANAGER_ENV] === "launchd" ? 0 : REFUSED_EXIT_CODE;
+}
 
 /** What the background service runs: the installed release, on a port, against a state folder. */
 export interface ServiceSpec {
