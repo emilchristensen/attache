@@ -1,6 +1,6 @@
 import { conditionsText, parseConditions, type RuleEditInput } from "@attache/contracts";
-import { HttpError } from "../http/router.ts";
 import type { MemoryStore } from "../memory/store.ts";
+import { RuleError } from "./rule-error.ts";
 import type { RuleNoteReading } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
 
@@ -19,7 +19,7 @@ export interface RuleEditDeps {
  */
 export function ruleNote(rules: RuleSet, id: string): RuleNoteReading {
   const note = rules.notes().find((n) => (n.rule?.id ?? n.id) === id || n.relPath === id);
-  if (!note) throw new HttpError(404, "not_found", "That rule is not in the Brain any more. Reload the Audit.");
+  if (!note) throw new RuleError("not_found", "That rule is not in the Brain any more. Reload the Audit.");
   return note;
 }
 
@@ -31,10 +31,10 @@ export function ruleNote(rules: RuleSet, id: string): RuleNoteReading {
  */
 export function editRule(deps: RuleEditDeps, id: string, input: RuleEditInput): string {
   const note = ruleNote(deps.rules, id);
-  if (!note.rule) throw new HttpError(409, "rule_unreadable", "This note cannot be read as a rule, so it cannot be changed here. Fix it in the Library, or remove it.");
+  if (!note.rule) throw new RuleError("rule_unreadable", "This note cannot be read as a rule, so it cannot be changed here. Fix it in the Library, or remove it.");
   const { rule } = note;
   const parsed = input.conditions === undefined ? null : parseConditions(rule.source, input.conditions);
-  if (parsed && !parsed.ok) throw new HttpError(400, "invalid_request", parsed.message);
+  if (parsed && !parsed.ok) throw new RuleError("invalid_request", parsed.message);
   const conditions = parsed ? conditionsText(rule.source, parsed.conditions) : null;
   if (conditions !== null && conditions !== conditionsText(rule.source, rule.conditions)) {
     deps.memory.correct(note.relPath, { subject: "Conditions", value: conditions, reason: NARROWED }, "user");

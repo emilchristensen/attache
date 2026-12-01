@@ -45,27 +45,34 @@ export function checkRevert(store: MemoryStore, change: MemoryChange): RevertChe
   }
 }
 
+/** The guards every change to a note that is still there shares: the note was not removed since, and it exists. */
+function noteGone(store: MemoryStore, change: MemoryChange, later: MemoryChange[]): RevertCheck | null {
+  if (later.some((c) => c.change === "delete")) return refuse("The note was removed after this change.");
+  if (!store.exists(change.docRelPath)) return refuse("The note no longer exists.");
+  return null;
+}
+
 function checkFact(store: MemoryStore, change: MemoryChange, later: MemoryChange[]): RevertCheck {
   const subject = change.subject!.toLowerCase();
-  if (later.some((c) => c.change === "delete")) return refuse("The note was removed after this change.");
+  const gone = noteGone(store, change, later);
+  if (gone) return gone;
   if (later.some((c) => c.change === "correct" && c.subject?.toLowerCase() === subject)) return refuse(`A later change overwrote “${change.subject}”. Revert that change first.`);
-  if (!store.exists(change.docRelPath)) return refuse("The note no longer exists.");
   const current = parseStateEntries(store.read(change.docRelPath)).find((e) => e.subject.toLowerCase() === subject);
   const unchanged = change.afterValue === null ? !current : current !== undefined && sameText(current.value, change.afterValue) && (current.review ?? null) === change.afterReview;
   return unchanged ? ALLOWED : refuse(`“${change.subject}” was edited outside Attache after this change.`);
 }
 
 function checkRetitled(store: MemoryStore, change: MemoryChange, later: MemoryChange[]): RevertCheck {
-  if (later.some((c) => c.change === "delete")) return refuse("The note was removed after this change.");
+  const gone = noteGone(store, change, later);
+  if (gone) return gone;
   if (later.some((c) => c.change === "retitle")) return refuse("A later change renamed the note again. Revert that change first.");
-  if (!store.exists(change.docRelPath)) return refuse("The note no longer exists.");
   const current = parseMarkdown(store.read(change.docRelPath), change.docRelPath).title;
   return sameText(current, change.afterValue ?? "") ? ALLOWED : refuse("The note was renamed outside Attache after this change.");
 }
 
 function checkCreated(store: MemoryStore, change: MemoryChange, later: MemoryChange[], last: MemoryChange): RevertCheck {
-  if (later.some((c) => c.change === "delete")) return refuse("The note was removed after this change.");
-  if (!store.exists(change.docRelPath)) return refuse("The note no longer exists.");
+  const gone = noteGone(store, change, later);
+  if (gone) return gone;
   // Events and facts written by the same save belong to the creation; anything else would be lost.
   if (later.some((c) => !change.batchId || c.batchId !== change.batchId)) return refuse("The note changed after it was created. Revert the later changes first.");
   if (!last.docHash) return refuse("This change is older than one-click revert.");

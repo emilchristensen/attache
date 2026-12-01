@@ -16,7 +16,8 @@ import { auditMemory } from "../memory/audit.ts";
 import { expandHome } from "../platform/locations.ts";
 import { recentChanges, unreviewedChanges } from "../memory/recent-changes.ts";
 import { revertChange } from "../memory/revert.ts";
-import { NotForMeError } from "../rules/not-for-me.ts";
+import { RuleError } from "../rules/rule-error.ts";
+import { ruleHttpError } from "./rule-errors.ts";
 
 const PROPOSAL_STATUSES = ["proposed", "applied", "rejected"];
 
@@ -240,7 +241,7 @@ export function registerDataRoutes(r: Router, app: App) {
     try {
       answer = decideItem(app, id, body, c.client!.id);
     } catch (e) {
-      if (e instanceof NotForMeError) throw new HttpError(e.code === "brain_format" ? 409 : 400, e.code, e.message);
+      if (e instanceof RuleError) throw ruleHttpError(e);
       throw new HttpError(400, "invalid_decision", (e as Error).message);
     }
     app.bus.emit("event", { type: "attention.changed" });

@@ -4,6 +4,7 @@ import type { Inbox } from "../attention/inbox.ts";
 import type { Logger } from "../core/log.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { matchFacts } from "./matcher.ts";
+import { RuleError } from "./rule-error.ts";
 import type { RuleFacts } from "./observation-facts.ts";
 import { readRuleNote, writeRuleNote, type RuleNoteReading } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
@@ -12,18 +13,8 @@ import type { RulesGate } from "./rules-gate.ts";
 /** A rule in the owner's own words as Not for me writes it: their words as its title, the conditions as the decided row says them. */
 function ownRule(source: RuleSource, rule: { words: string; conditions: string }): { title: string; rule: string; conditions: RuleCondition[] } {
   const parsed = parseConditions(source, rule.conditions);
-  if (!parsed.ok) throw new NotForMeError("invalid_scope", parsed.message);
+  if (!parsed.ok) throw new RuleError("invalid_scope", parsed.message);
   return { title: rule.words, rule: conditionsText(source, parsed.conditions).replace(/`/g, ""), conditions: parsed.conditions };
-}
-
-/** Why Not for me cannot be done now, as the route says it. */
-export class NotForMeError extends Error {
-  readonly code: "invalid_scope" | "brain_format";
-
-  constructor(code: "invalid_scope" | "brain_format", message: string) {
-    super(message);
-    this.code = code;
-  }
 }
 
 export interface NotForMeDeps {
@@ -57,10 +48,10 @@ export class NotForMe {
     const rec = this.d.inbox.records().find((r) => r.id === id);
     if (!rec) throw new Error("not_found");
     const source = rec.item.sourceKind;
-    if (!isRuleSource(source)) throw new NotForMeError("invalid_scope", "This item does not offer Not for me.");
+    if (!isRuleSource(source)) throw new RuleError("invalid_scope", "This item does not offer Not for me.");
     const chosen = input.rule ? ownRule(source, input.rule) : scopesOfRecord(rec).find((s) => s.id === input.scope);
-    if (!chosen) throw new NotForMeError("invalid_scope", "This item does not offer that scope for Not for me. Choose one the panel lists.");
-    if (!this.d.gate.writable()) throw new NotForMeError("brain_format", RULE_BRAIN_FORMAT_WORDS);
+    if (!chosen) throw new RuleError("invalid_scope", "This item does not offer that scope for Not for me. Choose one the panel lists.");
+    if (!this.d.gate.writable()) throw new RuleError("brain_format", RULE_BRAIN_FORMAT_WORDS);
     // The rule first: if it cannot be written, nothing is closed.
     const note = writeRuleNote(this.d.memory, { words: chosen.title, kind: "noise", source, conditions: chosen.conditions, origin: "not_for_me", reason: input.reason }, "user");
     this.d.rules.reload();

@@ -75,6 +75,8 @@ export class RuleLearner {
   /** The job: one run at a time, so two runs never propose the same rule. */
   run(signal?: AbortSignal): Promise<{ proposed: number; contradicted: number }> {
     const next = this.queue.then(() => this.learn(signal));
+    // The queue only orders runs: a failed run's error reaches its own caller (the job, which records it) through
+    // `next`, so the queue drops it and the next run still starts.
     this.queue = next.catch(() => undefined);
     return next;
   }
@@ -94,7 +96,7 @@ export class RuleLearner {
         reasons: candidate.decisions.flatMap((d) => (d.reason ? [d.reason] : [])),
       };
       const answer = readLearnedRuleAnswer(await askAboutLearnedRule(model, question, signal));
-      this.answered.set(key(candidate), support(candidate));
+      this.answered.set(learnedRuleKey(candidate), support(candidate));
       if (!answer) {
         this.d.log.warn("The model's answer about a learned rule could not be read; it is not proposed", { rule: question.plainWords });
         continue;
@@ -121,7 +123,7 @@ export class RuleLearner {
 
   /** The candidates now, less those the model already answered for with the same decisions behind them. */
   private fresh(): LearnedCandidate[] {
-    return this.candidates().filter((c) => this.answered.get(key(c)) !== support(c));
+    return this.candidates().filter((c) => this.answered.get(learnedRuleKey(c)) !== support(c));
   }
 
   /**
@@ -208,7 +210,6 @@ export class RuleLearner {
   }
 }
 
-const key = (c: LearnedCandidate) => learnedRuleKey(c);
 const support = (c: LearnedCandidate) => c.decisions.map((d) => d.rule.id).sort().join("\n");
 
 function learnedReason(n: number, reasons: readonly string[]): string {

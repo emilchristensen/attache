@@ -1,19 +1,18 @@
 import { RuleDraftInput, RuleEditInput, RuleSaveInput, type RuleDraft, type RuleEditAnswer, type RuleSaveAnswer, type RuleTyping } from "@attache/contracts";
 import { HttpError, type Router } from "./router.ts";
 import type { App } from "../app.ts";
-import { ModelError } from "../models/providers.ts";
 import { auditRules } from "../rules/audit.ts";
-import { RuleDraftError } from "../rules/draft.ts";
 import { editRule, removeRule } from "../rules/edit.ts";
-import { TypedRuleError } from "../rules/typed.ts";
+import { ruleHttpError } from "./rule-errors.ts";
 import { requireData } from "./routes-data.ts";
 
-/** A typed rule's refusal as the route answers it. */
-function typedRuleHttpError(e: unknown): unknown {
-  if (e instanceof TypedRuleError) return new HttpError(e.code === "invalid_request" ? 400 : 409, e.code, e.message);
-  if (e instanceof RuleDraftError) return new HttpError(422, "draft_failed", e.message);
-  if (e instanceof ModelError) return new HttpError(503, "model_unavailable", `The model could not draft the rule: ${e.message}`);
-  return e;
+/** Run a rules route's work, answering its refusals as `ruleHttpError` says. */
+async function asRuleRoute<T>(work: () => T | Promise<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    throw ruleHttpError(e);
+  }
 }
 
 /** Noise and Signal rules (spec #158). */
@@ -33,33 +32,25 @@ export function registerRulesRoutes(r: Router, app: App) {
   r.post("/rules/draft", async (c): Promise<RuleDraft> => {
     requireData(app);
     const input = await c.body(RuleDraftInput);
-    try {
-      return await app.typedRules.draft(input);
-    } catch (e) {
-      throw typedRuleHttpError(e);
-    }
+    return asRuleRoute(() => app.typedRules.draft(input));
   });
   r.post("/rules", async (c): Promise<RuleSaveAnswer> => {
     requireData(app);
     const input = await c.body(RuleSaveInput);
-    let relPath: string;
-    try {
-      relPath = app.typedRules.save(input);
-    } catch (e) {
-      throw typedRuleHttpError(e);
-    }
+    const relPath = await asRuleRoute(() => app.typedRules.save(input));
     app.bus.emit("event", { type: "memory.changed" });
     return { rule: listed(relPath) };
   });
   r.put("/rules/:id", async (c): Promise<RuleEditAnswer> => {
     requireData(app);
-    const relPath = editRule({ memory: app.memory, rules: app.rules }, c.params.id!, await c.body(RuleEditInput));
+    const input = await c.body(RuleEditInput);
+    const relPath = await asRuleRoute(() => editRule({ memory: app.memory, rules: app.rules }, c.params.id!, input));
     app.bus.emit("event", { type: "memory.changed" });
     return { rule: listed(relPath) };
   });
-  r.delete("/rules/:id", (c) => {
+  r.delete("/rules/:id", async (c) => {
     requireData(app);
-    removeRule({ memory: app.memory, rules: app.rules }, c.params.id!);
+    await asRuleRoute(() => removeRule({ memory: app.memory, rules: app.rules }, c.params.id!));
     app.bus.emit("event", { type: "memory.changed" });
     return { ok: true };
   });

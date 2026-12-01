@@ -4,21 +4,12 @@ import type { ConnectionRecord } from "../connectors/types.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import type { ModelProvider } from "../models/providers.ts";
 import { askForRule, readDraftAnswer } from "./draft.ts";
+import { RuleError } from "./rule-error.ts";
 import { observationFacts, type RuleFacts } from "./observation-facts.ts";
 import { previewRule, storedObservations, unreadPlaces } from "./preview.ts";
 import { writeRuleNote } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
 import type { RulesGate } from "./rules-gate.ts";
-
-/** Why a typed rule cannot be drafted or saved now, as the route says it. */
-export class TypedRuleError extends Error {
-  readonly code: "model_required" | "brain_format" | "invalid_request";
-
-  constructor(code: TypedRuleError["code"], message: string) {
-    super(message);
-    this.code = code;
-  }
-}
 
 export interface TypedRuleDeps {
   db: Db;
@@ -53,10 +44,10 @@ export class TypedRules {
     return { model: (await this.d.model()) !== null, writable: this.d.gate.writable() };
   }
 
-  /** `POST /rules/draft`. Throws `TypedRuleError` without a model, and `RuleDraftError` when the words do not make a rule. */
+  /** `POST /rules/draft`. Throws `RuleError` without a model, and `RuleDraftError` when the words do not make a rule. */
   async draft(input: RuleDraftInput): Promise<RuleDraft> {
     const model = await this.d.model();
-    if (!model) throw new TypedRuleError("model_required", RULE_NEEDS_MODEL_WORDS);
+    if (!model) throw new RuleError("model_required", RULE_NEEDS_MODEL_WORDS);
     const { source, conditions } = readDraftAnswer(await askForRule(model, input), input.source);
     const rule = { kind: input.kind, source, conditions };
     return {
@@ -71,9 +62,9 @@ export class TypedRules {
 
   /** `POST /rules`: write the confirmed draft as a rule note, origin typed. Answers the note's path. */
   save(input: RuleSaveInput): string {
-    if (!this.d.gate.writable()) throw new TypedRuleError("brain_format", RULE_BRAIN_FORMAT_WORDS);
+    if (!this.d.gate.writable()) throw new RuleError("brain_format", RULE_BRAIN_FORMAT_WORDS);
     const parsed = parseConditions(input.source, input.conditions);
-    if (!parsed.ok) throw new TypedRuleError("invalid_request", parsed.message);
+    if (!parsed.ok) throw new RuleError("invalid_request", parsed.message);
     const { relPath } = writeRuleNote(this.d.memory, { words: input.words, kind: input.kind, source: input.source, conditions: parsed.conditions, origin: "typed", reason: input.reason }, "user");
     this.d.gate.wrote();
     this.d.rules.reload();
