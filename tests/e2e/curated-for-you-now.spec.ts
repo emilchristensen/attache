@@ -161,6 +161,27 @@ test("nothing moves in either section while the pointer is in the Inbox area, an
   await page.keyboard.press("Escape");
 });
 
+test("a focused Start working that turns into Continue keeps the focus, and the Inbox lets go of the entry once it leaves", async () => {
+  const page = await journeys.open("/");
+  await setCalendar(page, [{ id: "retro", summary: "Retro sync", start: 10, end: 40 }]);
+  await page.reload();
+  await page.mouse.move(2, 2);
+  const entry = forYou(page).locator("[data-inbox-row]").filter({ hasText: "Retro sync" });
+  await expect(entry).toContainText("prep not read");
+  // The keyboard is on Start working when the item starts elsewhere: the same button becomes Continue and keeps the
+  // focus, so the entry holds its place, In progress, while the keyboard is on it.
+  await rowAction(entry, "Start working").focus();
+  const id = await entry.getAttribute("data-item-id");
+  await api(page, "POST", `/attention/${id}/decision`, { decision: "start" });
+  await expect(rowAction(entry, "Continue")).toBeFocused();
+  await expect(entry.locator(".inbox-source .tag", { hasText: "In progress" })).toBeVisible();
+  // Once the focus leaves, the entry whose reason has ended moves to Everything else.
+  await page.keyboard.press("Shift+Tab");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await expect(entry).toHaveCount(0);
+  await expect(listRows(page).filter({ hasText: "Retro sync" })).toContainText("In progress");
+});
+
 test("Done from an entry leaves one line with Undo in its place; the list holds while focus is inside it", async () => {
   const page = await journeys.open("/");
   await setCalendar(page, [{ id: "crit", summary: "Design crit", start: 10, end: 40 }]);

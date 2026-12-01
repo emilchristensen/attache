@@ -102,6 +102,7 @@ const screens = (): ReadonlyArray<readonly [path: string, h1: string | null]> =>
   [`/approvals/${draftId}`, null],
   ["/brain", "Brain"],
   ["/brain/recent", "Brain"],
+  ["/brain/audit", "Brain"],
   ["/connections", "Connections"],
   ["/jobs", "Jobs"],
   [`/jobs?id=${jobId}`, "Jobs"],

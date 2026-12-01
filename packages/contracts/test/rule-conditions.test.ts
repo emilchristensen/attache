@@ -11,6 +11,12 @@ describe("rule conditions as a rule note writes them", () => {
     ["jira", "project is `OPS`", [{ field: "project", op: "is", value: "OPS" }]],
     ["confluence", "space is `ENG` and author is `Mia Jensen`", [{ field: "space", op: "is", value: "ENG" }, { field: "author", op: "is", value: "Mia Jensen" }]],
     ["gcal", "organiser is `boss@client.example`", [{ field: "organiser", op: "is", value: "boss@client.example" }]],
+    ["gmail", "category is one of `Promotions`, `Social`", [{ field: "category", op: "is_one_of", values: ["Promotions", "Social"] }]],
+    ["slack", "channel is `#deploys` and has bot author", [{ field: "channel", op: "is", value: "#deploys" }, { field: "bot", op: "has" }]],
+    ["slack", "has direct message flag and person is `Bob`", [{ field: "dm", op: "has" }, { field: "person", op: "is", value: "Bob" }]],
+    ["github", "has bot author and repository is `acme/shop`", [{ field: "bot", op: "has" }, { field: "repository", op: "is", value: "acme/shop" }]],
+    ["jira", "issue type is `Bug` and label is `noise` and reporter is `Mia Jensen`", [{ field: "issue_type", op: "is", value: "Bug" }, { field: "label", op: "is", value: "noise" }, { field: "reporter", op: "is", value: "Mia Jensen" }]],
+    ["gcal", "series is `7kq2rs0abc`", [{ field: "series", op: "is", value: "7kq2rs0abc" }]],
   ];
   it.each(cases)("%s: %s", (source, text, conditions) => {
     expect(parseConditions(source, text)).toEqual({ ok: true, conditions });
@@ -29,6 +35,8 @@ describe("rule conditions as a rule note writes them", () => {
     ["a field the source does not have", "gmail", "channel is `#general`", /Gmail has no field "channel is `#general`"|field/i],
     ["an operator the field does not take", "gmail", "sender ends with `shop.example`", /sender.*ends with/i],
     ["has on a field that is not a flag", "gmail", "has sender", /flag/i],
+    ["is on a flag", "github", "bot author is `true`", /does not take/i],
+    ["a flag the source does not read", "jira", "has bot author", /flag/i],
     ["a value without backticks", "gmail", "sender is news@shop.example", /backticks/i],
     ["an empty value", "gmail", "sender is ``", /empty/i],
     ["one value where one of needs a list", "slack", "channel is one of", /backticks/i],

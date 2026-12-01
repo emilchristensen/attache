@@ -81,7 +81,7 @@ function observation(p: { msg: SlackItem; kind: string; awaiting: boolean; atten
     ...(url ? { url } : {}),
     ...(msg.user ? { author: msg.userName ?? msg.user } : {}),
     occurredAt: new Date(Number(msg.ts) * 1000).toISOString(),
-    data: { channel: msg.channel, channelName: msg.channelName, ts: msg.ts, threadTs: msg.threadTs, user: msg.user, userName: msg.userName, text, awaiting: p.awaiting },
+    data: { channel: msg.channel, channelName: msg.channelName, ts: msg.ts, threadTs: msg.threadTs, user: msg.user, userName: msg.userName, text, awaiting: p.awaiting, dm: msg.isDm, bot: msg.bot },
     fingerprintParts: [text, p.awaiting],
     ...(p.attentionKind && p.awaiting
       ? {

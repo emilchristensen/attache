@@ -5,13 +5,28 @@ import { StateTag } from "./StateTag.tsx";
 import { Tag } from "./Tag.tsx";
 import { brainHref, collectionOf } from "../brain.ts";
 
-/** What one change did to its note: a note created or removed, an event, or a fact's old value and new value. */
+/** What one change did to its note: a note created or removed, an event, a new title, or a fact's old value and new value. */
 export function What({ c }: { c: RecentChangeView }) {
   switch (c.kind) {
     case "create":
       return <span>{c.revertOf ? "Brought the note back" : "Created the note"}</span>;
     case "delete":
       return <span>Removed the note</span>;
+    case "retitle":
+      return (
+        <span className="change-values">
+          <strong>Title</strong>
+          <del className="change-old" title="Old title">
+            {c.oldValue}
+          </del>
+          <span aria-hidden className="muted">
+            →
+          </span>
+          <ins className="change-new" title="New title">
+            {c.newValue}
+          </ins>
+        </span>
+      );
     case "append":
       return (
         <span>

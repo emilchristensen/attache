@@ -82,6 +82,14 @@ describe("Slack adapter contract (claude.ai Slack connector)", () => {
     expect(r.observations.find((o) => o.data.channel === "D02")!.attention).toMatchObject({ kind: "pending_reply", title: "Reply to Person U0BOB in Slack" });
   });
 
+  it("flags: each observation stores whether it is a direct message and whether a bot wrote it", async () => {
+    searchable([msg("D01", "U0MIA", 3, "Got it?")], [msg("C01", "U0BOB", 2, `<@${SELF}> look`), msg("D02", "U0EVE", 1, `<@${SELF}> here`)]);
+    onTool(claude, SERVER, "slack_read_channel", () => slackHistoryAnswer("C02", [msg("C02", "U0BOB", 3, "Standup moved")]));
+    const r = await slackAdapter.refresh!(ctx(["dms", "mentions", "channels"], { userId: SELF, channels: "C02" }));
+    const flags = Object.fromEntries(r.observations.map((o) => [`${o.kind} ${String(o.data.channel)}`, [o.data.dm, o.data.bot]]));
+    expect(flags).toEqual({ "slack_dm D01": [true, false], "slack_mention C01": [false, false], "slack_mention D02": [true, false], "slack_channel_message C02": [false, false] });
+  });
+
   // Every page is a Claude Code session (a process spawn), so each pagination case is its own test to stay well inside the timeout.
   const dms = (n: number) => Array.from({ length: n }, (_, i) => msg(`D${String(i).padStart(3, "0")}`, "U0MIA", 0.5 + i * 0.1, `m${i}`));
 

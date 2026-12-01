@@ -40,10 +40,12 @@ function factOutcomes(changes: readonly MemoryChange[]): Record<FactOutcome, str
 function describeChanges(changes: readonly MemoryChange[]): string {
   const created = changes.filter((c) => c.change === "create");
   const facts = factOutcomes(changes);
+  const renamed = changes.filter((c) => c.change === "retitle").at(-1);
   const events = changes.filter((c) => c.change === "append").length;
   const deleted = changes.some((c) => c.change === "delete");
   return [
     ...created.map((c) => `created "${c.afterValue ?? c.docRelPath}"`),
+    ...(renamed ? [`renamed it "${renamed.afterValue}"`] : []),
     ...(["added", "corrected", "removed"] as const).filter((o) => facts[o].length).map((o) => `${o} ${facts[o].join(", ")}`),
     ...(events ? [`added ${events === 1 ? "an event" : plural(events, "event")}`] : []),
     ...(deleted && !created.length ? ["deleted the note"] : []),

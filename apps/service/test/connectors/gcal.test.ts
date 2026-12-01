@@ -183,6 +183,16 @@ describe("Google Calendar adapter contract (claude.ai Google Calendar connector)
     expect(anon.data.attendees).toEqual(["alex@acme.com", "Mia", "unknown"]);
   });
 
+  it("recurring series: an instance of a recurring meeting stores its series id, a one-off meeting none", async () => {
+    events([event("weekly_20261001T080000Z", { recurringEventId: "weekly" }), event("oneoff")]);
+    const r = await gcalAdapter.refresh!(ctx());
+    expect(r.observations.map((o) => [o.externalId, o.data.seriesId])).toEqual([
+      ["weekly_20261001T080000Z", "weekly"],
+      ["oneoff", null],
+    ]);
+    expect(r.observations[0]!.attention).toMatchObject({ kind: "meeting_prep" });
+  });
+
   it("invites awaiting my response become invite_response; accepting keeps the key and changes the fingerprint", async () => {
     let status = "needsAction";
     onTool(claude, SERVER, "list_events", () => jsonAnswer({ events: [event("inv", { attendees: [me(status), guest("Mia")] })] }));

@@ -10,7 +10,7 @@ import { ChangeLog, type ChangeMeta, type ListChangesOptions, type MemoryChange,
 import { agentSessionFile, archiveManifest, captureFile, captureTitle, connectorSnapshotFile, deliverableFile, formatSource, oneLine, sourceToYaml, sessionLogHead, withFrontmatter, wrapUpFile, type AgentSessionMeta } from "./evidence-files.ts";
 import { connectorSnapshotPath, deliverableName, sessionLogPath, wrapUpPath } from "./evidence-paths.ts";
 import { Indexer, planScan, type IndexRoot } from "./indexer.ts";
-import { applyStateCorrection, appendHistory, parseMarkdown, parseStateEntries, removeStateEntry, renderMemoryDoc, slugify, splitFrontmatter, toLf } from "./markdown.ts";
+import { applyStateCorrection, appendHistory, oneLineTitle, parseMarkdown, parseStateEntries, removeStateEntry, renderMemoryDoc, replaceHeading, slugify, splitFrontmatter, toLf } from "./markdown.ts";
 import { assertWritable, isProtected, normalizeRel, resolveInside, type WriteActor, PolicyError } from "./policy.ts";
 import { factDay } from "./review-date.ts";
 import { WriterLock } from "./writer-lock.ts";
@@ -305,6 +305,24 @@ export class MemoryStore {
     if (!removed) throw new PolicyError(`${n} has no current “${input.subject}”`, "invalid_path");
     this.writeFile(n, bumpFrontmatter(text, { updated: this.today() }), actor);
     return this.recordChange({ docRelPath: n, change: "correct", subject: removed.subject, beforeValue: removed.value, afterValue: null, beforeReview: removed.review ?? null, reason: input.reason, source: null, actor, status: "applied" }, meta);
+  }
+
+  /**
+   * Give a curated note a new title: its heading and its frontmatter `title`.
+   * The old title is kept in History, and the change log keeps both, so the
+   * rename can be undone.
+   */
+  retitle(rel: string, input: { title: string; reason: string }, actor: WriteActor, meta: ChangeMeta = {}): MemoryChange {
+    const n = normalizeRel(rel);
+    if (!n.startsWith("memory/")) throw new PolicyError(`Only curated memory notes can be renamed: ${n}`, "invalid_path");
+    const title = oneLineTitle(input.title);
+    if (!title) throw new PolicyError("A note's title cannot be empty", "invalid_path");
+    const raw = this.read(n);
+    const before = parseMarkdown(raw, n).title;
+    const { frontmatter } = splitFrontmatter(raw);
+    const renamed = replaceHeading(Object.keys(frontmatter).length ? bumpFrontmatter(raw, { title, updated: this.today() }) : raw, title);
+    this.writeFile(n, appendHistory(renamed, eventLine(this.today(), `title was "${before}"; renamed: ${input.reason}`)), actor);
+    return this.recordChange({ docRelPath: n, change: "retitle", subject: null, beforeValue: before, afterValue: title, reason: input.reason, source: null, actor, status: "applied" }, meta);
   }
 
   /**

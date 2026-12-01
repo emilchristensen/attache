@@ -1,0 +1,207 @@
+/* The Brain's Audit (`views/Audit.tsx`): the rules with what they kept out, then the facts to check. */
+
+.brain-audit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+}
+h2.audit-title {
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.audit-lead {
+  margin: var(--s-1) 0 var(--s-3);
+  max-width: 68ch;
+  color: var(--ink-2);
+  font-size: var(--fs-control);
+}
+
+/* ---- rules ---------------------------------------------------------------------------------------------- */
+
+.audit-rules {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border-top: 2px solid var(--ink);
+}
+.audit-rule {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  padding: var(--s-3) 0;
+  border-top: 1px solid var(--rule);
+  min-width: 0;
+}
+.audit-rule:first-child {
+  border-top: none;
+}
+.audit-rule-head {
+  display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  flex-wrap: wrap;
+}
+h3.audit-rule-words {
+  font-family: var(--font);
+  font-size: var(--fs-body);
+  line-height: 22px;
+  font-weight: 550;
+  letter-spacing: 0;
+  overflow-wrap: anywhere;
+}
+.audit-rule-conditions {
+  font-size: var(--fs-control);
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.audit-rule-meta {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.audit-rule-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--amber);
+}
+.audit-rule-warning svg.icon {
+  flex: none;
+  margin-top: 1px;
+}
+.audit-rule-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+  margin-top: var(--s-1);
+}
+/* The count is the first thing in the row of actions: a button that opens the list, or plain words with nothing to open. */
+.audit-rule-actions > .audit-rule-count {
+  margin-right: auto;
+}
+span.audit-rule-count {
+  font-size: var(--fs-meta);
+  color: var(--ink-3);
+}
+button.audit-rule-count {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 0;
+}
+button.audit-rule-count .icon {
+  transition: transform 0.15s ease;
+}
+button.audit-rule-count[aria-expanded="true"] .icon {
+  transform: rotate(90deg);
+}
+.audit-rule-actions > a {
+  font-size: var(--fs-meta);
+  margin-right: auto;
+}
+
+/* What a Noise rule kept out: subject, then where it came from and when, then the way back to the source. */
+.audit-caught {
+  list-style: none;
+  margin: var(--s-2) 0 0;
+  padding: 0 0 0 var(--s-3);
+  border-left: 2px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.audit-caught li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  column-gap: var(--s-3);
+  row-gap: 2px;
+  align-items: baseline;
+}
+.audit-caught-subject {
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.audit-caught-meta {
+  grid-column: 1;
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--ink-3);
+  overflow-wrap: anywhere;
+}
+.audit-caught-open {
+  grid-column: 2;
+  grid-row: 1 / span 2;
+  align-self: center;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+
+.audit-rule-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin-top: var(--s-2);
+  padding: var(--s-3);
+  max-width: 68ch;
+  background: var(--sunken);
+  border-radius: var(--r-sm);
+}
+.audit-rule-edit label {
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+/* ---- facts ---------------------------------------------------------------------------------------------- */
+
+.audit-fact-list {
+  list-style: none;
+  margin: 0 0 var(--s-3);
+  padding: 0 0 0 26px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+}
+.audit-fact-list li {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+/* As wide as its words and at least 24 px tall, so it is a target of its own. */
+.audit-fact-note {
+  align-self: flex-start;
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.audit-fact-value {
+  font-size: var(--fs-meta);
+  line-height: var(--lh-meta);
+  color: var(--ink-2);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  /* The way back to the source goes under what was caught, so the subject keeps the width. */
+  .audit-caught li {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .audit-caught-open {
+    grid-column: 1;
+    grid-row: auto;
+    justify-self: start;
+  }
+}
