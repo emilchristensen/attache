@@ -1,4 +1,4 @@
-import { conditionsText, conditionsWords, parseConditions, type LearnedRule, type RuleProposalItem, type RuleSource } from "@attache/contracts";
+import { conditionsText, conditionsWords, parseConditions, type LearnedRule, type RuleProposalItem } from "@attache/contracts";
 import type { Inbox } from "../attention/inbox.ts";
 import type { Db } from "../core/db.ts";
 import type { Logger } from "../core/log.ts";
@@ -7,7 +7,7 @@ import type { Proposals } from "../memory/proposals.ts";
 import type { ModelProvider } from "../models/providers.ts";
 import { learnedRuleKey, learnRules, stillSupported, LEARNER_MIN_DECISIONS, LEARNER_WINDOW_DAYS, type LearnedCandidate, type LearnedRuleRef, type LearnerDecision } from "./learner.ts";
 import { askAboutLearnedRule, readLearnedRuleAnswer } from "./learner-model.ts";
-import type { RuleFacts } from "./observation-facts.ts";
+import { fromFacts, type RuleFacts } from "./observation-facts.ts";
 import { previewRule } from "./preview.ts";
 import { ruleNoteFacts } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
@@ -214,16 +214,4 @@ const support = (c: LearnedCandidate) => c.decisions.map((d) => d.rule.id).sort(
 function learnedReason(n: number, reasons: readonly string[]): string {
   const line = `Learned from ${n} Not for me decisions${reasons.length ? `: ${reasons.join("; ")}` : ""}`;
   return line.length > 1000 ? `${line.slice(0, 999)}…` : line;
-}
-
-/** Who or where an item came from, by its facts, as the caught list names it: the sender, channel, repository and so on. */
-function fromFacts(source: RuleSource, facts: Record<string, unknown>): string | null {
-  const shown = (field: string): string | null => {
-    const v = facts[field];
-    if (typeof v === "string") return v || null;
-    return Array.isArray(v) && typeof v.at(-1) === "string" ? (v.at(-1) as string) : null;
-  };
-  // A direct message's channel is the conversation with one person: it came from that person.
-  const fields: Record<RuleSource, string[]> = { gmail: ["sender"], slack: facts.dm === true ? ["person"] : ["channel", "person"], github: ["repository"], jira: ["project"], confluence: ["space"], gcal: ["organiser"] };
-  return fields[source].map(shown).find((v) => v !== null) ?? null;
 }

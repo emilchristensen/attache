@@ -1,9 +1,9 @@
 import { isRuleSource, type Rule, type RuleSource } from "@attache/contracts";
 import type { Observation } from "../connectors/types.ts";
-import { displayName, emailAddress } from "../connectors/gmail.ts";
+import { displayName } from "../connectors/gmail.ts";
 import type { Caught } from "./caught-list.ts";
 import { matchObservation } from "./matcher.ts";
-import { jiraProjectOf } from "./observation-facts.ts";
+import { fromFacts, observationFacts } from "./observation-facts.ts";
 
 /** What intake did with one Source refresh's observations. */
 export interface Screened {
@@ -68,25 +68,5 @@ function followed(source: RuleSource, o: Observation, rule: Rule): Observation {
   };
 }
 
-const text = (v: unknown): string | null => (typeof v === "string" && v.trim() ? v.trim() : null);
-
-/** Who or where a caught observation came from, as the Audit lists it: the sender, channel, repository, project, space or organiser. */
-export function fromOf(source: RuleSource, o: Observation): string | null {
-  const d = o.data;
-  switch (source) {
-    case "gmail":
-      return o.author ? emailAddress(o.author) : null;
-    case "slack": {
-      const name = text(d.channelName);
-      return name ? `#${name}` : (text(d.userName) ?? o.author ?? text(d.channel));
-    }
-    case "github":
-      return text(d.repo);
-    case "jira":
-      return jiraProjectOf(o) ?? null;
-    case "confluence":
-      return text(d.space);
-    case "gcal":
-      return o.author ?? null;
-  }
-}
+/** Who or where an observation came from, as the Audit lists it (`fromFacts`). */
+export const fromOf = (source: RuleSource, o: Observation): string | null => fromFacts(source, observationFacts(source, o));

@@ -42,6 +42,38 @@ export function observationFacts(source: RuleSource, o: Observation): RuleFacts 
   }
 }
 
+/** A fact as people read it: a single value, or the last of several (a channel's `#name` after its id). */
+function shown(fact: RuleFacts[string] | readonly string[]): string | null {
+  if (typeof fact === "string") return fact || null;
+  return Array.isArray(fact) && typeof fact.at(-1) === "string" ? (fact.at(-1) as string) : null;
+}
+
+/**
+ * Who or where an observation came from, by its facts: the sender, channel, repository, project, space or organiser.
+ * The one answer the Audit's caught list, a rule's preview and a learned rule's decisions give. A Slack direct message
+ * came from its person, and so did a message in a channel that has no name to show.
+ */
+export function fromFacts(source: RuleSource, facts: RuleFacts | Readonly<Record<string, unknown>>): string | null {
+  const f = facts as RuleFacts;
+  switch (source) {
+    case "gmail":
+      return shown(f.sender);
+    case "slack": {
+      const channel = f.channel;
+      const named = Array.isArray(channel) && channel.length > 1;
+      return f.dm === true || !named ? (shown(f.person) ?? shown(channel)) : shown(channel);
+    }
+    case "github":
+      return shown(f.repository);
+    case "jira":
+      return shown(f.project);
+    case "confluence":
+      return shown(f.space);
+    case "gcal":
+      return shown(f.organiser);
+  }
+}
+
 /** What an Inbox item keeps of its observation's facts, as plain data: the facts the source reported, and only those. */
 export function keptFacts(source: RuleSource, o: Observation): Record<string, string | string[] | boolean> {
   return Object.fromEntries(Object.entries(observationFacts(source, o)).flatMap(([k, v]) => (v === undefined ? [] : [[k, typeof v === "object" ? [...v] : v]])));
