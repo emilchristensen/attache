@@ -20,7 +20,8 @@ It is opt-in, and a Brain that lives on one Machine does not need it.
 _Avoid_: Sync, backup
 
 **Preferences**:
-The owner's choices about how Attache looks and behaves, such as how Home is arranged, which follow the owner to every Machine.
+The owner's choices about how Attache looks and behaves, such as the meeting prep lead time or how Home is arranged, which follow the owner to every Machine.
+Each is replaced whole and the version saved last wins; a Preference is not part of the Brain's knowledge, so it is never searched, never shows in Recent saves and is not reverted there.
 What belongs to one Machine, such as its sign-ins or whether it is the Reader, is that Machine's configuration and not a Preference.
 
 **Source refresh**:
@@ -219,7 +220,8 @@ A Heads-up is a view of that Inbox item, never a second decision.
 
 **Meeting prep**:
 An Inbox item for a meeting with other people, open from 24 hours before it starts until its scheduled end, carrying the meeting's start, end, call and attendees.
-From 15 minutes before the start until the meeting ends, prep the owner has not opened shows in For you now, and it remains in the Inbox throughout.
+From the meeting prep lead time before the start until the meeting ends, prep the owner has not opened shows in For you now, and it remains in the Inbox throughout.
+The lead time is a Preference, 15 minutes by default, which the owner can set from 5 to 120 minutes while Adaptive For you now is on; Your day's Join keeps its own 15 minutes.
 Open prep, the first step Start working takes for it, shows the meeting's time, the other attendees and the notes the newest briefing related to it.
 Opening it by any route (its row, Start working or `w`) marks it In progress, which takes it off For you now on every Machine.
 _Avoid_: Occupant, nudge

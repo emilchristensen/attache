@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { api } from "./api.ts";
+import { REFRESH_DELAY_MS, useLiveEvent } from "./live.ts";
 
 /** How long the Dashboard waits for `GET /for-you-now` before it draws its own answer instead. */
 export const FOR_YOU_NOW_ASK_TIMEOUT_MS = 5_000;
@@ -18,13 +19,28 @@ export interface AskWhen {
 
 /**
  * What `GET /for-you-now` last answered, unchecked (`forYouNowToDraw` checks it), or null while the feature is off or
- * after an ask that failed or timed out. Asked again whenever Home's clock moves or the Inbox or the Daily Briefing is
- * read again. The previous answer stands while an ask is out, so nothing flickers; an older ask that comes back after
+ * after an ask that failed or timed out. Asked again whenever Home's clock moves, the Inbox or the Daily Briefing is
+ * read again, or For you now's settings change (a lead time saved or reset here, on another Dashboard or pulled from
+ * another Machine), and when the live stream reconnects. The previous answer stands while an ask is out, so nothing flickers; an older ask that comes back after
  * a newer one is ignored.
  */
 export function useForYouNowAnswer({ enabled, timeZone, now, inboxAnsweredAt, briefingAnsweredAt }: AskWhen): unknown {
   const [answer, setAnswer] = useState<unknown>(null);
+  const [changes, setChanges] = useState(0);
   const seq = useRef(0);
+  const timer = useRef<number | null>(null);
+  useLiveEvent((ev) => {
+    if (ev.type !== "for-you-now.changed" && ev.type !== "reconnected") return;
+    // A burst of events asks once, as `useResource` does.
+    if (timer.current) window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => setChanges((n) => n + 1), REFRESH_DELAY_MS);
+  });
+  useEffect(
+    () => () => {
+      if (timer.current) window.clearTimeout(timer.current);
+    },
+    [],
+  );
   useEffect(() => {
     const mine = ++seq.current;
     if (!enabled) {
@@ -37,6 +53,6 @@ export function useForYouNowAnswer({ enabled, timeZone, now, inboxAnsweredAt, br
       // tick asks again.
       () => mine === seq.current && setAnswer(null),
     );
-  }, [enabled, timeZone, now, inboxAnsweredAt, briefingAnsweredAt]);
+  }, [enabled, timeZone, now, inboxAnsweredAt, briefingAnsweredAt, changes]);
   return enabled ? answer : null;
 }

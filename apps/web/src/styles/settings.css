@@ -288,6 +288,24 @@
   max-width: 360px;
 }
 
+/* Settings' For you now part: the meeting prep lead time, its source beside its name, the field with Save and Reset. */
+.lead-time-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.lead-time-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+/* Three digits and the spinner, no wider: the field holds minutes, not a sentence. */
+.lead-time-row input[type="number"] {
+  width: 96px;
+}
+
 @media (max-width: 720px) {
   /* The name on its own line, then when it was last seen beside Revoke. */
   .client-row {

@@ -1,6 +1,7 @@
 /**
  * Settings (#32 of spec #14): a section list in four groups beside the one section the address names, every setting
- * and action in exactly one section, and feature switches that only speak up about a problem. Updates on a
+ * and action in exactly one section, feature switches that only speak up about a problem, and the meeting prep lead
+ * time in Schedules and notifications' For you now part (#116), set and reset with its source. Updates on a
  * development install are here; their other states are in `settings-updates.spec.ts`. Driven through the
  * Dashboard against the real bundled service and the TEST-ONLY fixtures; set up through the API, so it runs on its own.
  */
@@ -317,6 +318,86 @@ test("updates: a development install shows Updates as unavailable, why, and the 
   // The service never replaces a development install, so there is no setting or action to offer.
   await expect(shown(page).getByRole("button")).toHaveCount(0);
   await expect(shown(page).getByRole("radio")).toHaveCount(0);
+});
+
+/** Settings' For you now part, in Schedules and notifications. */
+const forYouNowPart = (page: Page) => shown(page).getByRole("region", { name: "For you now" });
+
+test("for you now: with Adaptive For you now off, the part says where to turn it on and offers no lead time", async () => {
+  const page = await journeys.open("/settings/schedules");
+  const part = forYouNowPart(page);
+  await expect(part).toContainText("Adaptive For you now is off");
+  await expect(part.getByRole("spinbutton")).toHaveCount(0);
+  await part.getByRole("link", { name: "Turn it on in Features" }).click();
+  await expectSection(page, "features");
+});
+
+test("for you now: the owner sets the meeting prep lead time and resets it, with where it comes from shown", async () => {
+  const page = await journeys.open("/settings/schedules");
+  await api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": true }, cascade: true });
+  try {
+    const part = forYouNowPart(page);
+    const field = part.getByRole("spinbutton", { name: "Meeting prep lead time (minutes)" });
+    const source = part.locator("[data-lead-time-source]");
+    const save = part.getByRole("button", { name: "Save lead time" });
+    const reset = part.getByRole("button", { name: "Reset" });
+    await expect(field).toHaveValue("15");
+    await expect(source).toHaveText("Default");
+    await expect(reset).toBeDisabled();
+    await expect(field).toHaveAccessibleDescription(/before a meeting/);
+
+    // Out of range: named beside the field, which keeps focus, and nothing is saved.
+    await field.fill("4");
+    await save.click();
+    await expect(part.locator(".field-error")).toHaveText("Enter whole minutes from 5 to 120.");
+    await expect(field).toHaveAttribute("aria-invalid", "true");
+    await expect(field).toBeFocused();
+    expect((await api<{ leadTime: { source: string } }>(page, "GET", "/for-you-now/settings")).leadTime.source).toBe("default");
+
+    await field.fill("30");
+    await expect(part.locator(".field-error")).toHaveCount(0);
+    await field.press("Enter");
+    await expect(page.getByText("Meeting prep now shows 30 minutes before a meeting")).toBeVisible();
+    await expect(source).toHaveText("Set by you");
+    await expect(reset).toBeEnabled();
+    expect((await api<{ leadTime: unknown }>(page, "GET", "/for-you-now/settings")).leadTime).toMatchObject({ minutes: 30, source: "set" });
+    // A Preference, not the Brain: it follows the owner to every Machine and nothing shows in Recent saves.
+    await page.reload();
+    await expect(field).toHaveValue("30");
+    await expect(source).toHaveText("Set by you");
+
+    await reset.click();
+    await expect(page.getByText("Meeting prep shows 15 minutes before a meeting again")).toBeVisible();
+    await expect(source).toHaveText("Default");
+    await expect(field).toHaveValue("15");
+    await expect(reset).toBeDisabled();
+  } finally {
+    await api(page, "DELETE", "/for-you-now/lead-time");
+    await api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": false } });
+  }
+});
+
+test("for you now captures: the lead time part, light, dark and narrow", async () => {
+  const page = await journeys.open("/settings/schedules");
+  await api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": true }, cascade: true });
+  await api(page, "PUT", "/for-you-now/lead-time", { minutes: 30 });
+  try {
+    for (const [scheme, viewport] of [["light", { width: 1280, height: 800 }], ["dark", { width: 1280, height: 800 }], ["narrow", { width: 390, height: 844 }]] as const) {
+      await page.emulateMedia({ colorScheme: scheme === "dark" ? "dark" : "light" });
+      await page.setViewportSize(viewport);
+      await page.reload();
+      const part = forYouNowPart(page);
+      await expect(part.locator("[data-lead-time-source]")).toHaveText("Set by you");
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+      await settled(page);
+      await part.screenshot({ path: `test-results/screens/${scheme}-settings-for-you-now.png` });
+    }
+  } finally {
+    await page.setViewportSize({ width: 1360, height: 900 });
+    await page.emulateMedia({ colorScheme: "light" });
+    await api(page, "DELETE", "/for-you-now/lead-time");
+    await api(page, "PUT", "/features", { changes: { "adaptive-for-you-now": false } });
+  }
 });
 
 test("settings captures: every section, light, dark and narrow", async () => {
