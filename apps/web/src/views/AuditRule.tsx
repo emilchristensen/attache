@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from "react";
-import { conditionsText, RULE_SOURCE_LABELS, type RuleAuditEntry, type RuleEditAnswer } from "@attache/contracts";
+import { conditionsText, conditionsWords, RULE_SOURCE_LABELS, type RuleAuditEntry, type RuleEditAnswer } from "@attache/contracts";
 import { ApiError, del, put } from "../api.ts";
 import { Link, Time, useAction, useToast } from "../components/ui.tsx";
 import { Icon } from "../components/icons.tsx";
@@ -11,7 +11,7 @@ import { conditionsHelpWords, keptOutWords, originWords } from "../rules-audit.t
 /** A rule's conditions as plain words: the line its note writes, without the backticks. */
 function plainConditions(entry: RuleAuditEntry): string | null {
   const rule = entry.rule;
-  return rule ? `${RULE_SOURCE_LABELS[rule.source]}: ${conditionsText(rule.source, rule.conditions).replace(/`/g, "")}` : null;
+  return rule ? conditionsWords(rule.source, rule.conditions) : null;
 }
 
 /** What one rule kept out on this Machine, newest first, each with Open in the source. */

@@ -320,7 +320,7 @@ The reader shows one note:
 The **⋯** menu beside the heading holds **Rebuild index**, which reads every note into search again when search misses one; it is also in Settings, under *Service health*.
 Jobs shows its progress, and it changes no note.
 
-The Dashboard shows notes, evidence and deliverables read-only: it has no capture box and no way to correct or edit a note, except that the Audit can narrow or remove a rule.
+The Dashboard shows notes, evidence and deliverables read-only: it has no capture box and no way to correct or edit a note, except that the Audit can add, narrow or remove a rule.
 Every other change to the Brain goes through a Harness (see Using the Brain from a Harness below) or through your own edits to the Markdown files.
 A changed fact replaces the current one, the old value moves to *History* with the date and the reason, and the next search returns the new value.
 Changes that Attache proposes wait in **Approvals**, under *Changes to the Brain*, until you apply or reject them.
@@ -338,6 +338,7 @@ The **Audit** checks the Brain's health in two parts.
   On the Reader, a Noise rule says how many things it kept out in the last 7 days; select that line to list them, each with its source, sender or channel, subject and time, and **Open in the source** to read the one that mattered where it lives.
   The rule you opened is part of the address (`/brain/audit?rule=…`).
   On a Machine that does not read your Connections, the Audit names the Machine that does, since only it lists what was kept out.
+  **Add a rule** makes one in your own words (see [Typed rules](#typed-rules)).
   **Edit** changes a rule's words and conditions, to narrow a rule that keeps out too much; conditions Attache cannot read are refused with the reason, and nothing changes.
   **Remove** deletes the rule's note.
   Each edit and each removal is a change in Recent saves, so **Revert** there undoes it; from then on only new matches are let in or kept out, and nothing already kept out comes back.
@@ -734,8 +735,19 @@ Things stored before a rule existed stay as they are; the Inbox item of somethin
 Rules run on the Reader, the Machine that reads your Connections.
 For 7 days the Reader keeps a caught list of what each Noise rule kept out (source, sender or channel, subject, link and time, never the message itself), so you can spot a rule that keeps out too much and open the one message that mattered in its source.
 The caught list never leaves that Machine and never enters your Brain; the Brain's Audit shows it.
-You can narrow or remove a rule in the Audit, and Revert in Recent saves undoes either.
-Writing rules in your own words comes in a later release; until then you can write a rule note by hand in your editor.
+You can add, narrow or remove a rule in the Audit, and Revert in Recent saves undoes each; you can also write a rule note by hand in your editor.
+
+### Typed rules
+
+**Add a rule** in the Brain's Audit makes a rule from your own words.
+Choose **Noise: keep it out** or **Signal: bring it forward**, say the rule with its source, such as "Gmail: marketing emails" or "Slack: everything in #bolia-releases", and press **Draft**.
+Your model turns the words into conditions from the fields above; it is sent your words and the list of fields, never what your sources hold.
+Words it cannot say with those fields, or conditions on a field Attache does not read, are refused with the reason, and nothing is saved.
+The draft shows the rule in plain words ("Gmail: category is Promotions"), how many things this Machine read in the last 7 days it would have kept out or brought forward, and the newest five of them.
+A Signal rule that names a place no Connection reads is warned, as in "Attache doesn't read #bolia-releases", with the way to add it in Connections.
+Attache does not start reading a channel or repository because a rule names it.
+Changing the words drops the draft; **Save** writes the rule note with origin Typed, and Revert in Recent saves undoes it.
+Typing a rule needs a model; without one the Audit says so and links to Connections, and rule notes you write by hand keep working.
 
 ### Not for me
 
@@ -754,8 +766,12 @@ It opens a small panel with the scopes the item offers, the narrowest chosen:
 | Confluence | this page, this space, everything of this type |
 | Google Calendar | this series (for a recurring meeting), this organiser |
 
+With a model connected, the panel also offers **Or say it in your own words**, for a rule wider than its scopes, such as "Gmail: marketing emails" or "Pull requests in acme/web or acme/api".
+Press **Draft** and the panel shows the rule and what it would have matched, as a typed rule does; it must be about the item's source, and **Not for me** stays unavailable until a draft is shown.
+Without a model the panel does not offer it.
+
 Add a reason under **Why?** if you like, then press **Not for me**.
-Attache writes a Noise rule note in the Rules area at that scope, with origin Not for me and your reason, closes the item and every other open item the rule matches, and takes them off the Decision count.
+Attache writes a Noise rule note in the Rules area at that scope, or with your words and the drafted conditions, with origin Not for me and your reason, closes the item and every other open item the rule matches, and takes them off the Decision count.
 The row stays where it was as one line, such as "Not for me: Autumn sale · rule: sender news@shop.example", with **Undo**.
 Undo, or **Reopen** on any item the decision closed in the **Hidden** view, removes the rule note (the Change log records it) and reopens every item that decision closed; what the rule kept out in the meantime comes in again at the next Source refresh.
 The Hidden view keeps an item closed as Not for me, marked **Not for me**, while its source still reports it.

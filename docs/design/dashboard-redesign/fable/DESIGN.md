@@ -754,7 +754,7 @@ Proposals moved to Approvals in v4; the tab row ends with a link, "2 Proposals w
   They carry no counts: `/memory/documents` returns at most 300 documents and no total, so a count would be wrong exactly when it matters.
   The note list is in the middle; the reader is on the right.
   Under 1080 px the reader goes below; under 760 px the collections become a wrapping chip row.
-- **Audit** is full width: Rules first (a ruled list under a heavy rule, as Recent saves; each rule's kind tag, words, conditions and origin, a count that opens what a Noise rule kept out, then Edit and Remove), then Facts to check as disclosures by kind, each fact a link to its note.
+- **Audit** is full width: Rules first (a ruled list under a heavy rule, as Recent saves; each rule's kind tag, words, conditions and origin, a count that opens what a Noise rule kept out, then Edit and Remove; above the list, Add a rule opens a sunken form like Edit's, whose draft shows as an indented preview with a left rule, as a caught list does, and without a model one muted line says why and links to Connections), then Facts to check as disclosures by kind, each fact a link to its note.
 - **Recent saves** is today's list, full width, with a filter: All, Written without review, Reverted.
 
 **The note reader.**

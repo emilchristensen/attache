@@ -64,7 +64,7 @@ It filters to all changes, those written without review, or those reverted.
 
 **Audit**:
 The Brain screen's view of the Brain's health, beside the Library: every Noise and Signal rule with what it kept out lately, and the facts the fact audit finds (past their Review date, without a source, with a source that is gone, or written twice).
-A rule can be narrowed or removed there, each a change in the Change log; a fact opens in the Library, read-only.
+A rule can be added in the owner's words (a Typed rule), narrowed or removed there, each a change in the Change log; a fact opens in the Library, read-only.
 _Avoid_: Rule manager, filter settings page
 
 **Job**:
@@ -187,6 +187,11 @@ The owner's decision that an Inbox item from a Connection should never have been
 Undo removes the rule and reopens what it closed.
 Unlike Dismiss, which is about one item, it is about everything like it.
 _Avoid_: Hide forever, ignore sender
+
+**Typed rule**:
+A Noise or Signal rule the owner says in their own words, in the Audit's Add a rule or Not for me's "Or say it in your own words": the model drafts its conditions from the shared vocabulary, and the owner sees what it would have matched before it is saved.
+It needs a model; the rule itself does not.
+_Avoid_: AI rule, smart filter
 
 **Signal rule**:
 A rule in the Brain that brings matching things forward, even when their Connection alone would not raise them.

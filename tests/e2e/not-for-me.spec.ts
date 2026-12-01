@@ -59,6 +59,8 @@ test("a Connection's row offers Not for me, collapsed and opened, with the item'
   await expect(scopes.getByRole("radio", { name: "This pull request" })).toBeChecked();
   for (const name of ["This author: mia", "This repository: acme/web", "Everything of this type from GitHub: review requests"]) await expect(scopes.getByRole("radio", { name })).not.toBeChecked();
   await expect(scopes.getByRole("textbox", { name: /^Why\?/ })).toBeVisible();
+  // Without a model, the panel does not offer a rule in the owner's own words.
+  await expect(scopes.getByRole("radio", { name: "Or say it in your own words" })).toHaveCount(0);
   expect(await axeFindings(page)).toEqual([]);
   // Escape closes it, with focus back on the icon, and nothing was decided.
   await page.keyboard.press("Escape");
@@ -119,5 +121,36 @@ test("the Hidden view lists an item closed as Not for me as Not for me, and Reop
   expect(await rules(page)).toEqual([]);
   await inboxView(page, "Priority");
   await expect(inboxRow(page, "Add checkout retry")).not.toHaveAttribute("data-decided");
+  await page.close();
+});
+
+test("with a model, Not for me's own words draft a wider rule, show what it would have matched, and close every item it matches", async () => {
+  const page = await journeys.open("/");
+  await api(page, "POST", "/connections/model/configure", { method: "openai-compatible", fields: { baseUrl: `${stack.fixtureUrl}/model`, model: "fixture-model" } });
+  const row = inboxRow(page, "Add checkout retry");
+  await notForMe(row).click();
+  const scopes = panel(page, "Add checkout retry");
+  await scopes.getByRole("radio", { name: "Or say it in your own words" }).check();
+  const confirm = scopes.getByRole("button", { name: "Not for me", exact: true });
+  // Nothing is made from words the owner has not seen drafted.
+  await expect(confirm).toBeDisabled();
+  const words = scopes.getByRole("textbox", { name: "Your words" });
+  await words.fill("Pull requests in acme/web or acme/api");
+  await words.press("Enter");
+  const preview = scopes.locator(".rule-draft-preview");
+  await expect(preview).toContainText("GitHub: repository is one of acme/web, acme/api");
+  await expect(preview).toContainText("Would have kept 2 things out of what this Machine read in 7 days.");
+  expect(await axeFindings(page), "Not for me with a drafted rule").toEqual([]);
+  await confirm.click();
+
+  await expect(row.getByRole("status")).toHaveText("Not for me: Add checkout retry · rule: repository is one of acme/web, acme/api");
+  const openTitles = async () => (await api<{ items: Array<{ title: string }> }>(page, "GET", "/attention?state=open")).items.map((i) => i.title);
+  expect((await openTitles()).filter((t) => /Add checkout retry|Rate limit search/.test(t))).toEqual([]);
+  expect(await rules(page)).toEqual([expect.objectContaining({ words: "Pull requests in acme/web or acme/api", rule: expect.objectContaining({ kind: "noise", source: "github", origin: expect.objectContaining({ kind: "not_for_me" }) }) })]);
+
+  await row.getByRole("button", { name: "Undo" }).click();
+  await expect(row).not.toHaveAttribute("data-decided", { timeout: 15_000 });
+  await expect.poll(async () => (await openTitles()).filter((t) => /Add checkout retry|Rate limit search/.test(t)).length).toBe(2);
+  expect(await rules(page)).toEqual([]);
   await page.close();
 });

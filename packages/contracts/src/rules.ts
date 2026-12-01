@@ -132,9 +132,9 @@ export interface Rule {
   reason: string | null;
 }
 
-/** Why a rule note is not applied, or what it names that Attache does not read. */
+/** Why a rule note is not applied (`unparseable`), or a place a Signal rule names that no Connection reads (`unread_place`). */
 export interface RuleWarning {
-  code: "unparseable";
+  code: "unparseable" | "unread_place";
   message: string;
 }
 
@@ -191,4 +191,76 @@ export type RuleEditInput = z.infer<typeof RuleEditInput>;
 /** `PUT /rules/:id`: the rule as the Audit lists it after the change. */
 export interface RuleEditAnswer {
   rule: RuleAuditEntry;
+}
+
+/** The longest rule words, the note's title, in characters. */
+export const RULE_WORDS_MAX = 300;
+/** The longest conditions line a rule takes, in characters. */
+export const RULE_CONDITIONS_MAX = 2000;
+
+const ruleWords = z.string().trim().min(1, "Say the rule in a few words.").max(RULE_WORDS_MAX);
+const ruleKind = z.enum(["noise", "signal"]);
+
+/**
+ * `POST /rules/draft`: the owner's words and whether the rule keeps things out (noise) or brings them forward
+ * (signal). `source` fixes the source, as Not for me does for its item's; without it the model names one.
+ */
+export const RuleDraftInput = z.object({ words: ruleWords, kind: ruleKind, source: z.enum(RULE_SOURCES).optional() });
+export type RuleDraftInput = z.infer<typeof RuleDraftInput>;
+
+/** How many examples a rule's preview shows at most. */
+export const RULE_PREVIEW_EXAMPLES = 5;
+
+/** One stored observation a drafted rule would have matched. */
+export interface RulePreviewExample {
+  source: RuleSource;
+  /** The sender, channel, repository, project, space or organiser it came from; null when the source names none. */
+  from: string | null;
+  subject: string;
+  url: string | null;
+  at: string;
+}
+
+/** What a rule would have matched: the observations this Machine stored in the last `days`, with a few of them. */
+export interface RulePreview {
+  matches: number;
+  days: number;
+  /** Newest first, at most `RULE_PREVIEW_EXAMPLES`. */
+  examples: RulePreviewExample[];
+}
+
+/** `POST /rules/draft`: the rule the model read in the owner's words, checked against the vocabulary, with its preview. */
+export interface RuleDraft {
+  words: string;
+  kind: RuleKind;
+  source: RuleSource;
+  conditions: RuleCondition[];
+  /** The conditions as a rule note writes them, what `POST /rules` takes back. */
+  conditionsText: string;
+  /** The rule in plain words: "Gmail: category is Promotions". */
+  plainWords: string;
+  preview: RulePreview;
+  /** For a Signal rule, each place it names that no Connection reads. */
+  warnings: RuleWarning[];
+}
+
+/** `POST /rules`: a confirmed draft, saved as a rule note with origin typed. */
+export const RuleSaveInput = z.object({
+  words: ruleWords,
+  kind: ruleKind,
+  source: z.enum(RULE_SOURCES),
+  conditions: z.string().trim().min(1).max(RULE_CONDITIONS_MAX),
+  reason: z.string().trim().max(500).optional(),
+});
+export type RuleSaveInput = z.infer<typeof RuleSaveInput>;
+
+/** `POST /rules`: the new rule as the Audit lists it. */
+export interface RuleSaveAnswer {
+  rule: RuleAuditEntry;
+}
+
+/** `GET /rules/typing`: whether a rule can be typed in words here now: it needs a model, and the Brain format must let this Machine write rules. */
+export interface RuleTyping {
+  model: boolean;
+  writable: boolean;
 }

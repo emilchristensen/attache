@@ -46,7 +46,7 @@ function rootPath(app: App, root: string): string {
 function decideItem(app: App, id: string, body: AttentionDecisionBody, actor: string): AttentionItemView | NotForMeAnswer {
   if (body.decision === "not_for_me") {
     requireData(app);
-    return app.notForMe.decide(id, { scope: body.scope!, reason: body.reason }, actor);
+    return app.notForMe.decide(id, { scope: body.scope, rule: body.rule, reason: body.reason }, actor);
   }
   if (body.decision === "reopen") {
     const undone = app.notForMe.undo(id, actor);

@@ -62,6 +62,7 @@ import { LearnedLeadTimes } from "./for-you-now/learned-lead-times.ts";
 import { RuleSet } from "./rules/rule-set.ts";
 import { CaughtList } from "./rules/caught-list.ts";
 import { NotForMe } from "./rules/not-for-me.ts";
+import { TypedRules } from "./rules/typed.ts";
 import { getItem } from "./attention/engine.ts";
 
 export interface AppOptions {
@@ -139,6 +140,8 @@ export class App {
   readonly caught: CaughtList;
   /** Not for me: a Noise rule from an Inbox item, and its Undo. */
   readonly notForMe: NotForMe;
+  /** Typed rules: a rule drafted by the model from the owner's words, previewed, then saved. */
+  readonly typedRules: TypedRules;
   private readonly adapters: typeof ADAPTERS;
   /** Service-wide event bus for the client SSE stream. */
   readonly bus = new EventEmitter();
@@ -289,6 +292,15 @@ export class App {
       now: () => this.clock.now(),
       rules: () => this.rules.rules(),
       caught: this.caught,
+    });
+    this.typedRules = new TypedRules({
+      db: this.db,
+      memory: this.memory,
+      rules: this.rules,
+      model: () => this.model(),
+      connections: () => this.connections.records(),
+      writable: () => this.notForMe.offered(),
+      now: () => this.clock.now(),
     });
     this.jobs = new JobQueue(this.db, this.log, { concurrency: opts.jobConcurrency ?? 2 });
     this.scheduler = new Scheduler(this.db, this.log, { tickMs: opts.schedulerTickMs ?? 15_000 });

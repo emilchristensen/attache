@@ -5,6 +5,7 @@ import { navigate, useAction } from "../components/ui.tsx";
 import { firstStepFor } from "../inbox-first-step.ts";
 import { openDraftId } from "../linked-draft.ts";
 import { draftHref } from "../routes.ts";
+import type { NotForMeChoice } from "../rule-draft.ts";
 import type { DecidedKind, RowActions, RowDecision, RowPlace } from "./InboxRow.tsx";
 
 interface Options {
@@ -46,9 +47,9 @@ export function useRowActions({ reload, onDecided, onUndone, beforeViewDraft, dr
   );
   // Not for me makes its rule at once; the decided line names it, from the answer, until Undo removes it.
   const notForMe = useCallback(
-    async (item: AttentionItemView, scope: string, reason: string): Promise<boolean> => {
+    async (item: AttentionItemView, choice: NotForMeChoice, reason: string): Promise<boolean> => {
       const done = await run(`decide:${item.id}`, async () => {
-        const answer = await post<NotForMeAnswer>(`/attention/${item.id}/decision`, { decision: "not_for_me", scope, ...(reason ? { reason } : {}) });
+        const answer = await post<NotForMeAnswer>(`/attention/${item.id}/decision`, { decision: "not_for_me", ...choice, ...(reason ? { reason } : {}) });
         onDecided({ ...item, notForMeRule: { id: answer.rule.id, rule: answer.rule.rule } }, "not_for_me", null);
         reload();
         return true;

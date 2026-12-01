@@ -303,6 +303,27 @@ a.source-chip {
   font-weight: 400;
   color: var(--ink-2);
 }
+.inbox-not-for-me-own {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.inbox-not-for-me-own > label {
+  font-weight: 600;
+}
+.inbox-not-for-me-own-field {
+  display: flex;
+  gap: var(--s-2);
+  min-width: 0;
+}
+.inbox-not-for-me-own-field input {
+  flex: 1;
+  min-width: 0;
+}
+.inbox-not-for-me-own .rule-draft-preview {
+  margin-top: var(--s-1);
+}
 .inbox-not-for-me-note {
   margin: 0;
   font-size: var(--fs-meta);
