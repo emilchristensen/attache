@@ -27,8 +27,16 @@ export interface BrainFormatSupport {
   writes: number;
 }
 
-/** This release: it reads and writes format 1. No release changes the format yet. */
-export const RELEASE_BRAIN_FORMAT: BrainFormatSupport = Object.freeze({ reads: 1, writes: 1 });
+/**
+ * The Brain formats, oldest first:
+ * - 1: notes, evidence, Inbox items, Proposals, Machine records and Preferences as they were before format records.
+ * - 2: the Rules area (`memory/rules/`, notes of type `rule`, ADR 0009). Spec #158 adds the Inbox's `not_for_me`
+ *   decision to the same format; a release reads format 2 only once it reads both.
+ *
+ * This release learns to read format 2 and still writes format 1 (ADR 0008's first step): it applies rule notes it
+ * finds and writes none from the Dashboard. The release that writes format 2 makes Not for me and typed rules.
+ */
+export const RELEASE_BRAIN_FORMAT: BrainFormatSupport = Object.freeze({ reads: 2, writes: 1 });
 /** The newest Brain format this release can read, as its Machine record says. */
 export const READABLE_BRAIN_FORMAT = RELEASE_BRAIN_FORMAT.reads;
 /** A Machine whose record is older than this is not heard from: it no longer holds the format back. */

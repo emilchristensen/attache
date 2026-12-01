@@ -18,6 +18,9 @@ import { scanDeadlines } from "./vault.ts";
 import { scanFactReviews } from "../attention/fact-reviews.ts";
 import { planScan, type IndexRoot } from "../memory/indexer.ts";
 import type { MemoryStore } from "../memory/store.ts";
+import type { Rule } from "@attache/contracts";
+import type { CaughtList } from "../rules/caught-list.ts";
+import { screenObservations } from "../rules/intake.ts";
 
 export const SINGLETON_KINDS: ConnectionKind[] = ["github", "jira", "confluence", "slack", "gmail", "gcal", "model", "claude-code", "codex", "antigravity", "claude-desktop", "pi", "opencode", "copilot-cli"];
 
@@ -39,6 +42,10 @@ export interface ManagerDeps {
   isReader: () => boolean;
   /** The service's clock, so a source reads "now" as the Inbox does; the system clock when left out. */
   now?: () => Date;
+  /** The Noise and Signal rules in force, read from the Brain's Rules area; intake runs them on every observation. */
+  rules: () => readonly Rule[];
+  /** Where intake records what Noise rules kept out. */
+  caught: CaughtList;
 }
 
 /** A Connection's sign-in state before a test, a re-saved method or a browser sign-in changes it. */
@@ -406,17 +413,34 @@ export class ConnectionManager {
     }
     if (ok) this.newestStoredRead.set(id, order);
     const weightBefore = this.decisionWeight();
-    const attention = this.store(current, result, this.previousCoverage(id));
+    const kept = this.screen(current, result.observations);
+    const attention = this.store(current, { ...result, observations: kept }, this.previousCoverage(id));
     const now = nowIso();
     const errText = result.coverage.state === "complete" || result.coverage.state === "empty" ? null : redact(result.coverage.scopes.filter((s) => s.note).map((s) => `${s.scope}: ${s.note}`).join("; ") || result.coverage.state);
-    this.d.db.prepare("update sync_runs set finished_at = ?, outcome = ?, coverage = ?, item_count = ?, error = ? where id = ?").run(now, result.coverage.state, JSON.stringify(result.coverage), result.observations.length, errText, runId);
+    this.d.db.prepare("update sync_runs set finished_at = ?, outcome = ?, coverage = ?, item_count = ?, error = ? where id = ?").run(now, result.coverage.state, JSON.stringify(result.coverage), kept.length, errText, runId);
     const newStatus = result.coverage.state === "unauthorized" ? "needs_auth" : current.status === "needs_auth" && ok ? "connected" : current.status;
     this.d.db
       .prepare(`update connections set coverage = ?, status = ?, ${ok ? "last_success_at = ?," : ""} last_error = ?, ${errText ? "last_error_at = ?," : ""} updated_at = ? where id = ? and status != 'disconnected'`)
       .run(...([JSON.stringify(result.coverage), newStatus, ...(ok ? [now] : []), errText, ...(errText ? [now] : []), now, id] as Array<string | null>));
     const countDelta = this.decisionWeight() - weightBefore;
     this.onChange(id);
-    return { coverage: result.coverage, attention, observations: result.observations.length, countDelta };
+    return { coverage: result.coverage, attention, observations: kept.length, countDelta };
+  }
+
+  /**
+   * Intake: the rules decide, once per observation and before anything is stored, what this refresh keeps. What a
+   * Noise rule keeps out goes to the caught list and counts as unseen, so a copy stored before the rule existed is
+   * marked removed by a complete read, as any vanished observation is.
+   */
+  private screen(rec: ConnectionRecord, observations: Observation[]): Observation[] {
+    const screened = screenObservations(rec, observations, this.d.rules());
+    try {
+      this.d.caught.record(screened.caught);
+    } catch (e) {
+      // What was caught is still kept out; only the Audit's list of it is short.
+      this.d.log.warn("could not record what Noise rules kept out", { connection: rec.id, caught: screened.caught.length, error: (e as Error).message });
+    }
+    return screened.kept;
   }
 
   private async refreshRemote(rec: ConnectionRecord, signal?: AbortSignal): Promise<RefreshResult> {

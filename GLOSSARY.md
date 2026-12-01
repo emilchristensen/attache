@@ -172,6 +172,26 @@ Recent saves and Revert read it; the note itself carries History instead.
 
 ### What needs the owner
 
+**Noise rule**:
+A rule in the Brain that keeps matching things out of Attache entirely: what it matches is never stored, indexed, recalled or shown in the Inbox.
+Things stored before the rule existed stay as they are (ADR 0009).
+_Avoid_: Spam filter, mute rule
+
+**Signal rule**:
+A rule in the Brain that brings matching things forward, even when their Connection alone would not raise them.
+When a Noise rule and a Signal rule both match, the narrower one decides, and Signal wins a tie.
+_Avoid_: Boost rule, priority rule
+
+**Rules area**:
+Where the Brain keeps Noise and Signal rules, one note each, beside People, Projects, Decisions and Notes.
+A rule note says in plain words what it does, whether it is noise or signal, its source, its conditions, how it was made and why.
+_Avoid_: Filter settings
+
+**Caught list**:
+A Machine's record of what Noise rules kept out of its Source refreshes in the last 7 days: source, sender or channel, subject, link and time, never a body.
+It stays on the Machine that read it and never enters the Brain.
+_Avoid_: Spam folder, quarantine
+
 **Inbox item**:
 Something from a connected source that may need the owner, such as a review request, a pending reply or a deadline.
 _Avoid_: Attention item, alert

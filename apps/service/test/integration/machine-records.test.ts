@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { startMachines, type TestMachine, type TestWorld } from "./machines.ts";
 import { testFolder } from "./harness.ts";
+import { READABLE_BRAIN_FORMAT } from "../../src/replication/brain-format.ts";
 
 const CHECK = 60_000;
 const AFTER_WRITE = 30_000;
@@ -36,7 +37,7 @@ describe("Machine records carry the version and the newest readable Brain format
 
     for (const m of [mac, pc]) {
       const record = pushedRecord(world, await idOf(m));
-      expect(record).toMatchObject({ name: m.name, version: "0.7.0", readsBrainFormat: 1 });
+      expect(record).toMatchObject({ name: m.name, version: "0.7.0", readsBrainFormat: READABLE_BRAIN_FORMAT });
       expect((await machinesOn(m)).map((x) => [x.name, x.version]).sort()).toEqual([
         ["Mac", "0.7.0"],
         ["PC", "0.7.0"],
@@ -54,7 +55,7 @@ describe("Machine records carry the version and the newest readable Brain format
     await updated.clock.advance(CHECK);
     await mac.clock.advance(CHECK);
 
-    expect(pushedRecord(world, await idOf(updated))).toMatchObject({ version: "0.7.1", readsBrainFormat: 1 });
+    expect(pushedRecord(world, await idOf(updated))).toMatchObject({ version: "0.7.1", readsBrainFormat: READABLE_BRAIN_FORMAT });
     expect((await machinesOn(mac)).find((x) => x.name === "PC")!.version).toBe("0.7.1");
   });
 
@@ -69,7 +70,7 @@ describe("Machine records carry the version and the newest readable Brain format
 
     const back = await world.restart(mac, { version: "0.7.0" });
     await back.clock.advance(AFTER_WRITE + CHECK);
-    expect(pushedRecord(world, id)).toMatchObject({ version: "0.7.0", readsBrainFormat: 1, laterField: { kept: true } });
+    expect(pushedRecord(world, id)).toMatchObject({ version: "0.7.0", readsBrainFormat: READABLE_BRAIN_FORMAT, laterField: { kept: true } });
   });
 
   it("refreshes the record at least once a week while running, and commits nothing before the week has passed", async () => {
@@ -93,7 +94,7 @@ describe("Machine records carry the version and the newest readable Brain format
     expect(world.remote.git("rev-parse", "main")).not.toBe(head);
     const refreshed = pushedRecord(world, id);
     expect(Date.parse(refreshed.updatedAt as string) - Date.parse(first.updatedAt as string)).toBeGreaterThanOrEqual(7 * DAY);
-    expect(refreshed).toMatchObject({ name: "Mac", version: "0.7.0", readsBrainFormat: 1, standby: false });
+    expect(refreshed).toMatchObject({ name: "Mac", version: "0.7.0", readsBrainFormat: READABLE_BRAIN_FORMAT, standby: false });
   });
 
   it("lists a Machine on an earlier version, whose record has no version or Brain format, as version unknown", async () => {
