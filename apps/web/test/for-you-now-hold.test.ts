@@ -20,7 +20,7 @@ describe("For you now while held", () => {
       ["reply", "Due in 45 min"],
     ]);
     expect(shown.entries[0]!.item.startedAt).toBe("2026-11-18T09:00:00Z");
-    expect(shown.moreInInbox).toBe(held.moreInInbox);
+    expect(shown.quiet).toBe(held.quiet);
   });
 
   it("keeps an item's last data while held once it has left the Inbox", () => {

@@ -476,7 +476,7 @@ test("attention: a decided row stays in place with Undo; dismiss and snooze pers
   await inboxView(page, "Hidden");
   await expect(inboxRow(page, "Review rollback runbook")).toContainText("Dismissed");
   await expect(inboxRow(page, "Send the cutover plan to finance")).toContainText("Snoozed until");
-  await inboxView(page, "Priority order");
+  await inboxView(page, "Priority");
   await expect(page.locator("[data-connection-banner]")).toHaveCount(0);
 });
 
@@ -494,7 +494,7 @@ test("drafts: a rejected draft frees its item to be drafted again and stays list
   await expect(needYou).toHaveText(new RegExp(`^${before - 1} needs? you here$`));
   await inboxView(page, "Hidden");
   await expect(page.locator("#inbox .inbox-hidden-note")).toHaveText("Snoozed, dismissed and Not for me items. Reopen one to bring it back.");
-  await inboxView(page, "Priority order");
+  await inboxView(page, "Priority");
   // The row stays in the list with its Draft's state and View draft.
   await expect(pr).toContainText("Draft waiting");
   await openRow(pr);

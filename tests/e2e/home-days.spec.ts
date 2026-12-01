@@ -94,19 +94,24 @@ async function expectFold(page: Page, rows: number, what: string, margin: { forY
 test("arrangement: one column at desktop, tablet and phone widths, read in the order it is drawn", async () => {
   const page = await journeys.open("/");
   await expect(page.getByRole("region", { name: "The Daily Briefing" })).toBeVisible();
-  const AREAS = [".home-search", ".daily-briefing-area", ".your-day", ".for-you-now", "#inbox"] as const;
+  const AREAS = [".home-search", ".daily-briefing-area", ".your-day", "#inbox"] as const;
   for (const [viewport, arrangement] of [[DESKTOP, "desktop"], [TABLET, "tablet"], [PHONE, "phone"]] as const) {
     await page.setViewportSize(viewport);
     const boxes = await page.evaluate((selectors) => selectors.map((s) => {
       const box = document.querySelector(s)!.getBoundingClientRect();
       return { top: box.top, bottom: box.bottom, left: box.left, width: box.width };
     }), [...AREAS]);
-    // Search, the Daily Briefing, Your day, For you now and the Inbox, each under the one before, all one width.
+    // Search, the Daily Briefing, Your day and the Inbox, each under the one before, all one width.
     for (const [n, box] of boxes.entries()) {
       if (n > 0) expect(box.top, `${arrangement}: ${AREAS[n]} under ${AREAS[n - 1]}`).toBeGreaterThanOrEqual(boxes[n - 1]!.bottom - 1);
       expect(box.left, `${arrangement}: ${AREAS[n]} starts the column`).toBeCloseTo(boxes[0]!.left, 0);
       expect(box.width, `${arrangement}: ${AREAS[n]} spans the column`).toBeCloseTo(boxes[0]!.width, 0);
     }
+    // For you now is the Inbox's top section: under its heading, across the column, and Everything else under it.
+    const sections = await page.evaluate(() => ["#inbox .inbox-head", "#inbox .for-you-now", "#inbox [data-everything-else]"].map((s) => document.querySelector(s)!.getBoundingClientRect()).map((b) => ({ top: b.top, bottom: b.bottom, width: b.width })));
+    expect(sections[1]!.top, `${arrangement}: For you now under the Inbox heading`).toBeGreaterThanOrEqual(sections[0]!.bottom - 1);
+    expect(sections[1]!.width, `${arrangement}: For you now spans the column`).toBeCloseTo(boxes[0]!.width, 0);
+    expect(sections[2]!.top, `${arrangement}: Everything else under For you now`).toBeGreaterThanOrEqual(sections[1]!.bottom - 1);
     // A keyboard and a screen reader meet the areas in the order they are drawn.
     const documentOrder = await page.evaluate((selectors) => [...document.querySelectorAll(selectors.join(", "))].map((el) => selectors.find((s) => el.matches(s))), [...AREAS]);
     expect(documentOrder, `${arrangement}: document order`).toEqual([...AREAS]);
@@ -314,7 +319,11 @@ test("heavy mixed day: thirty typed rows, 38 decisions and a source that failed 
   await page.reload();
   await expect(page).toHaveTitle("(38) Attache");
   await expect(page.locator("#inbox [data-need-you]")).toHaveText("28 need you here");
-  await expect(page.locator("#inbox [data-range]")).toHaveText("1–20 of 30");
+  // For you now takes its entries out of the thirty; Everything else and its range count only the rows below it.
+  await expect(forYouNow(page).locator("[data-inbox-row]").first()).toBeVisible();
+  const below = 30 - (await forYouNow(page).locator("[data-inbox-row]").count());
+  await expect(page.locator("#inbox [data-range]")).toHaveText(`1–20 of ${below}`);
+  await expect(page.locator("#inbox [data-everything-else]")).toHaveText(`Everything else ${below}`);
   await expect(connections(page)).toContainText("Slack");
   // The first page shows rows of several types with their words.
   await expect(page.locator("#inbox .inbox-kind-word", { hasText: "Deadline" }).first()).toBeVisible();
@@ -399,8 +408,8 @@ test("the masthead, the Home heading, Search the Brain and the Inbox heading fol
   await page.locator("#inbox").getByRole("button", { name: "View", exact: true }).click();
   const menu = page.locator("#inbox .choice-menu-pop");
   const views = menu.getByRole("group", { name: "View", exact: true }).getByRole("button");
-  await expect(views).toHaveText(["Priority order", "Newest first", "Group by type", "Hidden"]);
-  await expect(views.filter({ hasText: "Priority order" })).toHaveAttribute("aria-pressed", "true");
+  await expect(views).toHaveText(["Priority", "Newest first", "Group by type", "Hidden"]);
+  await expect(views.filter({ hasText: "Priority" })).toHaveAttribute("aria-pressed", "true");
   const types = menu.getByRole("group", { name: "Type", exact: true }).getByRole("button");
   await expect(types.first()).toHaveText(/^All types \d+$/);
   await expect(types.first()).toHaveAttribute("aria-pressed", "true");

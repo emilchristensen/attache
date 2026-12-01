@@ -23,8 +23,6 @@ export type ForYouNowAnswerEntry = z.infer<typeof ForYouNowAnswerEntry>;
 
 export const ForYouNowAnswer = z.object({
   entries: z.array(ForYouNowAnswerEntry),
-  /** How many more items have a reason than are listed: "N more in the Inbox". */
-  moreInInbox: z.number().int().nonnegative(),
   /** The one quiet line when no reason applies, else null. */
   quiet: z.string().min(1).nullable(),
   /**
@@ -36,13 +34,12 @@ export const ForYouNowAnswer = z.object({
 export type ForYouNowAnswer = z.infer<typeof ForYouNowAnswer>;
 
 /** The answer for a result of the shared rules. Every entry the rules give carries its reason's words. */
-export function forYouNowAnswer({ entries, moreInInbox, quiet, meetingPrepLeadMs }: ForYouNowResult): ForYouNowAnswer {
+export function forYouNowAnswer({ entries, quiet, meetingPrepLeadMs }: ForYouNowResult): ForYouNowAnswer {
   return {
     entries: entries.map(({ item, reason, reasonText, occurrenceId, endsAt }) => {
       if (reasonText === null) throw new Error(`For you now's rules gave ${item.id} no reason words.`);
       return { itemId: item.id, reason, reasonText, occurrenceId, endsAt };
     }),
-    moreInInbox,
     quiet,
     meetingPrepLeadMs,
   };

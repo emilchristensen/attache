@@ -60,10 +60,6 @@
     content: none;
     position: static;
   }
-  .page .for-you-now .inbox-row-actions,
-  .page .for-you-now .inbox-row-actions button {
-    min-height: 44px;
-  }
   /* A checkbox is tapped on its whole line: its label is part of the target. */
   .check {
     min-height: 44px;
