@@ -1,8 +1,17 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { DEFAULT_LEAD_TIME_MINUTES, LEAD_TIME_MAX_MINUTES, LEAD_TIME_MIN_MINUTES, MINUTE_MS, type EffectiveLeadTime, type ForYouNowSettings } from "@attache/contracts";
-import { del, put, type ApiError } from "../api.ts";
+import {
+  DEFAULT_LEAD_TIME_MINUTES,
+  LEAD_TIME_MAX_MINUTES,
+  LEAD_TIME_MIN_MINUTES,
+  MINUTE_MS,
+  type ClearedInteractionHistory,
+  type EffectiveLeadTime,
+  type ForYouNowSettings,
+} from "@attache/contracts";
+import { del, put } from "../api.ts";
 import { useResource } from "../live.ts";
 import { FieldError, fieldProps, focusField } from "../components/FieldError.tsx";
+import { SwitchRow } from "../components/SwitchRow.tsx";
 import { Tag } from "../components/Tag.tsx";
 import { ErrorState, Link, Loading, useAction } from "../components/ui.tsx";
 import { settingsHref } from "../routes.ts";
@@ -76,24 +85,118 @@ function LeadTime({ lead, onChanged }: { lead: EffectiveLeadTime; onChanged: (s:
   );
 }
 
-/** Settings' For you now part, in Schedules and notifications. Its routes answer only while Adaptive For you now is on. */
-export function ForYouNowSettingsPart() {
-  const settings = useResource<ForYouNowSettings>("/for-you-now/settings", ["for-you-now.changed", "config.changed"]);
-  const off = (settings.error as ApiError | null)?.code === "feature_disabled";
+/** Clear history's confirmation, in place: what goes and what stays, with Clear history and Cancel (or Escape). */
+function ClearHistoryConfirm({ clear, onCancel, busy }: { clear: () => void; onCancel: () => void; busy: boolean }) {
+  const first = useRef<HTMLButtonElement>(null);
+  useEffect(() => first.current?.focus(), []);
+  return (
+    <div
+      className="state error small"
+      role="alertdialog"
+      aria-labelledby="clear-history-title"
+      aria-describedby="clear-history-desc"
+      data-clear-history-confirm
+      onKeyDown={(e) => {
+        if (e.key === "Escape") onCancel();
+      }}
+    >
+      <strong id="clear-history-title">Clear this Machine’s history?</strong>
+      <span id="clear-history-desc">Attache deletes what it recorded here about the Heads-ups you saw, opened and decided on. Your meeting prep lead time stays as it is.</span>
+      <div className="row">
+        <button ref={first} className="danger" disabled={busy} onClick={clear}>
+          Clear history
+        </button>
+        <button className="ghost" onClick={onCancel}>
+          Cancel
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The Learn my timing switch and Clear history, both for this Machine only: what Attache notes about how the owner
+ * uses For you now, and the way to delete it.
+ */
+function LearnMyTiming({ learning, onChanged, reload }: { learning: boolean; onChanged: (s: ForYouNowSettings) => void; reload: () => void }) {
+  const { busy, run } = useAction();
+  const [confirming, setConfirming] = useState(false);
+  const clearButton = useRef<HTMLButtonElement>(null);
+  const toggle = (on: boolean) =>
+    void run("learning", () => put<ForYouNowSettings>("/for-you-now/learning", { on }).then(onChanged), on ? "Attache learns your timing on this Machine" : "Attache records nothing on this Machine");
+  const closeConfirm = () => {
+    setConfirming(false);
+    // Back to the button that opened it, once it is drawn again.
+    requestAnimationFrame(() => clearButton.current?.focus());
+  };
+  const clear = () =>
+    void run(
+      "clear",
+      () =>
+        del<ClearedInteractionHistory>("/for-you-now/interactions").then(() => {
+          closeConfirm();
+          reload();
+        }),
+      "History cleared on this Machine",
+    );
+  return (
+    <>
+      <SwitchRow
+        id="for-you-now-learning"
+        label="Learn my timing"
+        description={
+          learning
+            ? "Keeps a private record, on this Machine only, of the Heads-ups you see, open and act on, so Attache can offer a meeting prep lead time that fits you. Records older than 90 days are deleted."
+            : "Records nothing on this Machine. Your meeting prep lead time stays as it is."
+        }
+        checked={learning}
+        disabled={busy !== null}
+        onChange={toggle}
+        data={{ "data-learn-my-timing": "" }}
+      />
+      {confirming ? (
+        <ClearHistoryConfirm clear={clear} onCancel={closeConfirm} busy={busy !== null} />
+      ) : (
+        <div className="row">
+          <button ref={clearButton} disabled={busy !== null} onClick={() => setConfirming(true)}>
+            Clear history
+          </button>
+          <span className="small muted">Deletes what this Machine recorded. Your lead time stays.</span>
+        </div>
+      )}
+    </>
+  );
+}
+
+/**
+ * Settings' For you now part, in Schedules and notifications: the meeting prep lead time first, then the Learn my
+ * timing switch and Clear history. Its routes answer only while Adaptive For you now is on, so while it is off the part
+ * asks nothing and says where to turn it on.
+ */
+export function ForYouNowSettingsPart({ adaptiveOn }: { adaptiveOn: boolean }) {
+  const settings = useResource<ForYouNowSettings>(adaptiveOn ? "/for-you-now/settings" : null, ["for-you-now.changed", "config.changed"]);
   return (
     <section className="card stack" aria-labelledby="for-you-now-settings-title" data-for-you-now-settings>
       <h3 id="for-you-now-settings-title">For you now</h3>
-      {settings.loading && !settings.data && !settings.error && <Loading lines={2} />}
-      {off ? (
+      {adaptiveOn ? (
+        <>
+          <p className="small muted">When meeting prep reaches For you now on Home, and what Attache notes about how you use it.</p>
+          {settings.loading && !settings.data && !settings.error && <Loading lines={2} />}
+          <ErrorState error={settings.error} retry={settings.reload} />
+          {settings.data && (
+            <>
+              <LeadTime lead={settings.data.leadTime} onChanged={settings.setData} />
+              <LearnMyTiming learning={settings.data.learning} onChanged={settings.setData} reload={settings.reload} />
+            </>
+          )}
+        </>
+      ) : (
         <p className="small muted">
           Adaptive For you now is off, so meeting prep comes {DEFAULT_LEAD_TIME_MINUTES} minutes before a meeting. <Link to={settingsHref("features")} className="lead-time-turn-on">
             Turn it on in Features
           </Link>
         </p>
-      ) : (
-        <ErrorState error={settings.error} retry={settings.reload} />
       )}
-      {settings.data && !off && <LeadTime lead={settings.data.leadTime} onChanged={settings.setData} />}
     </section>
   );
 }

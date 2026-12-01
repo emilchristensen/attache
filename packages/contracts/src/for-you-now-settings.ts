@@ -1,7 +1,7 @@
 /**
- * What Settings' For you now part reads and sends: the meeting prep lead time with where it comes from, and this
- * Machine's switch for learning it. The lead time is a Preference (ADR 0005): it replicates with the Brain and follows
- * the owner to every Machine; no Preference means the default.
+ * What Settings' For you now part reads and sends: the meeting prep lead time with where it comes from, this
+ * Machine's Learn my timing switch, and Clear history. The lead time is a Preference (ADR 0005): it replicates with
+ * the Brain and follows the owner to every Machine; no Preference means the default.
  */
 import { z } from "zod";
 import { DEFAULT_MEETING_PREP_LEAD_MS } from "./for-you-now.ts";
@@ -41,3 +41,12 @@ export type ForYouNowSettings = z.infer<typeof ForYouNowSettings>;
 /** `PUT /for-you-now/lead-time`: the lead time the owner sets by hand. */
 export const SetLeadTimeRequest = z.object({ minutes: LeadTimeMinutes });
 export type SetLeadTimeRequest = z.infer<typeof SetLeadTimeRequest>;
+
+/** `PUT /for-you-now/learning`: switch Learn my timing on this Machine. */
+export const ForYouNowLearningInput = z.object({ on: z.boolean() });
+export type ForYouNowLearningInput = z.infer<typeof ForYouNowLearningInput>;
+
+/** What `DELETE /for-you-now/interactions` answers: how many events Clear history removed. */
+export interface ClearedInteractionHistory {
+  removed: number;
+}

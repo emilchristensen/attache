@@ -218,6 +218,15 @@ _Avoid_: Drafts page
 Something Attache brings forward before the owner knows they need it, shown as the reason an Inbox item appears in For you now.
 A Heads-up is a view of that Inbox item, never a second decision.
 
+**Heads-up occurrence**:
+One Heads-up for one Inbox item over one timely window, such as the prep for one meeting, however often For you now is worked out.
+Its id is a hash of the item's key, the reason and the instant the reason is about (the meeting's start for meeting prep), so every Machine gives the same occurrence the same id.
+
+**Interaction history**:
+This Machine's record of what the owner did with each Heads-up occurrence: shown, how long it was visible, opened, started, snoozed, done, dismissed, or passed with no decision (expired).
+It stays in the service database of the Machine where it happened, is never written to the Brain, indexed, replicated or sent to a model, and is deleted after 90 days.
+The Learn my timing switch turns recording off on this Machine, and Clear history deletes it.
+
 **Meeting prep**:
 An Inbox item for a meeting with other people, open from 24 hours before it starts until its scheduled end, carrying the meeting's start, end, call and attendees.
 From the meeting prep lead time before the start until the meeting ends, prep the owner has not opened shows in For you now, and it remains in the Inbox throughout.

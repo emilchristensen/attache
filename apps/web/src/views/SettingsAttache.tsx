@@ -7,9 +7,9 @@ import { FeatureList, type Caps } from "./FeatureList.tsx";
 import { ForYouNowSettingsPart } from "./ForYouNowSettings.tsx";
 import { SettingsSection } from "./SettingsSection.tsx";
 
-/** GET /config, as Schedules and Identity read it. */
+/** GET /config, as Schedules and Identity read it, with the switches in force. */
 function useConfig() {
-  return useResource<{ config: Config }>("/config", ["config.changed"]);
+  return useResource<{ config: Config; features: Record<string, boolean> }>("/config", ["config.changed"]);
 }
 
 export function FeaturesSection() {
@@ -62,7 +62,7 @@ export function SchedulesSection() {
       {cfg.loading && !cfg.data && <Loading lines={2} />}
       <ErrorState error={cfg.error} retry={cfg.reload} />
       {cfg.data && <SchedulesForm config={cfg.data.config} onSaved={cfg.reload} />}
-      <ForYouNowSettingsPart />
+      {cfg.data && <ForYouNowSettingsPart adaptiveOn={cfg.data.features["adaptive-for-you-now"] === true} />}
     </SettingsSection>
   );
 }

@@ -7,6 +7,8 @@ import { holdEntries } from "../for-you-now-hold.ts";
 import { forYouNowToDraw, type DrawnEntry, type DrawnForYouNow } from "../for-you-now-answer.ts";
 import { useForYouNowAnswer } from "../for-you-now-route.ts";
 import { useHold } from "../hold.ts";
+import { useHeadsUpRecording } from "../heads-up-recording.ts";
+import type { RecordedEntry } from "../heads-up-recorder.ts";
 import { DecidedRow, InboxRow, type RowDecision } from "./InboxRow.tsx";
 import { orderMark } from "../live.ts";
 import { useBriefings } from "./briefings.ts";
@@ -62,6 +64,9 @@ function PicksNote({ staleAt, picksShown, timeZone, retry }: { staleAt: number |
 
 type Shown = { entry: DrawnEntry; decided: null } | { entry: null; decided: Decided };
 
+/** An entry as the interaction history knows it. */
+const recordedEntry = ({ occurrenceId, item, reason, endsAt }: DrawnEntry): RecordedEntry => ({ occurrenceId, itemKey: item.key, reason, endsAt });
+
 /**
  * The entries with each decided line in its place: over its entry while the list still holds the item (an answer
  * not yet back, or the list held under the pointer), else back where it was decided. An undone entry the shown list
@@ -96,7 +101,8 @@ function withDecided(entries: readonly DrawnEntry[], decided: readonly Decided[]
  * works the list out (`GET /for-you-now`) and the Dashboard draws its answer; off, or when the answer fails or does not
  * validate, the Dashboard works it out itself by the same rules (`forYouNowToDraw`). Worked out again on Home's clock,
  * when the page becomes visible and when the Inbox changes; nothing moves or leaves while the pointer or focus is
- * inside it. `onShown` hears which items it shows, so their Inbox rows carry "Suggested now".
+ * inside it. `onShown` hears which items it shows, so their Inbox rows carry "Suggested now". With Adaptive For you
+ * now on, it tells the service which entries it showed, for how long, and which opened (`useHeadsUpRecording`).
  */
 export function ForYouNow({ attentionOn, adaptiveOn, draftsOn, clock, onShown }: { attentionOn: boolean; adaptiveOn: boolean; draftsOn: boolean; clock: HeadsUpClock; onShown: (ids: readonly string[]) => void }) {
   const headingId = useId();
@@ -117,6 +123,14 @@ export function ForYouNow({ attentionOn, adaptiveOn, draftsOn, clock, onShown }:
   }, [decided, decidedAll, held, askedAt]);
   const rows = useMemo(() => withDecided(shown.entries, decided, live.entries), [shown.entries, decided, live.entries]);
   useEffect(() => onShown(rows.flatMap((r) => (r.entry ? [r.entry.item.id] : []))), [rows, onShown]);
+  // With Adaptive For you now on, what the owner sees and opens goes to this Machine's interaction history.
+  const recorded = useMemo(() => rows.flatMap((r) => (r.entry ? [recordedEntry(r.entry)] : [])), [rows]);
+  const recording = useHeadsUpRecording(attentionOn && adaptiveOn, recorded);
+  const toggle = (entry: DrawnEntry) => {
+    const opening = openId !== entry.item.id;
+    setOpenId(opening ? entry.item.id : null);
+    if (opening) recording.opened(recordedEntry(entry));
+  };
 
   const onDecided = useCallback(
     (item: AttentionItemView, decision: RowDecision, until: string | null) => {
@@ -173,12 +187,12 @@ export function ForYouNow({ attentionOn, adaptiveOn, draftsOn, clock, onShown }:
         </p>
       ) : listed ? (
         <>
-          <ul className="inbox-rows for-you-now-rows">
+          <ul className="inbox-rows for-you-now-rows" ref={recording.listRef}>
             {rows.map((row) =>
               row.decided ? (
                 <DecidedRow key={row.decided.item.id} item={row.decided.item} decision={row.decided.decision} until={row.decided.until} onUndo={() => undo(row.decided.item)} busy={actions.busy} clock={clock} />
               ) : (
-                <InboxRow key={row.entry.item.id} item={row.entry.item} open={openId === row.entry.item.id} onToggle={() => setOpenId(openId === row.entry.item.id ? null : row.entry.item.id)} actions={actions} draftsOn={draftsOn} clock={clock} reason={row.entry.reasonText ?? undefined} />
+                <InboxRow key={row.entry.item.id} item={row.entry.item} open={openId === row.entry.item.id} onToggle={() => toggle(row.entry)} actions={actions} draftsOn={draftsOn} clock={clock} reason={row.entry.reasonText ?? undefined} />
               ),
             )}
           </ul>

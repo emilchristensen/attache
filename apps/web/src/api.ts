@@ -13,7 +13,7 @@ export class ApiError extends Error {
 }
 
 /** Thin client for the versioned service API. The session is an HttpOnly cookie set at pairing. */
-export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string>; signal?: AbortSignal } = {}): Promise<T> {
+export async function api<T = unknown>(path: string, init: { method?: string; body?: unknown; raw?: BodyInit; headers?: Record<string, string>; signal?: AbortSignal; keepalive?: boolean } = {}): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`${API_PREFIX}${path}`, {
@@ -26,6 +26,8 @@ export async function api<T = unknown>(path: string, init: { method?: string; bo
       },
       ...(init.body !== undefined ? { body: JSON.stringify(init.body) } : init.raw !== undefined ? { body: init.raw } : {}),
       ...(init.signal ? { signal: init.signal } : {}),
+      // Outlives the page, for what is sent as it hides or unloads; a beacon cannot carry the client header.
+      ...(init.keepalive ? { keepalive: true } : {}),
     });
   } catch (e) {
     if ((e as Error).name === "AbortError") throw e;

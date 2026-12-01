@@ -262,6 +262,28 @@ export const MIGRATIONS: readonly string[] = [
   `
   alter table replication add column paused_notified_format integer;
   `,
+  // Spec #112: this Machine's interaction history with Heads-up occurrences, and its Learn my timing switch. Local
+  // state, never part of the Brain: never indexed, never replicated, never sent to a model. `about` and `in_for_you_now`
+  // are kept with decisions, so learning needs no recomputation; `ends_at` with `shown`, so housekeeping can tell an
+  // occurrence that passed.
+  `
+  create table heads_up_interactions (
+    id integer primary key,
+    occurrence_id text not null,
+    item_key text not null,
+    reason text not null,
+    event text not null,
+    at text not null,
+    visible_ms integer,
+    about text,
+    ends_at text,
+    in_for_you_now integer
+  );
+  create index heads_up_interactions_at on heads_up_interactions(at);
+  create index heads_up_interactions_occurrence on heads_up_interactions(occurrence_id);
+  create index heads_up_interactions_item on heads_up_interactions(item_key, event);
+  create table for_you_now_machine (id integer primary key check (id = 1), learning integer not null, updated_at text not null);
+  `,
 ];
 
 const fitsInNumber = (v: number | bigint): number | bigint => (typeof v === "bigint" && v <= BigInt(Number.MAX_SAFE_INTEGER) && v >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(v) : v);
