@@ -8,6 +8,7 @@ import { openRunFolder, pidNamespace, STALE_RUN_MS } from "../test-run-folder.mj
 /** What a test or test service does: make its own folder in the system's temporary folder. */
 const MAKE_TEMP_FOLDER = `const { mkdtempSync } = require("node:fs"); const { join } = require("node:path"); process.stdout.write(mkdtempSync(join(require("node:os").tmpdir(), "attache-it-state æøå-")));`;
 
+/** The id of a process that has ended. Starting Node can take seconds under load, so a test starts it once. */
 const exitedPid = () => spawnSync(process.execPath, ["-e", ""]).pid!;
 /** A run folder's name as a run with this process id makes it, in this run's process namespace or in `namespace`. */
 const runFolder = (pid: number, suffix: string, namespace = pidNamespace()) => `attache-run-${pid}${namespace ? `.${namespace}` : ""}-${suffix}`;
@@ -43,9 +44,10 @@ describe("a test run's temporary folder", () => {
   it("keeps the folder of a run in another process namespace (another sandbox), whose process it cannot see, until it is stale", () => {
     const base = mkdtempSync(join(tmpdir(), "run-folder-base-"));
     // A process id this run cannot see running: in another namespace it may well be.
-    const elsewhere = runFolder(exitedPid(), "j1k2l3", "1");
-    const abandoned = runFolder(exitedPid(), "m4n5o6", "1");
-    const older = `attache-run-${exitedPid()}-p7q8r9`;
+    const ended = exitedPid();
+    const elsewhere = runFolder(ended, "j1k2l3", "1");
+    const abandoned = runFolder(ended, "m4n5o6", "1");
+    const older = `attache-run-${ended}-p7q8r9`;
     for (const name of [elsewhere, abandoned, older]) mkdirSync(join(base, name, "logs"), { recursive: true });
     const stale = (Date.now() - STALE_RUN_MS - 60_000) / 1000;
     utimesSync(join(base, abandoned), stale, stale);
