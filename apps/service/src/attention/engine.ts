@@ -24,7 +24,8 @@ export interface AppliedSource {
   previousCoverage: Coverage | null;
   /**
    * Keys of items whose observation a Noise rule kept out of this refresh: the source still reports them. An item
-   * closed as Not for me among them stays as it is, so the Hidden view keeps it, with its Undo, while its rule lasts.
+   * closed as Not for me among them stays as it is, so the Hidden view keeps it, with its Undo, while its rule lasts;
+   * one the owner reopened stays open until they decide it again.
    */
   keptOut?: readonly string[];
 }
@@ -211,7 +212,7 @@ function reworded(prev: InboxItemPart, c: CandidateWithSource): boolean {
  * - Same key, same fingerprint → no change (dismissed stays dismissed; no repeat alert).
  * - Same key, new fingerprint → updated; a dismissed/done item reopens because its evidence changed.
  * - Key absent → resolved only when this source was fully covered now AND on its previous run, unless a Noise rule
- *   kept its observation out and the owner closed it as Not for me.
+ *   kept its observation out and the owner closed it as Not for me or reopened it.
  */
 export function applyCandidates(
   db: Db,
@@ -265,7 +266,7 @@ export function applyCandidates(
       for (const r of existing) {
         if (seen.has(r.item_key) || r.state === "resolved") continue;
         const rec = recordOfRow(r);
-        if (keptOut.has(r.item_key) && rec.decision?.decision === "not_for_me") continue;
+        if (keptOut.has(r.item_key) && staysWhileKeptOut(rec.decision)) continue;
         storeRecord(db, { ...rec, item: { ...rec.item, resolvedAt: now, updatedAt: now, machine } }, now);
         out.resolved.push(r.item_key);
         out.touched.push(r.item_key);
@@ -273,6 +274,15 @@ export function applyCandidates(
     }
   });
   return out;
+}
+
+/**
+ * Whether an item whose observation a Noise rule keeps out stays as it is rather than resolving: one closed as Not for
+ * me keeps its Undo in the Hidden view, and one the owner reopened (Undo of Not for me, or Reopen) waits for the owner
+ * to decide it again, though another rule still keeps its observation out.
+ */
+function staysWhileKeptOut(decision: InboxDecisionPart | null): boolean {
+  return decision?.decision === "not_for_me" || decision?.decision === "reopen";
 }
 
 /** What a decision may carry beyond its kind: Snooze's time, Not for me's rule. */

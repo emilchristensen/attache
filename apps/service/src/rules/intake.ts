@@ -12,7 +12,7 @@ export interface Screened {
    * id on the item the connector raised, or raises a Followed item (`signal_match`) when the connector raised none.
    */
   kept: Observation[];
-  /** The item keys of the observations Noise rules kept out that the connector raised an item for. */
+  /** The item keys of the observations Noise rules kept out: the connector's item, or the Followed item it would be. */
   keptOut: string[];
   /** Every rule match, for the Audit: what Noise rules kept out and what Signal rules brought forward. */
   matched: Caught[];
@@ -37,12 +37,16 @@ export function screenObservations(connection: { id: string; kind: string }, obs
       const v = matchObservation({ source, observation: o }, rules);
       if (v.verdict === "none") return { ...out, kept: [...out.kept, o] };
       const matched = [...out.matched, { connectionId: connection.id, kind: o.kind, externalId: o.externalId, ruleId: v.rule.id, source, from: fromOf(source, o), subject: o.title, url: o.url ?? null, occurredAt: o.occurredAt ?? null }];
-      if (v.verdict === "noise") return { ...out, matched, keptOut: o.attention ? [...out.keptOut, o.attention.key] : out.keptOut };
+      // An observation the connector raised nothing for may still have a Followed item from before the rule.
+      if (v.verdict === "noise") return { ...out, matched, keptOut: [...out.keptOut, o.attention?.key ?? followedKey(source, o)] };
       return { ...out, matched, kept: [...out.kept, followed(source, o, v.rule)] };
     },
     { kept: [], keptOut: [], matched: [] },
   );
 }
+
+/** The item key of the Followed item a Signal rule raises for an observation the connector raised nothing for. */
+const followedKey = (source: RuleSource, o: Observation): string => `signal:${source}:${o.kind}:${o.externalId}`;
 
 /** A kept observation a Signal rule matched: its item gains the rule's id, or it raises a Followed item of its own. */
 function followed(source: RuleSource, o: Observation, rule: Rule): Observation {
@@ -52,7 +56,7 @@ function followed(source: RuleSource, o: Observation, rule: Rule): Observation {
   return {
     ...o,
     attention: {
-      key: `signal:${source}:${o.kind}:${o.externalId}`,
+      key: followedKey(source, o),
       kind: "signal_match",
       title: o.title,
       summary: from ? `From ${from}` : "",

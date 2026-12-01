@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import type { AttentionItemView, BriefingView, RulesAuditView } from "@attache/contracts";
+import type { AttentionItemView, BriefingView, NotForMeAnswer, RulesAuditView } from "@attache/contracts";
 import { startTestService, type TestService } from "./harness.ts";
 import { gmailIntake } from "./gmail-intake.ts";
 import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-server.ts";
@@ -148,5 +148,58 @@ describe("The Daily Briefing and Signal rules", () => {
     expect(asked?.user).toContain("Gmail: release notes from bolia.example");
     expect(asked?.user).toContain("Gmail: mail from Ida at the agency");
     expect(asked?.user).not.toContain("is noise");
+  });
+});
+
+describe("Not for me where Signal rules apply", () => {
+  const notForMe = (item: AttentionItemView, scope: string) => svc.post<NotForMeAnswer>(`/attention/${item.id}/decision`, { decision: "not_for_me", scope });
+  const undo = (item: AttentionItemView) => svc.post<AttentionItemView>(`/attention/${item.id}/decision`, { decision: "reopen" });
+  const hidden = async () => (await svc.get("/attention?state=dismissed,snoozed")).items as AttentionItemView[];
+
+  it("closes only the other items the new rule makes noise, never one a narrower Signal rule keeps", async () => {
+    const lea = rule({ words: "Gmail: mail from Lea at the partner", kind: "signal", source: "gmail", conditions: [{ field: "sender", op: "is", value: "lea@partner.example" }] });
+    gmail.addThread("nfm1", "Lea <lea@partner.example>", "Partner roadmap");
+    gmail.addThread("nfm2", "Partner News <news@partner.example>", "Partner newsletter");
+    gmail.addThread("nfm3", "Partner Offers <offers@partner.example>", "Partner offers");
+    await gmail.refresh();
+    const roadmap = (await itemTitled("Partner roadmap"))!;
+    expect(roadmap).toMatchObject({ signalRule: lea.id });
+
+    const answer = await notForMe((await itemTitled("Partner newsletter"))!, "sender_domain");
+
+    expect(answer.closed).toEqual([(await svc.get<{ items: AttentionItemView[] }>("/attention?state=dismissed")).items.find((i) => i.title.includes("Partner offers"))!.id]);
+    expect(await itemTitled("Partner roadmap")).toMatchObject({ id: roadmap.id, state: "open" });
+  });
+
+  it("a Followed item closed as Not for me stays in Hidden with its Undo after the next Source refresh", async () => {
+    rule({ words: "Gmail: anything from digest.example", kind: "signal", source: "gmail", conditions: [{ field: "sender_domain", op: "ends_with", value: "digest.example" }] });
+    addQuietThread("nfm4", "Digest <weekly@digest.example>", "Weekly digest 48");
+    await gmail.refresh();
+    const followed = (await itemTitled("Weekly digest 48"))!;
+    expect(followed).toMatchObject({ kind: "signal_match" });
+
+    const answer = await notForMe(followed, "thread");
+    await gmail.refresh();
+
+    expect((await hidden()).find((i) => i.id === followed.id)).toMatchObject({ state: "dismissed", notForMeRule: { id: answer.rule.id } });
+    expect(await undo(followed)).toMatchObject({ id: followed.id, state: "open", notForMeRule: null });
+  });
+
+  it("an item Undo reopens stays open while another Noise rule keeps its observation out, until the owner decides it again", async () => {
+    gmail.addThread("nfm5", "Sam <sam@noisy.example>", "Sam's first note");
+    gmail.addThread("nfm6", "Sam <sam@noisy.example>", "Sam's second note");
+    await gmail.refresh();
+    const first = (await itemTitled("Sam's first note"))!;
+    await notForMe(first, "thread");
+    // A wider rule made after the first decision: it closes the other open item and keeps both observations out.
+    await notForMe((await itemTitled("Sam's second note"))!, "sender");
+
+    await undo(first);
+    await gmail.refresh();
+
+    expect(await itemTitled("Sam's first note")).toMatchObject({ id: first.id, state: "open" });
+    await svc.post(`/attention/${first.id}/decision`, { decision: "dismiss" });
+    await gmail.refresh();
+    expect((await svc.get("/attention?state=resolved")).items.find((i: AttentionItemView) => i.id === first.id)).toBeDefined();
   });
 });

@@ -4,6 +4,7 @@ import type { Inbox } from "../attention/inbox.ts";
 import type { Logger } from "../core/log.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { matchFacts } from "./matcher.ts";
+import type { RuleFacts } from "./observation-facts.ts";
 import { readRuleNote, writeRuleNote } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
 
@@ -72,11 +73,21 @@ export class NotForMe {
     this.d.rules.reload();
     const rule = { id: note.id, relPath: note.relPath, rule: chosen.rule };
     this.d.inbox.decide(id, "not_for_me", actor, { rule });
-    const others = this.d.inbox
-      .openRecords()
-      .filter((r) => r.id !== id && r.item.sourceKind === source && matchFacts(source, r.item.facts ?? {}, [{ id: note.id, kind: "noise", source, conditions: chosen.conditions }]).verdict === "noise");
+    const others = this.d.inbox.openRecords().filter((r) => r.id !== id && this.keptOutBy(note.id, source, r.item));
     for (const r of others) this.d.inbox.decide(r.id, "not_for_me", actor, { rule });
     return { item: this.d.item(id)!, rule: { ...rule, title: chosen.title }, closed: others.map((r) => r.id) };
+  }
+
+  /**
+   * Whether the rule set, with the new rule in it, makes an item noise and the new rule is among those that match it:
+   * an item a narrower Signal rule keeps stays open, as intake would keep its observation.
+   */
+  private keptOutBy(ruleId: string, source: RuleSource, item: { sourceKind: string; facts?: RuleFacts | null }): boolean {
+    if (item.sourceKind !== source) return false;
+    const facts = item.facts ?? {};
+    const rules = this.d.rules.rules();
+    const mine = rules.filter((r) => r.id === ruleId);
+    return mine.length > 0 && matchFacts(source, facts, mine).verdict === "noise" && matchFacts(source, facts, rules).verdict === "noise";
   }
 
   /**
