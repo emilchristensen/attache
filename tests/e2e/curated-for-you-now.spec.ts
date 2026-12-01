@@ -78,6 +78,22 @@ test("meeting prep appears at 15 minutes, stays in the Inbox, and Open prep remo
   await expect(itemRow(page, "Pilot handover")).toContainText("In progress");
 });
 
+test("a focused Start working that turns into Continue takes the focus with it, so the list lets go of the entry", async () => {
+  const page = await journeys.open("/");
+  await setCalendar(page, [{ id: "retro", summary: "Retro sync", start: 10, end: 40 }]);
+  await page.reload();
+  await page.mouse.move(2, 2);
+  const entry = forYou(page).locator("[data-inbox-row]").filter({ hasText: "Retro sync" });
+  await expect(entry).toContainText("prep not read");
+  // The keyboard is on Start working when the item starts elsewhere: the button gives way to Continue and the focus
+  // goes with it, though no blur reaches the list.
+  await rowAction(entry, "Start working").focus();
+  const id = await entry.getAttribute("data-item-id");
+  await api(page, "POST", `/attention/${id}/decision`, { decision: "start" });
+  await expect(itemRow(page, "Retro sync")).toContainText("In progress");
+  await expect(entry).toHaveCount(0);
+});
+
 test("Done from an entry leaves one line with Undo in its place; the list holds while focus is inside it", async () => {
   const page = await journeys.open("/");
   await setCalendar(page, [{ id: "crit", summary: "Design crit", start: 10, end: 40 }]);
