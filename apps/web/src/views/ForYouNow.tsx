@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { clockTime, curateForYouNow, type AttentionItemView, type ForYouNowEntry, type ForYouNowResult } from "@attache/contracts";
+import { clockTime, type AttentionItemView } from "@attache/contracts";
 import { staleReadAt, staleReadText } from "../briefing-area.ts";
 import { useSignals } from "../nav-signals.ts";
 import type { HeadsUpClock } from "../heads-up-clock.ts";
 import { holdEntries } from "../for-you-now-hold.ts";
+import { forYouNowToDraw, type DrawnEntry, type DrawnForYouNow } from "../for-you-now-answer.ts";
+import { useForYouNowAnswer } from "../for-you-now-route.ts";
 import { useHold } from "../hold.ts";
 import { DecidedRow, InboxRow, type RowDecision } from "./InboxRow.tsx";
 import { orderMark } from "../live.ts";
@@ -21,7 +23,7 @@ interface Decided {
   /** Its place in the list when it was decided. */
   at: number;
   /** The entry as it showed when it was decided, null if it was not listed. */
-  entry: ForYouNowEntry | null;
+  entry: DrawnEntry | null;
   /** When Undo succeeded, as an `orderMark()`; null until then. */
   undoneAt: number | null;
 }
@@ -36,7 +38,7 @@ const undoneStands = (d: Decided, held: boolean, askedAt: number | null) => d.un
  * The list as shown: while the pointer or focus is inside it, the entries and order it showed when the hold began,
  * each with its item's current data (`holdEntries`).
  */
-function useHeldResult(live: ForYouNowResult, items: readonly AttentionItemView[], held: boolean): ForYouNowResult {
+function useHeldResult(live: DrawnForYouNow, items: readonly AttentionItemView[], held: boolean): DrawnForYouNow {
   const frozen = useRef(live);
   if (!held) frozen.current = live;
   const start = frozen.current;
@@ -58,7 +60,7 @@ function PicksNote({ staleAt, picksShown, timeZone, retry }: { staleAt: number |
   );
 }
 
-type Shown = { entry: ForYouNowEntry; decided: null } | { entry: null; decided: Decided };
+type Shown = { entry: DrawnEntry; decided: null } | { entry: null; decided: Decided };
 
 /**
  * The entries with each decided line in its place: over its entry while the list still holds the item (an answer
@@ -66,7 +68,7 @@ type Shown = { entry: ForYouNowEntry; decided: null } | { entry: null; decided: 
  * lacks (it was read again without the item before the hold began) comes back where it was decided, as the live list
  * has it now or else as it showed.
  */
-function withDecided(entries: readonly ForYouNowEntry[], decided: readonly Decided[], live: readonly ForYouNowEntry[]): Shown[] {
+function withDecided(entries: readonly DrawnEntry[], decided: readonly Decided[], live: readonly DrawnEntry[]): Shown[] {
   const lines = new Map(decided.filter((d) => d.undoneAt === null).map((d) => [d.item.id, d]));
   const rows = entries.map((entry): Shown => {
     const line = lines.get(entry.item.id);
@@ -90,18 +92,21 @@ function withDecided(entries: readonly ForYouNowEntry[], decided: readonly Decid
 
 /**
  * For you now: the short list of Inbox items to act on now, each with its reason (`curateForYouNow` in the shared contracts), as Inbox rows in
- * their narrow form with Start working, Snooze and Done, opening in place. Worked out again on Home's clock, when the
- * page becomes visible and when the Inbox changes; nothing moves or leaves while the pointer or focus is inside it.
- * `onShown` hears which items it shows, so their Inbox rows carry "Suggested now".
+ * their narrow form with Start working, Snooze and Done, opening in place. With Adaptive For you now on, the service
+ * works the list out (`GET /for-you-now`) and the Dashboard draws its answer; off, or when the answer fails or does not
+ * validate, the Dashboard works it out itself by the same rules (`forYouNowToDraw`). Worked out again on Home's clock,
+ * when the page becomes visible and when the Inbox changes; nothing moves or leaves while the pointer or focus is
+ * inside it. `onShown` hears which items it shows, so their Inbox rows carry "Suggested now".
  */
-export function ForYouNow({ attentionOn, draftsOn, clock, onShown }: { attentionOn: boolean; draftsOn: boolean; clock: HeadsUpClock; onShown: (ids: readonly string[]) => void }) {
+export function ForYouNow({ attentionOn, adaptiveOn, draftsOn, clock, onShown }: { attentionOn: boolean; adaptiveOn: boolean; draftsOn: boolean; clock: HeadsUpClock; onShown: (ids: readonly string[]) => void }) {
   const headingId = useId();
   const openInbox = useSignals().openInbox;
   const briefings = useBriefings(attentionOn);
   const [openId, setOpenId] = useState<string | null>(null);
   const [decidedAll, setDecided] = useState<readonly Decided[]>([]);
   const items = useMemo(() => openInbox.data?.items ?? [], [openInbox.data]);
-  const live = useMemo(() => curateForYouNow({ items, briefing: briefings.data?.daily ?? null, now: clock.now, timeZone: clock.timeZone }), [items, briefings.data, clock.now, clock.timeZone]);
+  const answer = useForYouNowAnswer({ enabled: attentionOn && adaptiveOn, timeZone: clock.timeZone, now: clock.now, inboxAnsweredAt: openInbox.answeredAt, briefingAnsweredAt: briefings.answeredAt });
+  const live = useMemo(() => forYouNowToDraw({ answer, items, briefing: briefings.data?.daily ?? null, now: clock.now, timeZone: clock.timeZone }), [answer, items, briefings.data, clock.now, clock.timeZone]);
   const { held, holdProps } = useHold("data-item-key");
   const shown = useHeldResult(live, items, held);
   const askedAt = openInbox.askedAt;

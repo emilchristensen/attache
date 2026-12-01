@@ -75,6 +75,17 @@ export const FEATURES: FeatureDefinition[] = [
     jobKinds: ["source-refresh", "briefing"],
   },
   {
+    id: "adaptive-for-you-now",
+    label: "Adaptive For you now",
+    description: "The service works out For you now, so a new kind of Heads-up reaches every Dashboard without an update. Off, each Dashboard works it out itself by the same rules.",
+    core: false,
+    defaultEnabled: false,
+    requiresFeatures: ["attention"],
+    connections: [],
+    schedules: [],
+    jobKinds: [],
+  },
+  {
     id: "drafts",
     label: "Drafts and approvals",
     description: "Prepare replies and review comments with their context. Nothing is sent until you approve that exact version.",

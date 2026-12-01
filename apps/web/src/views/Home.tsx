@@ -33,7 +33,7 @@ export function Home() {
   const order = homeAreaOrder(usePhoneWindow());
   const areas: Record<HomeArea, ReactNode> = {
     "your-day": cfg.data && <YourDay clock={clock} enabled={attentionOn} />,
-    "for-you-now": cfg.data && <ForYouNow attentionOn={attentionOn} draftsOn={f.drafts ?? false} clock={clock} onShown={onShown} />,
+    "for-you-now": cfg.data && <ForYouNow attentionOn={attentionOn} adaptiveOn={f["adaptive-for-you-now"] ?? false} draftsOn={f.drafts ?? false} clock={clock} onShown={onShown} />,
     inbox: <Inbox attentionOn={cfg.data ? attentionOn : null} draftsOn={f.drafts ?? false} connections={connections.status} suggested={suggested} clock={clock} after={f.capture && <RecentlyAdded />} />,
   };
   return (
