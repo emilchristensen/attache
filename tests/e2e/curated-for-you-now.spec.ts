@@ -1,6 +1,7 @@
 /**
- * For you now as the curated list (spec #82): meeting prep with its reason and Suggested now on its Inbox row, Open
- * prep taking it off, Done with Undo and the hold while focus is inside, a failed Inbox with Retry, and the Daily
+ * For you now as the Priority view's top section (spec #82, #158): meeting prep with its reason, listed once and not
+ * again in Everything else, Open prep moving it there, the plain lists of the other views and a type filter, Done with
+ * Undo, the hold over the whole Inbox area and the keys across the section line, a failed Inbox with Retry, and the Daily
  * Briefing's picks when it could not be read, and Adaptive For you now: the service's answer drawn, and the Dashboard's
  * own answer when the switch is off or the route fails, with meeting prep at the lead time set in Settings, and what
  * the Dashboard tells the service for this Machine's interaction history. It sets itself up through the API, so it runs
@@ -13,7 +14,7 @@ import type { HeadsUpInteraction, InteractionHistoryView } from "@attache/contra
 import { api, JourneyBrowser, nextFrames } from "./browser.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
 import { setCalendar as setFixtureCalendar, type Meeting } from "./meetings.ts";
-import { rowAction } from "./inbox.ts";
+import { inboxType, inboxView, rowAction } from "./inbox.ts";
 
 let stack: Stack;
 let journeys: JourneyBrowser;
@@ -22,6 +23,9 @@ test.describe.configure({ mode: "serial" });
 const forYou = (page: Page) => page.getByRole("region", { name: "For you now" });
 const inbox = (page: Page) => page.locator("#inbox");
 const itemRow = (page: Page, title: string) => inbox(page).locator("[data-inbox-row]").filter({ has: page.getByRole("button", { name: title, exact: true }) });
+/** The rows below For you now: Everything else in the Priority view, the one plain list in every other view. */
+const listRows = (page: Page) => inbox(page).locator("[data-inbox-row]:not([data-for-you-now] [data-inbox-row])");
+const everythingElse = (page: Page) => inbox(page).getByRole("heading", { name: /^Everything else \d+$/ });
 const setCalendar = (page: Page, meetings: Meeting[]) => setFixtureCalendar(page, stack, meetings);
 
 test.beforeAll(async ({ browser }) => {
@@ -44,18 +48,22 @@ test.beforeAll(async ({ browser }) => {
 
 test.afterAll(async () => { await journeys?.close(); await stack?.stop(); });
 
-test("meeting prep appears at 15 minutes, stays in the Inbox, and Open prep removes its suggestion everywhere", async () => {
+test("meeting prep appears at 15 minutes, listed once, in For you now; Open prep moves it to Everything else", async () => {
   const page = await journeys.open("/");
   await setCalendar(page, [{ id: "handover", summary: "Pilot handover", start: 10, end: 40, meetLink: "https://meet.google.com/pilot" }]);
-  // Loaded afresh, so the new item is an Inbox row rather than waiting behind Show new items.
   await page.reload();
   const suggested = forYou(page).locator("[data-inbox-row]").filter({ hasText: "Pilot handover" });
   await expect(suggested).toContainText("Starts in 10 min, prep not read");
-  // The entry is the Inbox row in its narrow form: Start working, Snooze and Done behind its Actions button.
   for (const name of ["Start working", "Snooze", "Done"] as const) await expect(rowAction(suggested, name)).toBeVisible();
-  // Suggested now is on the Inbox row only, not on the entry that is the suggestion.
-  await expect(itemRow(page, "Pilot handover")).toContainText("Suggested now");
-  await expect(suggested).not.toContainText("Suggested now");
+  // For you now is the Inbox's top section: the item is listed there once, and not again in Everything else.
+  await expect(inbox(page).getByRole("region", { name: "For you now" })).toHaveCount(1);
+  await expect(itemRow(page, "Pilot handover")).toHaveCount(1);
+  await expect(listRows(page).filter({ hasText: "Pilot handover" })).toHaveCount(0);
+  await expect(everythingElse(page)).toBeVisible();
+  // No tag, no footer and no count on For you now.
+  await expect(inbox(page)).not.toContainText("Suggested now");
+  await expect(inbox(page)).not.toContainText("more in the Inbox");
+  await expect(forYou(page).getByRole("heading", { name: "For you now", exact: true })).toBeVisible();
   // Open prep: the meeting's prep opens in place, and the entry holds still while the pointer is on it.
   await rowAction(suggested, "Start working").click();
   await expect(suggested.locator("[data-meeting-detail]")).toBeVisible();
@@ -71,27 +79,107 @@ test("meeting prep appears at 15 minutes, stays in the Inbox, and Open prep remo
   await expect(suggested.locator(".inbox-source")).not.toContainText("In progress");
   await api(page, "POST", `/attention/${id}/decision`, { decision: "start" });
   await expect(suggested.locator(".inbox-source .tag", { hasText: "In progress" })).toBeVisible();
-  // Once the pointer and focus leave the list, the entry whose reason has ended leaves.
+  // Everything else does not list it meanwhile: nothing is listed twice, and nothing moves under the owner.
+  await expect(itemRow(page, "Pilot handover")).toHaveCount(1);
+  // Once the pointer and focus leave the Inbox area, the entry whose reason has ended moves to Everything else.
   await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await page.mouse.move(2, 2);
   await expect(suggested).toHaveCount(0);
-  await expect(itemRow(page, "Pilot handover")).toContainText("In progress");
+  await expect(listRows(page).filter({ hasText: "Pilot handover" })).toContainText("In progress");
+  await expect(itemRow(page, "Pilot handover")).toHaveCount(1);
+  // It is in Everything else straight away, not waiting behind Show new items.
+  await expect(inbox(page).locator("[data-show-new]")).toHaveCount(0);
 });
 
-test("a focused Start working that turns into Continue takes the focus with it, so the list lets go of the entry", async () => {
+test("Newest first, Group by type and a type filter show one plain list without For you now; clearing the filter brings it back", async () => {
+  const page = await journeys.open("/");
+  await setCalendar(page, [{ id: "plain", summary: "Plain list check", start: 10, end: 40 }]);
+  await page.reload();
+  await expect(forYou(page).locator("[data-inbox-row]").filter({ hasText: "Plain list check" })).toContainText("prep not read");
+  const plain = async (what: string) => {
+    await expect(forYou(page), what).toHaveCount(0);
+    await expect(everythingElse(page), what).toHaveCount(0);
+    // Every matching open item, the urgent one included, as a plain row: its source line, not its reason.
+    const row = itemRow(page, "Plain list check");
+    await expect(row, what).toHaveCount(1);
+    await expect(row, what).not.toContainText("prep not read");
+  };
+  await inboxView(page, "Newest first");
+  await plain("Newest first");
+  await inboxView(page, "Group by type");
+  await plain("Group by type");
+  await inboxView(page, "Priority");
+  await expect(forYou(page)).toHaveCount(1);
+  await inboxType(page, "Meeting prep");
+  await plain("a type filter");
+  await inboxType(page, "All types");
+  await expect(forYou(page).locator("[data-inbox-row]").filter({ hasText: "Plain list check" })).toContainText("prep not read");
+  await expect(itemRow(page, "Plain list check")).toHaveCount(1);
+});
+
+test("nothing moves in either section while the pointer is in the Inbox area, and the keys cross the section line", async () => {
+  const page = await journeys.open("/");
+  await setCalendar(page, [{ id: "keys", summary: "Keys check", start: 10, end: 40 }]);
+  await page.reload();
+  const entry = forYou(page).locator("[data-inbox-row]").filter({ hasText: "Keys check" });
+  await expect(entry).toContainText("prep not read");
+  // The pointer rests on a row in Everything else while the prep is read elsewhere: For you now holds it in place.
+  await listRows(page).first().hover();
+  const id = await entry.getAttribute("data-item-id");
+  await api(page, "POST", `/attention/${id}/decision`, { decision: "start" });
+  await expect(entry.locator(".inbox-source .tag", { hasText: "In progress" })).toBeVisible();
+  await expect(entry).toHaveCount(1);
+  await expect(listRows(page).filter({ hasText: "Keys check" })).toHaveCount(0);
+  await page.mouse.move(2, 2);
+  await expect(entry).toHaveCount(0);
+  await expect(listRows(page).filter({ hasText: "Keys check" })).toHaveCount(1);
+  await api(page, "POST", `/attention/${id}/decision`, { decision: "reopen" });
+  await expect(entry).toContainText("prep not read");
+
+  // j and k walk For you now and Everything else as one list.
+  const toggles = inbox(page).locator("[data-row-toggle]");
+  const forYouCount = await forYou(page).locator("[data-row-toggle]").count();
+  await toggles.nth(forYouCount - 1).focus();
+  await page.keyboard.press("j");
+  await expect(listRows(page).first().locator("[data-row-toggle]")).toBeFocused();
+  await page.keyboard.press("k");
+  await expect(toggles.nth(forYouCount - 1)).toBeFocused();
+
+  // With the decision keys on, d decides a For you now row in its place, with Undo there.
+  await page.keyboard.press("?");
+  const sheet = page.getByRole("dialog", { name: "Keyboard shortcuts" });
+  await sheet.getByRole("checkbox", { name: "Use the decision keys" }).check();
+  await page.keyboard.press("Escape");
+  await entry.locator("[data-row-toggle]").focus();
+  await page.keyboard.press("d");
+  const line = forYou(page).locator(`[data-item-id="${id}"][data-decided="done"]`);
+  await expect(line.getByRole("button", { name: "Undo" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(forYou(page).locator(`[data-item-id="${id}"]:not([data-decided])`)).toHaveCount(1);
+  await page.keyboard.press("?");
+  await sheet.getByRole("checkbox", { name: "Use the decision keys" }).uncheck();
+  await page.keyboard.press("Escape");
+});
+
+test("a focused Start working that turns into Continue keeps the focus, and the Inbox lets go of the entry once it leaves", async () => {
   const page = await journeys.open("/");
   await setCalendar(page, [{ id: "retro", summary: "Retro sync", start: 10, end: 40 }]);
   await page.reload();
   await page.mouse.move(2, 2);
   const entry = forYou(page).locator("[data-inbox-row]").filter({ hasText: "Retro sync" });
   await expect(entry).toContainText("prep not read");
-  // The keyboard is on Start working when the item starts elsewhere: the button gives way to Continue and the focus
-  // goes with it, though no blur reaches the list.
+  // The keyboard is on Start working when the item starts elsewhere: the same button becomes Continue and keeps the
+  // focus, so the entry holds its place, In progress, while the keyboard is on it.
   await rowAction(entry, "Start working").focus();
   const id = await entry.getAttribute("data-item-id");
   await api(page, "POST", `/attention/${id}/decision`, { decision: "start" });
-  await expect(itemRow(page, "Retro sync")).toContainText("In progress");
+  await expect(rowAction(entry, "Continue")).toBeFocused();
+  await expect(entry.locator(".inbox-source .tag", { hasText: "In progress" })).toBeVisible();
+  // Once the focus leaves, the entry whose reason has ended moves to Everything else.
+  await page.keyboard.press("Shift+Tab");
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(entry).toHaveCount(0);
+  await expect(listRows(page).filter({ hasText: "Retro sync" })).toContainText("In progress");
 });
 
 test("Done from an entry leaves one line with Undo in its place; the list holds while focus is inside it", async () => {
@@ -125,15 +213,18 @@ test("Done from an entry leaves one line with Undo in its place; the list holds 
   await expect(forYou(page).locator(`[data-item-id="${before}"]`)).toHaveCount(0);
 });
 
-test("Inbox failure is an error with Retry, never an empty curated list", async () => {
+test("Inbox failure is an error with Retry, never an empty or quiet For you now", async () => {
   const page = await journeys.newPage();
   await page.route("**/api/v1/attention?state=open*", (route) => route.abort());
   await page.goto(stack.url);
-  await expect(forYou(page)).toContainText("Could not read the Inbox.");
-  await expect(forYou(page)).not.toContainText("Nothing right now");
+  const failure = inbox(page).locator("[data-group-failure]");
+  await expect(failure).toContainText("The Inbox could not be loaded.");
+  await expect(forYou(page)).toHaveCount(0);
+  await expect(inbox(page)).not.toContainText("Nothing right now");
   await page.unroute("**/api/v1/attention?state=open*");
-  await forYou(page).getByRole("button", { name: "Retry" }).click();
-  await expect(forYou(page)).not.toContainText("Could not read the Inbox.");
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(forYou(page)).toHaveCount(1);
 });
 
 test("a Daily Briefing that could not be read is said under the entries, never hidden by them", async () => {
@@ -231,16 +322,19 @@ test("with Adaptive For you now off, or its route failing or answering nonsense,
   await setAdaptive(page, false);
   await page.reload();
   await expect(forYou(page).locator("[data-inbox-row]").filter({ hasText: "Budget review" })).toContainText("prep not read");
+  // Adaptive For you now off still draws the Priority view's two sections.
+  await expect(everythingElse(page)).toBeVisible();
   const asOff = await looks(page);
 
   await setAdaptive(page, true);
   // The route's own answer is the same as #88's rules.
   await reloadWithRoute(page, (route) => route.fallback());
   expect(await looks(page)).toBe(asOff);
+  await expect(everythingElse(page)).toBeVisible();
   const failures: Array<[string, (route: Route) => Promise<void>]> = [
     ["no answer", (route) => route.abort()],
     ["a service error", (route) => route.fulfill({ status: 500, json: { error: { code: "internal", message: "Something broke." } } })],
-    ["an answer that does not validate", (route) => route.fulfill({ json: { entries: "none", moreInInbox: -1 } })],
+    ["an answer that does not validate", (route) => route.fulfill({ json: { entries: "none", quiet: 3 } })],
     ["a page that is not JSON", (route) => route.fulfill({ status: 200, contentType: "text/html", body: "<html>Bad gateway</html>" })],
   ];
   for (const [what, answer] of failures) {

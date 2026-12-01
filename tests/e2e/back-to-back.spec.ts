@@ -10,7 +10,7 @@ import { api, JourneyBrowser, nextFrames } from "./browser.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
 import { completeRows, routeSignIn } from "./home-fold.ts";
 import { rowAction } from "./inbox.ts";
-import { area, meetingHeadsUp, MINUTE, needYou, rowFor, SELF, setCalendar } from "./meetings.ts";
+import { area, listRowFor, meetingHeadsUp, MINUTE, needYou, rowFor, SELF, setCalendar } from "./meetings.ts";
 
 let stack: Stack;
 let journeys: JourneyBrowser;
@@ -103,12 +103,13 @@ test("back to back: each prep comes 15 minutes before its meeting, the next one 
   await expect(area(page).locator('[data-type="meeting_prep"]')).toHaveCount(0);
   const base = await readCount(page);
 
-  // 15 minutes before it starts the first prep is in For you now with its reason; its row stays in the Inbox, marked
-  // Suggested now, and it is still one decision.
+  // 15 minutes before it starts the first prep is in For you now with its reason; it leaves Everything else, so it is
+  // listed once, and it is still one decision.
   await advanceTo(page, ends - 40 * MINUTE + 1_000);
   const first = meetingHeadsUp(page, "Pilot handover");
   await expect(first.locator(".inbox-source")).toContainText("Starts in 15 min, prep not read");
-  await expect(rowFor(page, "handover")).toContainText("Suggested now");
+  await expect(rowFor(page, "handover")).toHaveCount(1);
+  await expect(listRowFor(page, "handover")).toHaveCount(0);
   await expectCount(page, base, 0);
 
   // It starts: the reason says so, and Your day marks it in progress with Join.
@@ -133,7 +134,8 @@ test("back to back: each prep comes 15 minutes before its meeting, the next one 
   await page.mouse.move(5, 5);
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await expect(second.locator(".inbox-source")).toContainText("Starts in 15 min, prep not read");
-  await expect(rowFor(page, "triage")).toContainText("Suggested now");
+  await expect(rowFor(page, "triage")).toHaveCount(1);
+  await expect(listRowFor(page, "triage")).toHaveCount(0);
   await expectCount(page, base, 0);
 
   // The fold at the overlap, in both themes, with one sign-in problem in the banner: the first Inbox row is whole.
@@ -145,14 +147,14 @@ test("back to back: each prep comes 15 minutes before its meeting, the next one 
   await page.emulateMedia({ colorScheme: null });
   await shoot(page, "home-back-to-back");
 
-  // Open prep on the second: its prep opens in place, and once the pointer leaves it is off the list; its row stays in
-  // the Inbox, in progress.
+  // Open prep on the second: its prep opens in place, and once the pointer leaves it moves to Everything else, in
+  // progress.
   await rowAction(second, "Start working").click();
   await expect(second.locator("[data-meeting-detail] .meeting-prep-who")).toContainText("With Nora Lind");
   await page.mouse.move(5, 5);
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await expect(second).toHaveCount(0);
-  await expect(rowFor(page, "triage")).toContainText("In progress");
+  await expect(listRowFor(page, "triage")).toContainText("In progress");
   await expectCount(page, base, 0);
 
   // The first meeting really ends, half a minute past the minute. The browser's clock stands still two seconds before
@@ -176,7 +178,7 @@ test("back to back: each prep comes 15 minutes before its meeting, the next one 
   await own.close();
 });
 
-test("Done from a For you now entry leaves a line with Undo in its place, and Undo brings the entry and its Inbox row back", async () => {
+test("Done from a For you now entry leaves a line with Undo in its place, and Undo brings the entry back there", async () => {
   const page = await journeys.open("/");
   await setCalendar(page, stack, [{ id: "crit", summary: "Design crit", start: 10, end: 40, meetLink: "https://meet.google.com/cri-tic-now" }]);
   // Loaded afresh, so the new item is an Inbox row rather than waiting behind Show new items.
@@ -188,11 +190,13 @@ test("Done from a For you now entry leaves a line with Undo in its place, and Un
   const line = area(page).locator('[data-decided="done"]');
   await expect(line).toContainText("Done: Design crit");
   await expectCount(page, base, -1);
-  await expect(rowFor(page, "crit")).toHaveCount(0);
+  // The line is the only row the item has: Everything else never lists it.
+  await expect(rowFor(page, "crit")).toHaveCount(1);
+  await expect(listRowFor(page, "crit")).toHaveCount(0);
   await line.getByRole("button", { name: "Undo" }).click();
   await expect(line).toHaveCount(0);
   await expect(entry).toBeVisible();
-  await expect(rowFor(page, "crit")).toBeVisible();
+  await expect(rowFor(page, "crit")).toHaveCount(1);
   await expectCount(page, base, 0);
 });
 

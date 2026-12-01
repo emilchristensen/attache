@@ -300,7 +300,7 @@ Inter runs with its single-storey a and open digits (`cv11`, `ss03`), and no syn
 
 - **Brand** (Georgia 700, 27 px, line height 1, -0.04em): "Attache" beside the logo in the masthead; 30 px in Setup, with "setup" after it at weight 400 in Ink Secondary.
 - **Display** (Georgia 500, 36 px / 42 px, -0.02em): the one page title (h1) per screen, often followed on the same line by a short Ink Secondary sentence saying what the screen holds.
-- **Headline** (Georgia 500, 29 px / 35 px, -0.02em): section headings (h2), such as For you now, Inbox, Drafts to send, Running and Finished, and a lead Heads-up's subject.
+- **Headline** (Georgia 500, 29 px / 35 px, -0.02em): section headings (h2), such as Inbox, Drafts to send, Running and Finished, and a lead Heads-up's subject.
 - **Headline Detail** (Georgia 500, 22 px / 28 px): the title of the one thing a detail pane shows (a note, a job).
 - **Title** (Inter 600, 16 px / 22 px, -0.01em): row subjects, card headings (h3), a disclosure's title.
 - **Body** (Inter 400, 16 px / 23 px): running text, field values, a Draft's text as its reading surface.
@@ -344,7 +344,7 @@ On a phone or with any coarse pointer, every control is a 44 x 44 px target.
 
 ### Screens
 
-- **Home:** one column at every width: a compact heading (mono breadcrumb "HOME / TUESDAY 24 NOVEMBER"), the full-width search field with Browse beside it, The Daily Briefing (its painting card until Got it or local midday, then one ruled line with the headline and Read briefing), Your day as a ruled band, For you now (its entries, or one quiet ruled line that shares Your day's rule when nothing is timely), then the Inbox as one continuous ruled list under its 2 px ink rule, its heading holding the count and one View menu.
+- **Home:** one column at every width: a compact heading (mono breadcrumb "HOME / TUESDAY 24 NOVEMBER"), the full-width search field with Browse beside it, The Daily Briefing (its painting card until Got it or local midday, then one ruled line with the headline and Read briefing), Your day as a ruled band, then the Inbox under its 2 px ink rule, its heading holding the count and one View menu; its Priority view puts For you now (its entries, or one quiet ruled line when nothing is timely) over Everything else, each named by a Title heading (h3), as Group by type names its families, and Everything else with its count in Ink Secondary.
 - **Inbox row:** a 185 px kind column (stamp and word), the subject over its source line, and the time right-aligned; the whole line is the click target, and an open row's detail lines up under the subject column.
   At 720 px and below the stamp and kind come first, then the whole subject, then source and time.
 - **Approvals:** the page title with its sentence, Waiting and Finished tabs, then ruled groups (Drafts to send, Changes to the Brain), each headed by a small stamp, a Georgia heading and one sentence saying what deciding does.

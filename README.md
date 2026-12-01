@@ -29,16 +29,16 @@ You can read and edit the notes in Obsidian or any other Markdown editor.
   The Brain screen reads them side by side with their collections, opens each fact's source in place, and lists every recent save with its origin and one-click Revert.
 - **Attention and briefings.**
   Deadlines, review queues, meeting prep and pending replies from your sources, with dismiss and snooze that stick until the evidence changes.
-  Home's Inbox is one list in priority order where every row names its type with a word, a glyph and a colour, offers Start working, Snooze and Done without opening the row, keeps started work marked In progress across Machines, and keeps still while new items wait behind "Show new items".
+  Home's Inbox opens on its Priority view, where every row names its type with a word, a glyph and a colour, offers Start working, Snooze and Done without opening the row, keeps started work marked In progress across Machines, and keeps still while new items wait behind "Show new items".
   It says "Nothing needs you." only when that is known: when nothing waits anywhere and every source was read; otherwise an empty Inbox says what was read, and a request that failed shows as a failure with Retry, never as an empty list.
   Home keeps The Daily Briefing in its own area all day, over a public-domain painting Attache ships itself until you press Got it or local midday passes, then as one line with Read briefing, which opens it as a page whose entries lead to what they come from.
   For you now curates at most five open Inbox items by urgency: unread meeting prep from 15 minutes before a meeting until it ends, replies or items nearly late, items due today and the Daily Briefing's picks, each with a short reason and the same row actions as the Inbox, Undo included.
-  Every open item stays in the Inbox, with a Suggested now tag when it is also curated.
+  For you now is the top section of the Inbox's default Priority view, and Everything else below it lists the open items it does not hold, so nothing is listed twice; Newest first, Group by type and a type filter show one plain list.
   With Adaptive For you now switched on, the service works the list out for every client (`GET /for-you-now`), and the Dashboard falls back to the same rules on its own when the service does not answer; Settings then sets the meeting prep lead time (5 to 120 minutes), a Preference that follows you to every Machine.
   It also keeps a private interaction history on each Machine (what For you now showed, for how long, and what you did with it), never in the Brain and deleted after 90 days, with Learn my timing and Clear history in Settings.
   From it, Attache offers a learned meeting prep lead time for your review in Settings when you open prep at about the same time before several meetings; nothing changes until you select Use it.
   Your day shows today's calendar meetings in the browser's time zone, with the meeting in progress marked, ended meetings dimmed, unanswered invitations named, and Join from 15 minutes before a meeting through its scheduled end.
-  Home is one column at every width: search, briefing, Your day, For you now and the Inbox, whose heading holds one View menu for the view and the type.
+  Home is one column at every width: search, briefing, Your day and the Inbox, whose heading holds one View menu for the view and the type.
   Every Home area responds to its own column width, so the narrow view stays the same wherever the area is placed.
   A full-width Connection banner under the masthead names the issue that most needs you, what may be missing and the one thing to do; when everything works, Connections carries a green dot.
 - **Approvals.**

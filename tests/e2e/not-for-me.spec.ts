@@ -117,7 +117,7 @@ test("the Hidden view lists an item closed as Not for me as Not for me, and Reop
   await hidden.getByRole("button", { name: /^Reopen/ }).click();
   await expect(hidden).toContainText("Back in the Inbox");
   expect(await rules(page)).toEqual([]);
-  await inboxView(page, "Priority order");
+  await inboxView(page, "Priority");
   await expect(inboxRow(page, "Add checkout retry")).not.toHaveAttribute("data-decided");
   await page.close();
 });

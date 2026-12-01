@@ -8,7 +8,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { api, JourneyBrowser } from "./browser.ts";
-import { inboxRow, openRow } from "./inbox.ts";
+import { inboxRow, inboxView, openRow } from "./inbox.ts";
 import { phraseDrawn, phraseShown, placeholderDrawn, placeholderFit } from "./layout.ts";
 import { buildAll, ROOT, startStack, type Stack } from "./stack.ts";
 
@@ -126,6 +126,9 @@ test("narrow mixed index: stamp and kind first, the whole subject wrapping at 16
   await page.goto(`${stack.url}/`);
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(rows(page).first()).toBeVisible();
+  // Every row as a plain Inbox row, with its source and due time: in the Priority view a row due today may be in For
+  // you now, where its reason takes the source line's place.
+  await inboxView(page, "Newest first");
   for (const row of [rehearsal(page, "region 2"), inboxRow(page, "Add checkout retry"), inboxRow(page, "Contract renewal")]) {
     await centre(row);
     const box = async (sel: string) => (await row.locator(sel).boundingBox())!;
@@ -164,9 +167,11 @@ test("320 px: type, source and due time stay legible on every row, and only the 
     const text = await row.evaluate((el) => ({
       kind: el.querySelector(".inbox-kind-word")!.textContent!,
       source: el.querySelector(".inbox-source > span:not(.sr-only)")!.textContent!,
-      time: el.querySelector(".inbox-time")!.textContent!,
+      // A For you now entry whose reason is its time ("Due today") says it once, as its reason.
+      time: el.querySelector(".inbox-time")?.textContent ?? null,
     }));
     for (const [part, sel] of [["kind", ".inbox-kind"], ["source", ".inbox-source"], ["time", ".inbox-time"]] as const) {
+      if (text[part] === null) continue;
       const shown = await row.locator(sel).evaluate(phraseShown, text[part]);
       expect(shown, `${part} "${text[part]}" is drawn whole at 320 px`).toMatchObject({ found: true, inside: true, painted: true });
       expect(shown.fontSize).toBeGreaterThanOrEqual(13);
@@ -183,6 +188,8 @@ test("journey: on a phone the owner picks region 2 by its visible title, opens t
   const page = await journeys.open("/");
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(rows(page).first()).toBeVisible();
+  // As plain rows, each with its note as its source line: in the Priority view region 2, due today, is in For you now.
+  await inboxView(page, "Newest first");
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     // Find region 2 the way the owner does: among the rehearsal rows, the one whose drawn title ends with it.

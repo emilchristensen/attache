@@ -8,7 +8,6 @@ export type DrawnEntry = Omit<ForYouNowEntry, "reason"> & { reason: string };
 
 export interface DrawnForYouNow {
   entries: DrawnEntry[];
-  moreInInbox: number;
   quiet: string | null;
   /** The meeting prep lead time the list was worked out with: Home's clock reads meeting prep's boundaries at it. */
   meetingPrepLeadMs: number;
@@ -34,8 +33,8 @@ function onHeldItems(answer: unknown, items: readonly AttentionItemView[]): Draw
     return item ? [{ item, ...entry }] : [];
   });
   if (entries.length !== parsed.data.entries.length) return null;
-  const { moreInInbox, quiet, meetingPrepLeadMs } = parsed.data;
-  return { entries, moreInInbox, quiet, meetingPrepLeadMs };
+  const { quiet, meetingPrepLeadMs } = parsed.data;
+  return { entries, quiet, meetingPrepLeadMs };
 }
 
 /**

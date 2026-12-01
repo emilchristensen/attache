@@ -348,6 +348,17 @@ a.source-chip {
   justify-self: end;
 }
 
+/* ---- The Priority view's sections: For you now (`for-you-now.css`), then Everything else ------------------------ */
+
+.inbox-section-title {
+  margin: 0;
+  font: 600 var(--fs-body) / var(--lh-body) var(--font);
+  color: var(--ink);
+}
+.inbox-everything-else {
+  margin-top: var(--s-5);
+}
+
 /* ---- Group by type, pages ------------------------------------------------------------------------------ */
 
 .inbox-family {
