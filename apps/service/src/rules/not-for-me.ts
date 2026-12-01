@@ -5,7 +5,7 @@ import type { Logger } from "../core/log.ts";
 import type { MemoryStore } from "../memory/store.ts";
 import { matchFacts } from "./matcher.ts";
 import type { RuleFacts } from "./observation-facts.ts";
-import { readRuleNote, writeRuleNote } from "./rule-note.ts";
+import { readRuleNote, writeRuleNote, type RuleNoteReading } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
 
 /** A rule in the owner's own words as Not for me writes it: their words as its title, the conditions as the decided row says them. */
@@ -71,7 +71,7 @@ export class NotForMe {
     // The rule first: if it cannot be written, nothing is closed.
     const note = writeRuleNote(this.d.memory, { words: chosen.title, kind: "noise", source, conditions: chosen.conditions, origin: "not_for_me", reason: input.reason }, "user");
     this.d.rules.reload();
-    const rule = { id: note.id, relPath: note.relPath, rule: chosen.rule };
+    const rule = { id: note.id, relPath: note.relPath, rule: chosen.rule, conditions: conditionsText(source, chosen.conditions) };
     this.d.inbox.decide(id, "not_for_me", actor, { rule });
     const others = this.d.inbox.openRecords().filter((r) => r.id !== id && this.keptOutBy(note.id, source, r.item));
     for (const r of others) this.d.inbox.decide(r.id, "not_for_me", actor, { rule });
@@ -92,26 +92,41 @@ export class NotForMe {
 
   /**
    * Undo of an item closed as Not for me: remove the rule note it made, through the Change log, and reopen every item
-   * that decision closed. Null when the item was not closed as Not for me, so `reopen` does what it always does.
+   * that decision closed. A rule the owner has edited since is theirs now: it stays, and only this item reopens.
+   * Null when the item was not closed as Not for me, so `reopen` does what it always does.
    */
   undo(id: string, actor: string): AttentionItemView | null {
     const rec = this.d.inbox.records().find((r) => r.id === id);
     const rule = rec?.decision?.decision === "not_for_me" ? rec.decision.rule : undefined;
     if (!rule) return null;
-    this.removeRule(rule);
+    const note = this.noteOf(rule);
+    if (note && this.editedSince(note, rule)) {
+      this.d.log.info("the rule a Not for me decision made was edited since; keeping it and reopening only this item", { rule: rule.id });
+      this.d.inbox.decide(id, "reopen", actor);
+      return this.d.item(id);
+    }
+    if (note) {
+      this.d.memory.deleteMemory(note.relPath, { reason: "Undo of Not for me" }, "user");
+      this.d.rules.reload();
+    } else {
+      this.d.log.info("the rule a Not for me decision made is already gone; reopening its items", { rule: rule.id });
+    }
     const closed = this.d.inbox.records().filter((r) => r.decision?.decision === "not_for_me" && r.decision.rule?.id === rule.id);
     for (const r of closed) this.d.inbox.decide(r.id, "reopen", actor);
     return this.d.item(id);
   }
 
-  /** The rule note goes only while it is still the rule the decision made; one already removed or reverted stays so. */
-  private removeRule(rule: { id: string; relPath: string }): void {
+  /** The rule note a decision made, while it is still in the Brain under that id; null once removed or reverted. */
+  private noteOf(rule: { id: string; relPath: string }): RuleNoteReading | null {
     const at = this.d.rules.notes().find((n) => n.id === rule.id)?.relPath ?? rule.relPath;
-    if (!this.d.memory.exists(at) || readRuleNote(at, this.d.memory.read(at)).id !== rule.id) {
-      this.d.log.info("the rule a Not for me decision made is already gone; reopening its items", { rule: rule.id });
-      return;
-    }
-    this.d.memory.deleteMemory(at, { reason: "Undo of Not for me" }, "user");
-    this.d.rules.reload();
+    if (!this.d.memory.exists(at)) return null;
+    const note = readRuleNote(at, this.d.memory.read(at));
+    return note.id === rule.id ? note : null;
+  }
+
+  /** Whether the note's conditions are no longer the ones the decision wrote (unknown for decisions that did not keep them). */
+  private editedSince(note: RuleNoteReading, rule: { conditions?: string | undefined }): boolean {
+    if (rule.conditions === undefined) return false;
+    return !note.rule || conditionsText(note.rule.source, note.rule.conditions) !== rule.conditions;
   }
 }

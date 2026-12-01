@@ -83,8 +83,11 @@ export const InboxDecisionPart = z.object({
   at: z.string(),
   actor: z.string(),
   machine: MachineRef.nullable(),
-  /** Not for me: the rule note it made (its `id` and path) and the rule in a few words. */
-  rule: z.object({ id: z.string().min(1), relPath: z.string().min(1), rule: z.string() }).loose().optional(),
+  /**
+   * Not for me: the rule note it made (its `id` and path), the rule in a few words, and its conditions as the note
+   * wrote them, so Undo can tell the rule was edited since. Decisions written before the conditions were kept lack them.
+   */
+  rule: z.object({ id: z.string().min(1), relPath: z.string().min(1), rule: z.string(), conditions: z.string().optional() }).loose().optional(),
 }).loose();
 export type InboxDecisionPart = z.infer<typeof InboxDecisionPart>;
 

@@ -177,6 +177,26 @@ describe("Not for me", () => {
   });
 });
 
+describe("Undo of Not for me after the rule was edited", () => {
+  it("keeps the rule and reopens only the item Undo was pressed on", async () => {
+    const lodash = await titled("Bump lodash");
+    const react = await titled("Bump react");
+    const answer = await notForMe(lodash, "repository");
+    expect(answer.closed).toContain(react.id);
+    const edited = "repository is `acme/shop` and author is `dependabot[bot]`";
+    expect(await svc.call("PUT", `/rules/${encodeURIComponent(answer.rule.id)}`, { conditions: edited })).toMatchObject({ status: 200 });
+
+    expect(await undo(lodash)).toMatchObject({ id: lodash.id, state: "open", notForMeRule: null });
+
+    expect(existsSync(join(svc.dataDir, answer.rule.relPath))).toBe(true);
+    expect((await rules()).map((r) => r.id)).toEqual([answer.rule.id]);
+    expect((await items("dismissed")).find((i) => i.id === react.id)).toMatchObject({ notForMeRule: { id: answer.rule.id } });
+    // Removed in the Audit, the rule lets later matches in again.
+    expect(await svc.call("DELETE", `/rules/${encodeURIComponent(answer.rule.id)}`)).toMatchObject({ status: 200 });
+    await undo(react);
+  });
+});
+
 describe("Not for me and the Brain format", () => {
   it("is not offered, and refused, while this Machine writes an older Brain format", async () => {
     const older = await startTestService({ brainFormat: { reads: 2, writes: 1 } });
