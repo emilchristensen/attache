@@ -40,6 +40,28 @@ function prepareRuntime(): void {
 
 const readJson = (file: string): object => JSON.parse(readFileSync(file, "utf8")) as object;
 
+/**
+ * Characters kept per token the model reads. The model only reads the first
+ * `maxTokens` tokens, and a passage averages under 5 characters a token (4.8 at
+ * most across one real Brain's 27,000 passages), so this keeps several times
+ * what the model reads.
+ */
+const CHARS_PER_TOKEN = 32;
+
+/**
+ * The start of `text` that holds every token the model reads. The tokenizer
+ * works through the whole text it is given, and overflows the stack on a
+ * passage of a few hundred thousand tokens, such as a 1 MB line pasted into an
+ * agent session, so the rest is cut off first.
+ */
+function readableStart(text: string, maxTokens: number): string {
+  const limit = maxTokens * CHARS_PER_TOKEN;
+  if (text.length <= limit) return text;
+  // Never end on the first half of a character written as two UTF-16 code units.
+  const end = /[\uD800-\uDBFF]/.test(text[limit - 1]!) ? limit - 1 : limit;
+  return text.slice(0, end);
+}
+
 /** Load a downloaded model and its tokenizer from the model's folder. */
 export async function loadOnnxEmbedder(dir: string, model: MeaningModel): Promise<Embedder> {
   prepareRuntime();
@@ -50,7 +72,7 @@ export async function loadOnnxEmbedder(dir: string, model: MeaningModel): Promis
     throw new Error(`${model.name} does not take input_ids and attention_mask`);
   }
   const encode = (text: string): number[] => {
-    const ids = tokenizer.encode(text).ids;
+    const ids = tokenizer.encode(readableStart(text, model.maxTokens)).ids;
     // Keep the closing special token, if any, when cutting a long passage.
     return ids.length <= model.maxTokens ? ids : [...ids.slice(0, model.maxTokens - 1), ids[ids.length - 1]!];
   };

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { startTestService, type TestService } from "./harness.ts";
 import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-server.ts";
+import { OVERSIZED_PASSAGE } from "../fixtures/fixture-meaning-model.ts";
 import { E5_SMALL, MODEL_FILE_NAMES, type MeaningModel, type ModelFileRole } from "../../src/meaning/model.ts";
 import { loadOnnxEmbedder } from "../../src/meaning/onnx-embedder.ts";
 import { modelDir } from "../../src/meaning/model-files.ts";
@@ -54,6 +55,18 @@ describe.skipIf(!SOURCE)("the real meaning model", () => {
     expect(status.state).toBe("ready");
     expect(status.vectors.embedded).toBe(status.vectors.chunks);
   }, 300_000);
+
+  it("embeds a passage of over 1 MB on one line, which the tokenizer cannot take whole", async () => {
+    const embedder = await loadOnnxEmbedder(modelDir(svc.app.paths.modelsDir, model), model);
+    try {
+      const [long, short] = await embedder.embedPassages([OVERSIZED_PASSAGE, "Mia Jensen works from the Aarhus office."]);
+      expect(long).toHaveLength(384);
+      expect(short).toHaveLength(384);
+      expect(Math.hypot(...long!)).toBeCloseTo(1, 5);
+    } finally {
+      await embedder.close();
+    }
+  }, 60_000);
 
   it("puts a Danish question nearest the English passage that answers it", async () => {
     const embedder = await loadOnnxEmbedder(modelDir(svc.app.paths.modelsDir, model), model);

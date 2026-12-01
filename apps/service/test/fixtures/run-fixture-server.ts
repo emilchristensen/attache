@@ -48,7 +48,7 @@ fx.route("POST", "/__control/github-token", (req) => {
 });
 installFixtureModel(fx, "/model");
 // The meaning model a journey downloads from the Dashboard, described to the service by ATTACHE_MEANING_MODEL.
-installFixtureMeaningModel(fx, "/meaning-model");
+installFixtureMeaningModel(fx);
 process.stdout.write(`FIXTURE_READY ${fx.url}\n`);
 
 const stop = () => {
