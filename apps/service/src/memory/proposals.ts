@@ -16,6 +16,7 @@ import { parseProposalRecord, proposalItem, proposalPath, PROPOSALS_KIND, propos
 import { undoApproval } from "./proposal-undo.ts";
 import { checkItems, writeItem } from "./save-items.ts";
 import { formatSource, type MemoryStore, type SourceRef } from "./store.ts";
+import type { RulesGate } from "../rules/rules-gate.ts";
 
 /** The Harness session a Proposal came from, when a Harness made it. */
 export type ProposalOrigin = NonNullable<MemorySaveInput["origin"]>;
@@ -46,7 +47,7 @@ export interface ProposalsDeps {
   /** Told after every Proposal file written, so Replication commits it. */
   onWrite: (relPath: string) => void;
   /** Whether this Machine may write rule notes now (ADR 0008); a rule Proposal is applied only then. */
-  mayWriteRules: () => boolean;
+  rules: RulesGate;
 }
 
 /**
@@ -168,7 +169,7 @@ export class Proposals {
     } else {
       const proposed = proposalItem(record);
       if (!proposed) throw new HttpError(409, "unreadable_proposal", "This Proposal can no longer be read, so it cannot be applied. Reject it instead.");
-      if (isRuleProposalItem(proposed) && !this.deps.mayWriteRules())
+      if (isRuleProposalItem(proposed) && !this.deps.rules.writable())
         throw new HttpError(409, "brain_format", "A rule must be readable on every Machine. Update Attache on your other Machines, then apply it.");
       const item = withoutPassedReviewDates(proposed, this.deps.memory.today());
       const [step] = checkItems(this.deps.memory, [item]);
@@ -177,6 +178,7 @@ export class Proposals {
       const batch = randomUUID();
       const meta = { harness: record.origin?.agent ?? null, sessionId: record.origin?.sessionId || null, batchId: batch };
       const written = writeItem(this.deps.memory, step!, proposalSource(record), { actor: "service", provenance: "user-approved" }, meta);
+      if (isRuleProposalItem(proposed)) this.deps.rules.wrote();
       made = { ...base, decision: "applied", path: written.relPath, batch };
     }
     const next: ProposalRecord = { ...record, decisions: [...record.decisions, made] };

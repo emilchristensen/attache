@@ -60,6 +60,7 @@ import { UPDATES_EVENT, type UpdatesChangedEvent } from "@attache/contracts";
 import { InteractionHistory } from "./for-you-now/interaction-history.ts";
 import { LearnedLeadTimes } from "./for-you-now/learned-lead-times.ts";
 import { RuleSet } from "./rules/rule-set.ts";
+import type { RulesGate } from "./rules/rules-gate.ts";
 import { CaughtList } from "./rules/caught-list.ts";
 import { NotForMe } from "./rules/not-for-me.ts";
 import { TypedRules } from "./rules/typed.ts";
@@ -236,7 +237,7 @@ export class App {
       // The lead time in force, read fresh, so a snooze is judged against the For you now the owner saw.
       meetingPrepLeadMs: () => leadTimeMs(effectiveLeadTime(this.preferences)),
     });
-    this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite(), mayWriteRules: () => this.notForMe.offered() });
+    this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite(), rules: this.rulesGate });
     this.captures = new CaptureArrivals({ db: this.db, log: this.log, clock: this.clock, dataRoot: () => this.memory.dataRoot, arrived: (rel) => queueCaptureConsolidation(this, rel) });
     this.preferences = new PreferenceStore({ dataRoot: () => this.memory.dataRoot, now: () => this.clock.now(), machine: () => this.machine.get(), log: this.log, onWrite: () => this.replication.noteWrite() });
     this.learnedLeadTimes = new LearnedLeadTimes({ db: this.db, clock: this.clock, history: this.interactionHistory, preferences: this.preferences, featureOn: () => this.featureEnabled("adaptive-for-you-now") });
@@ -276,8 +277,8 @@ export class App {
       memory: this.memory,
       rules: this.rules,
       log: this.log,
-      writable: () => this.memory.dataRoot !== null && this.replication.mayWriteFormat(RULES_BRAIN_FORMAT),
-      item: (id) => getItem(this.db, id, { notForMe: this.notForMe.offered() }),
+      gate: this.rulesGate,
+      item: (id) => getItem(this.db, id, { notForMe: this.rulesWritable() }),
     });
     this.sessions = new AgentSessions(this);
     // Agent connections install hooks for this instance's state folder, so they are built per App.
@@ -302,7 +303,7 @@ export class App {
       rules: this.rules,
       model: () => this.model(),
       connections: () => this.connections.records(),
-      writable: () => this.notForMe.offered(),
+      gate: this.rulesGate,
       now: () => this.clock.now(),
     });
     this.jobs = new JobQueue(this.db, this.log, { concurrency: opts.jobConcurrency ?? 2 });
@@ -315,7 +316,7 @@ export class App {
       log: this.log,
       model: () => this.model(),
       isReader: () => this.reader.isReader(),
-      mayPropose: () => this.notForMe.offered() && this.featureEnabled("capture"),
+      mayPropose: () => this.rulesWritable() && this.featureEnabled("capture"),
       onProposed: () => this.bus.emit("event", { type: "memory.changed" }),
       now: () => this.clock.now(),
     });
@@ -417,6 +418,20 @@ export class App {
   }
 
   // ---- capability checks ----------------------------------------------------------
+
+  /**
+   * Whether this Machine may write rules now: a data folder is open and the Brain format lets it (ADR 0008). Not for
+   * me is offered, a typed rule saved and a learned rule proposed or applied only then.
+   */
+  rulesWritable(): boolean {
+    return this.memory.dataRoot !== null && this.replication.mayWriteFormat(RULES_BRAIN_FORMAT);
+  }
+
+  /** The one gate every rule writer asks, and tells when it wrote (`rules/rules-gate.ts`). */
+  readonly rulesGate: RulesGate = {
+    writable: () => this.rulesWritable(),
+    wrote: () => this.replication.noteFormatWritten(RULES_BRAIN_FORMAT),
+  };
 
   featureEnabled(id: FeatureId): boolean {
     return isEnabled(this.config.get().features, id);

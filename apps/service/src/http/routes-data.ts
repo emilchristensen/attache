@@ -53,7 +53,7 @@ function decideItem(app: App, id: string, body: AttentionDecisionBody, actor: st
     if (undone) return undone;
   }
   app.inbox.decide(id, body.decision, actor, { until: body.until });
-  return getItem(app.db, id, { notForMe: app.notForMe.offered() })!;
+  return getItem(app.db, id, { notForMe: app.rulesWritable() })!;
 }
 
 export function memoryRoots(app: App): Array<{ root: string; path: string; label: string }> {
@@ -228,7 +228,7 @@ export function registerDataRoutes(r: Router, app: App) {
     // Each item carries its draft's status, so drafts past their deadline are settled first, as `GET /actions` does,
     // and announced, so the count and the Drafts lists in other tabs follow.
     app.settleActions();
-    return { items: listItems(app.db, { states, limit: Number(c.query("limit") ?? 200), notForMe: app.notForMe.offered() }) };
+    return { items: listItems(app.db, { states, limit: Number(c.query("limit") ?? 200), notForMe: app.rulesWritable() }) };
   });
   r.post("/attention/:id/decision", async (c) => {
     requireFeature(app, "attention");

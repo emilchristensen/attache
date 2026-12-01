@@ -7,6 +7,7 @@ import { matchFacts } from "./matcher.ts";
 import type { RuleFacts } from "./observation-facts.ts";
 import { readRuleNote, writeRuleNote, type RuleNoteReading } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
+import type { RulesGate } from "./rules-gate.ts";
 
 /** A rule in the owner's own words as Not for me writes it: their words as its title, the conditions as the decided row says them. */
 function ownRule(source: RuleSource, rule: { words: string; conditions: string }): { title: string; rule: string; conditions: RuleCondition[] } {
@@ -30,8 +31,7 @@ export interface NotForMeDeps {
   memory: MemoryStore;
   rules: RuleSet;
   log: Logger;
-  /** Whether this Machine may write rules now: a data folder is open and the Brain format lets it (ADR 0008). */
-  writable: () => boolean;
+  gate: RulesGate;
   /** The item as the Dashboard is served it, after a decision. */
   item: (id: string) => AttentionItemView | null;
 }
@@ -51,11 +51,6 @@ export class NotForMe {
     this.d = deps;
   }
 
-  /** Whether Not for me is offered at all on this Machine now. */
-  offered(): boolean {
-    return this.d.writable();
-  }
-
   /**
    * Not for me at one of the item's offered scopes, or with a rule in the owner's own words (`rule`, a draft from
    * `POST /rules/draft` the owner confirmed), which must name the item's source.
@@ -67,7 +62,7 @@ export class NotForMe {
     if (!isRuleSource(source)) throw new NotForMeError("invalid_scope", "This item does not offer Not for me.");
     const chosen = input.rule ? ownRule(source, input.rule) : scopesOfRecord(rec).find((s) => s.id === input.scope);
     if (!chosen) throw new NotForMeError("invalid_scope", "This item does not offer that scope for Not for me. Choose one the panel lists.");
-    if (!this.d.writable()) throw new NotForMeError("brain_format", BRAIN_FORMAT_MESSAGE);
+    if (!this.d.gate.writable()) throw new NotForMeError("brain_format", BRAIN_FORMAT_MESSAGE);
     // The rule first: if it cannot be written, nothing is closed.
     const note = writeRuleNote(this.d.memory, { words: chosen.title, kind: "noise", source, conditions: chosen.conditions, origin: "not_for_me", reason: input.reason }, "user");
     this.d.rules.reload();
@@ -75,6 +70,7 @@ export class NotForMe {
     this.d.inbox.decide(id, "not_for_me", actor, { rule });
     const others = this.d.inbox.openRecords().filter((r) => r.id !== id && this.keptOutBy(note.id, source, r.item));
     for (const r of others) this.d.inbox.decide(r.id, "not_for_me", actor, { rule });
+    this.d.gate.wrote();
     return { item: this.d.item(id)!, rule: { ...rule, title: chosen.title }, closed: others.map((r) => r.id) };
   }
 

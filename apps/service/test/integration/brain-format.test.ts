@@ -285,4 +285,35 @@ describe("The Brain format rises only when every Machine can read it", () => {
     expect(await pc.get("/replication")).toMatchObject({ status: "paused", pause: { brainFormat: NEXT, readsBrainFormat: 1 } });
     expect((await mac.get("/replication")).status).toBe("up_to_date");
   });
+
+  it("a rule written while Replication was off is not pushed when it is switched on again, while another Machine cannot read it", async () => {
+    world = await startMachines(["Mac", "PC"], { brainFormat: READS_1 });
+    let [mac, pc] = world.machines as [TestMachine, TestMachine];
+    await settle([mac, pc]);
+    mac = await world.restart(mac, { brainFormat: RELEASE_BRAIN_FORMAT });
+    await settle([mac, pc]);
+    expect(pushedFormat(world)).toMatchObject({ format: 1 });
+    const rule = { words: "Gmail: mail from the shop is noise", kind: "noise", source: "gmail", conditions: "sender domain ends with `shop.example`" };
+    expect(await mac.call("POST", "/rules", rule)).toMatchObject({ status: 409, body: { error: { code: "brain_format" } } });
+
+    await mac.post("/replication/off");
+    expect(await mac.call("POST", "/rules", rule)).toMatchObject({ status: 200 });
+    const resumed = await mac.post("/replication/setup", { remote: world.remote.url });
+    await settle([mac]);
+
+    expect(resumed).toMatchObject({ status: "blocked", cause: expect.stringContaining("PC") });
+    expect(await mac.get("/replication")).toMatchObject({ status: "blocked", cause: expect.stringContaining("PC") });
+    const pushed = () => world!.remote.git("ls-tree", "-r", "--name-only", "main");
+    expect(pushed()).not.toContain("memory/rules/");
+    expect(pushedFormat(world)).toMatchObject({ format: 1 });
+    expect((await pc.get("/replication")).status).toBe("up_to_date");
+
+    // Once PC runs a release that reads the rule, Mac raises the format and sends it.
+    pc = await world.restart(pc, { brainFormat: RELEASE_BRAIN_FORMAT });
+    await settle([pc, mac, pc]);
+    expect((await mac.get("/replication")).status).toBe("up_to_date");
+    expect(pushedFormat(world)).toMatchObject({ format: WRITES });
+    expect(pushed()).toContain("memory/rules/");
+  });
 });
+

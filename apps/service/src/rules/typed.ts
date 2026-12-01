@@ -8,6 +8,7 @@ import { observationFacts, type RuleFacts } from "./observation-facts.ts";
 import { previewRule, storedObservations, unreadPlaces } from "./preview.ts";
 import { writeRuleNote } from "./rule-note.ts";
 import type { RuleSet } from "./rule-set.ts";
+import type { RulesGate } from "./rules-gate.ts";
 
 /** Why a typed rule cannot be drafted or saved now, as the route says it. */
 export class TypedRuleError extends Error {
@@ -25,8 +26,7 @@ export interface TypedRuleDeps {
   rules: RuleSet;
   model: () => Promise<ModelProvider | null>;
   connections: () => readonly ConnectionRecord[];
-  /** Whether this Machine may write rules now: a data folder is open and the Brain format lets it (ADR 0008). */
-  writable: () => boolean;
+  gate: RulesGate;
   now: () => Date;
 }
 
@@ -52,7 +52,7 @@ export class TypedRules {
   }
 
   async typing(): Promise<{ model: boolean; writable: boolean }> {
-    return { model: (await this.d.model()) !== null, writable: this.d.writable() };
+    return { model: (await this.d.model()) !== null, writable: this.d.gate.writable() };
   }
 
   /** `POST /rules/draft`. Throws `TypedRuleError` without a model, and `RuleDraftError` when the words do not make a rule. */
@@ -73,10 +73,11 @@ export class TypedRules {
 
   /** `POST /rules`: write the confirmed draft as a rule note, origin typed. Answers the note's path. */
   save(input: RuleSaveInput): string {
-    if (!this.d.writable()) throw new TypedRuleError("brain_format", BRAIN_FORMAT);
+    if (!this.d.gate.writable()) throw new TypedRuleError("brain_format", BRAIN_FORMAT);
     const parsed = parseConditions(input.source, input.conditions);
     if (!parsed.ok) throw new TypedRuleError("invalid_request", parsed.message);
     const { relPath } = writeRuleNote(this.d.memory, { words: input.words, kind: input.kind, source: input.source, conditions: parsed.conditions, origin: "typed", reason: input.reason }, "user");
+    this.d.gate.wrote();
     this.d.rules.reload();
     return relPath;
   }
