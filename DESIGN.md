@@ -344,7 +344,7 @@ On a phone or with any coarse pointer, every control is a 44 x 44 px target.
 
 ### Screens
 
-- **Home:** a compact heading (mono breadcrumb "HOME / TUESDAY 24 NOVEMBER"), the full-width search field with Browse beside it, For you now (a lead Heads-up card, compact follower lines, or one quiet ruled line when nothing is timely), the Connections line (one ruled line when all is good, otherwise a ruled head and one row per problem), then the Inbox as one continuous ruled list under its 2 px ink rule, and Recently added as a closing ruled line.
+- **Home:** one column at every width: a compact heading (mono breadcrumb "HOME / TUESDAY 24 NOVEMBER"), the full-width search field with Browse beside it, The Daily Briefing (its painting card until Got it or local midday, then one ruled line with the headline and Read briefing), Your day as a ruled band, For you now (its entries, or one quiet ruled line that shares Your day's rule when nothing is timely), then the Inbox as one continuous ruled list under its 2 px ink rule, its heading holding the count and one View menu.
 - **Inbox row:** a 185 px kind column (stamp and word), the subject over its source line, and the time right-aligned; the whole line is the click target, and an open row's detail lines up under the subject column.
   At 720 px and below the stamp and kind come first, then the whole subject, then source and time.
 - **Approvals:** the page title with its sentence, Waiting and Finished tabs, then ruled groups (Drafts to send, Changes to the Brain), each headed by a small stamp, a Georgia heading and one sentence saying what deciding does.

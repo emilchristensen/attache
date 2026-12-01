@@ -1,8 +1,7 @@
 /**
  * Home's Inbox says exactly what it knows (#24 of spec #14): each empty state from its fixture (the open Inbox, the
- * count route and the Connections it read), a failed request on first load and after a good load, the count line
- * relating rows to decisions, the open row and its place kept across a visit to a Draft, and Recently added as one
- * line that is absent while Saving to memory is off. Driven through the Dashboard against the real bundled service;
+ * count route and the Connections it read), a failed request on first load and after a good load, the heading's
+ * count with a Draft waiting in Approvals, and the open row and its place kept across a visit to a Draft. Driven through the Dashboard against the real bundled service;
  * where a state needs answers the stack cannot give on demand, the answer is routed, as the visual captures do.
  */
 import { test, expect, type Page, type Route } from "@playwright/test";
@@ -10,7 +9,7 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AttentionItemView, DecisionTotals } from "@attache/contracts";
 import { api, JourneyBrowser } from "./browser.ts";
-import { inboxRow, openRow } from "./inbox.ts";
+import { inboxRow, openRow, viewMenu } from "./inbox.ts";
 import { routeSignIn } from "./home-fold.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
 
@@ -90,8 +89,7 @@ test("empty: Nothing needs you. only from an exact zero with every source read, 
   await expect(empty.locator(".logo")).toBeVisible();
   await expect(empty.locator(".logo-dot")).toHaveCount(0);
   await expect(page.locator(".masthead .brand .logo-dot")).toHaveCount(0);
-  // Nothing to relate, no failure, no type picker counting nothing.
-  await expect(page.locator(".count-line")).toHaveCount(0);
+  // No failure, and no claim beside the heading.
   await expect(failure(page)).toHaveCount(0);
   await expect(page.locator("[data-need-you]")).toHaveCount(0);
   await page.close();
@@ -208,8 +206,8 @@ test("failed: on first load the Inbox shows the failure with Retry in the rows' 
   await expect(failure(page)).toContainText("The Inbox could not be loaded. This is not an empty list: Attache does not know what is here. The Inbox store is locked");
   await expect(emptyState(page)).toHaveCount(0);
   await expect(rows(page)).toHaveCount(0);
-  await expect(inbox(page).getByRole("button", { name: /^Type:/ })).toHaveCount(0);
-  await expect(page.locator(".count-line")).toHaveCount(0);
+  // The View menu offers no type to count while there are no rows.
+  expect(await typeGroupShown(page)).toBe(false);
   // The count route still answers, and the total stays on the tab; beside a failed list the heading claims nothing.
   await expect(page).toHaveTitle(/^\(\d+\) Attache$/);
   await expect(page.locator("[data-need-you]")).toHaveCount(0);
@@ -217,7 +215,7 @@ test("failed: on first load the Inbox shows the failure with Retry in the rows' 
   await failure(page).getByRole("button", { name: "Retry" }).click();
   await expect(rows(page).first()).toBeVisible();
   await expect(failure(page)).toHaveCount(0);
-  await expect(inbox(page).getByRole("button", { name: /^Type:/ })).toBeVisible();
+  expect(await typeGroupShown(page)).toBe(true);
   await expect(page.locator("[data-need-you]")).toBeVisible();
   await page.close();
 });
@@ -237,7 +235,6 @@ test("failed: after a good load the Inbox keeps its rows, says how old they are,
   await expect(rows(page)).toHaveCount(shown);
   await expect(step).toBeVisible();
   await expect(emptyState(page)).toHaveCount(0);
-  await expect(page.locator(".count-line")).toHaveCount(0);
   await expect(page.locator("[data-need-you]")).toHaveCount(0);
   fails = false;
   await failure(page).getByRole("button", { name: "Retry" }).click();
@@ -246,6 +243,15 @@ test("failed: after a good load the Inbox keeps its rows, says how old they are,
   await api(page, "POST", `/attention/${item.id}/decision`, { decision: "reopen" });
   await page.close();
 });
+
+/** Whether the Inbox's View menu offers the type filter; opens the menu to look and closes it again. */
+async function typeGroupShown(page: Page): Promise<boolean> {
+  await viewMenu(page).click();
+  await expect(inbox(page).locator(".choice-menu-pop")).toBeVisible();
+  const shown = (await inbox(page).locator(".choice-menu-pop").getByRole("group", { name: "Type", exact: true }).count()) > 0;
+  await page.keyboard.press("Escape");
+  return shown;
+}
 
 /** The open Inbox with its first row's Draft waiting in Approvals, and the count route agreeing. */
 async function routeDraftWaiting(page: Page): Promise<string> {
@@ -256,15 +262,15 @@ async function routeDraftWaiting(page: Page): Promise<string> {
   return TASKS[9]!;
 }
 
-test("count line: relates the rows to the decisions when a Draft waits, and is absent when every row is a decision here", async () => {
+test("count: with a Draft waiting in Approvals the heading counts the decisions here, and no line relates rows to decisions", async () => {
   const page = await journeys.open("/");
   await expect(rows(page).first()).toBeVisible();
-  await expect(page.locator(".count-line")).toHaveCount(0);
   const total = (await api<{ items: unknown[] }>(page, "GET", "/attention?state=open")).items.length;
   await routeDraftWaiting(page);
   await page.reload();
   await expect(page.locator("[data-need-you]")).toHaveText(`${total - 1} need you here`);
-  await expect(page.locator(".count-line")).toHaveText(`${total - 1} items below need you · 1 Draft in Approvals`);
+  await expect(rows(page).first()).toBeVisible();
+  await expect(inbox(page)).not.toContainText(/below needs? you|Drafts? in Approvals/);
   await page.close();
 });
 
@@ -334,18 +340,7 @@ test("a Draft visit: the row comes back even when new items moved it past the sh
   await page.close();
 });
 
-test("Recently added: one line saying nothing reached the Brain without review, absent while Saving to memory is off", async () => {
-  const page = await journeys.open("/");
-  const recent = page.getByRole("region", { name: "Recently added" });
-  await expect(recent.locator(".recently-added-line")).toHaveText(/^Recently added\s*Nothing was written without your review in the last 7 days\.$/);
-  await api(page, "PUT", "/features", { changes: { capture: false }, cascade: true });
-  await expect(recent).toHaveCount(0);
-  await expect(rows(page).first()).toBeVisible();
-  await api(page, "PUT", "/features", { changes: { capture: true }, cascade: true });
-  await expect(recent).toBeVisible();
-});
-
-test("captures: the empty, failed and Recently added states in light, dark and narrow", async () => {
+test("captures: the empty and failed states in light, dark and narrow", async () => {
   const page = await journeys.newPage();
   await routeOpen(page);
   await routeCount(page, NONE);

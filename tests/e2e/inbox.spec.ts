@@ -7,7 +7,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { api, JourneyBrowser, nextFrames } from "./browser.ts";
-import { inboxRow, inboxType, inboxView, openRow, typeChoices } from "./inbox.ts";
+import { inboxRow, inboxType, inboxView, openRow, typeChoices, viewMenu } from "./inbox.ts";
 import { buildAll, startStack, type Stack } from "./stack.ts";
 
 let stack: Stack;
@@ -82,9 +82,9 @@ test("rows: kind stamp and word, subject, source line and time; a review request
   // The subject is the row's own words, without the verb the kind word already says.
   await expect(review.locator("[data-row-toggle]")).toHaveText("Add checkout retry");
   await expect(review.locator(".inbox-time")).toHaveText(/^\d\d:\d\d$|^Yesterday$|^\d+ \w{3}$/);
-  // The kind column is 150 px in the Inbox's two thirds (185 px at full width), with a 34 px stamp and a 19 px glyph.
+  // The kind column is 185 px with the Inbox across Home's one column, with a 34 px stamp and a 19 px glyph.
   const kind = (await review.locator(".inbox-kind").boundingBox())!;
-  expect(Math.round(kind.width)).toBe(150);
+  expect(Math.round(kind.width)).toBe(185);
   const stamp = (await review.locator(".type-icon").boundingBox())!;
   expect([Math.round(stamp.width), Math.round(stamp.height)]).toEqual([34, 34]);
   expect(Math.round((await review.locator(".type-icon svg").boundingBox())!.width)).toBe(19);
@@ -231,35 +231,39 @@ test("type picker and views: counts in the options, one type, Newest first, Grou
   await page.close();
 });
 
-test("arrivals: a new item waits behind Show new items, without scrolling the page or closing the open row", async () => {
+test("arrivals: a new item waits behind Show new items, a line that waits while the owner is in the Inbox, so the open row never moves", async () => {
   const page = await journeys.open("/");
   await page.setViewportSize({ width: 1280, height: 800 });
   const open = inboxRow(page, "Add checkout retry");
   await openRow(open);
   await open.scrollIntoViewIfNeeded();
-  const scroller = page.locator(".page");
-  const before = { scroll: await scroller.evaluate((el) => el.scrollTop), top: (await open.boundingBox())!.y, order: await rows(page).locator("[data-row-toggle]").allTextContents() };
+  const before = { top: (await open.boundingBox())!.y, order: await rows(page).locator("[data-row-toggle]").allTextContents() };
   const showNew = page.locator("[data-show-new]");
-  // The control's place is kept while nothing waits.
-  await expect(showNew).toBeHidden();
-  const reserved = (await showNew.evaluate((el) => el.getBoundingClientRect().width)) > 0;
-  expect(reserved).toBe(true);
+  // The line is there only while new items wait.
+  await expect(showNew).toHaveCount(0);
   writeFileSync(join(stack.vaultDir, "Projects/Urgent.md"), `# Urgent\n\n- [ ] Renew the signing certificate due:${day(-1)}\n`);
   await refreshNotes(page);
-  await expect(showNew).toHaveText("Show 1 new item", { timeout: 30_000 });
-  await expect(page.getByRole("status").filter({ hasText: "1 new item waiting" })).toBeAttached();
-  // Nothing moved: same scroll, same place for the open row, same order, the row still open.
-  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(before.scroll);
+  await expect(page.getByRole("status").filter({ hasText: "1 new item waiting." })).toBeAttached({ timeout: 30_000 });
+  // Focus and the pointer are in the Inbox: the line waits, and nothing moved: the open row in its place on screen, in
+  // the same order, still open.
+  await expect(showNew).toHaveCount(0);
   expect((await open.boundingBox())!.y).toBe(before.top);
   expect(await rows(page).locator("[data-row-toggle]").allTextContents()).toEqual(before.order);
   await expect(open.locator("[data-row-toggle]")).toHaveAttribute("aria-expanded", "true");
   await expect(inboxRow(page, "Renew the signing certificate")).toHaveCount(0);
+  // Once the owner leaves the Inbox the line appears under its heading.
+  await page.locator(".home-head h1").click();
+  await expect(showNew).toHaveText("Show 1 new item");
+  const [heading, line, list] = [(await page.locator("#inbox .inbox-head").boundingBox())!, (await showNew.boundingBox())!, (await page.locator("#inbox .inbox-rows").boundingBox())!];
+  expect(line.y).toBeGreaterThanOrEqual(heading.y + heading.height - 1);
+  expect(line.y + line.height).toBeLessThanOrEqual(list.y + 1);
+  await expect(open.locator("[data-row-toggle]")).toHaveAttribute("aria-expanded", "true");
   await showNew.click();
   // The overdue item takes its place by priority, and the keyboard lands on it.
   const arrived = inboxRow(page, "Renew the signing certificate");
   await expect(arrived).toBeVisible();
   await expect(arrived.locator("[data-row-toggle]")).toBeFocused();
-  await expect(showNew).toBeHidden();
+  await expect(showNew).toHaveCount(0);
   await page.close();
 });
 
@@ -484,16 +488,15 @@ test("narrow: at 360 px the pickers work, the stamp and kind come first, the who
   await expect(rows(page).first()).toBeVisible();
   await page.locator("#inbox").evaluate((el) => el.scrollIntoView({ block: "start" }));
   await page.screenshot({ path: "test-results/screens/narrow-home-inbox-head.png" });
-  // On a narrow window Show new items' place shows the range while nothing waits, at the button's height.
-  await expect(page.locator(".inbox-tools-range")).toHaveText(/^1–20 of \d+$/);
-  expect(Math.round((await page.locator(".inbox-tools-range").boundingBox())!.height)).toBe(44);
+  // The one View menu stays at the end of the heading's line, with nothing kept in place for Show new items.
+  const [heading, menu] = [(await page.locator("#inbox h2").boundingBox())!, (await viewMenu(page).boundingBox())!];
+  expect(menu.y).toBeLessThan(heading.y + heading.height);
+  await expect(page.locator("#inbox [data-show-new]")).toHaveCount(0);
   await inboxType(page, "Deadline");
   await expect(rows(page).first()).toHaveAttribute("data-type", "deadline");
   await inboxView(page, "Newest first");
-  // Group by type keeps Show new items' place too, with the count in it.
   await inboxView(page, "Group by type");
-  await expect(page.locator(".inbox-tools-range")).toHaveText(/^\d+ items$/);
-  expect(Math.round((await page.locator(".inbox-tools-range").boundingBox())!.height)).toBe(44);
+  await expect(viewMenu(page)).toHaveText(/^View: Group by type · Deadline/);
   await inboxView(page, "Priority order");
   const long = inboxRow(page, LONG);
   await long.scrollIntoViewIfNeeded();

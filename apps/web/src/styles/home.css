@@ -19,6 +19,13 @@
 .home-areas > .for-you-now {
   margin-bottom: var(--s-6);
 }
+/* For you now's quiet line right under Your day: two ruled bands that share the rule between them. */
+.home-areas > .your-day:has(+ .for-you-now.quiet) {
+  margin-bottom: 0;
+}
+.home-areas > .your-day + .for-you-now.quiet {
+  border-top: 0;
+}
 .home-areas > .inbox {
   margin-top: 0;
 }

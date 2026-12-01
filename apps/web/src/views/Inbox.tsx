@@ -12,7 +12,8 @@ import { anchorOf, useReturnToAnchor } from "./inbox-return.ts";
 import { useSignals } from "../nav-signals.ts";
 import { AttentionDot } from "../components/AttentionDot.tsx";
 import type { HeadsUpClock } from "../heads-up-clock.ts";
-import { ALL_TYPES, groupRows, listedNow, PAGE_SIZE, pageLabel, revealRow, typeOptions, withType } from "../inbox-view.ts";
+import { ALL_TYPES, groupRows, listedNow, PAGE_SIZE, pageLabel, revealRow, showNewLine, typeOptions, withType } from "../inbox-view.ts";
+import { useHold } from "../hold.ts";
 import { snoozeChoices } from "../inbox-rows.ts";
 import { INBOX_VIEWS, useInboxPlace, viewMenuWords, type InboxViewId } from "../inbox-place.ts";
 import { moveAmongRows, useRowKeys, type RowKey } from "../shortcuts.ts";
@@ -97,9 +98,9 @@ function ViewMenu({ items, type, view, onType, onView }: ViewMenuProps) {
   );
 }
 
-/** "Show 3 new items": a line under the heading, there only while new items wait, so arrivals never move a row unasked. */
-function ShowNew({ arrivals, onShowNew }: { arrivals: number; onShowNew: () => void }) {
-  if (arrivals === 0) return null;
+/** "Show 3 new items": a line under the heading, drawn while `shown` (`inbox-view.ts` `showNewLine`). */
+function ShowNew({ shown, arrivals, onShowNew }: { shown: boolean; arrivals: number; onShowNew: () => void }) {
+  if (!shown || arrivals === 0) return null;
   return (
     <button className="inbox-show-new" data-show-new onClick={onShowNew}>
       Show {plural(arrivals, "new item")}
@@ -229,8 +230,14 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
   const openRow = useCallback((id: string) => setPlace({ openId: id }), [setPlace]);
   useInboxKeys(live, actions, place.openId, openRow);
 
+  // The line waits to appear, and to go, while the pointer or focus holds the Inbox and it has rows to move.
+  const { held, holdProps } = useHold("data-item-id");
+  const [lineShown, setLineShown] = useState(false);
+  const lineNow = showNewLine(lineShown, arrivals.length, held && list.entries.length > 0);
+  if (lineNow !== lineShown) setLineShown(lineNow);
   const showNew = () => {
     const first = arrivals[0]?.id;
+    setLineShown(false);
     setSaid(`${plural(arrivals.length, "new item")} added.`);
     list.showNew();
     if (first) focusAfter(first, "row");
@@ -271,7 +278,7 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
     );
 
   return (
-    <section ref={section} id="inbox" className="inbox" aria-labelledby={heading}>
+    <section ref={section} id="inbox" className="inbox" aria-labelledby={heading} {...holdProps}>
       <InboxHeading id={heading} failed={!hiddenView && failure !== null}>
         <ViewMenu
           items={live}
@@ -283,9 +290,9 @@ export function Inbox({ attentionOn, draftsOn, connections, suggested, clock }: 
           }}
         />
       </InboxHeading>
-      <ShowNew arrivals={arrivals.length} onShowNew={showNew} />
+      <ShowNew shown={lineNow} arrivals={arrivals.length} onShowNew={showNew} />
       <p className="sr-only" role="status">
-        {arrivals.length ? `${plural(arrivals.length, "new item")} waiting. Show new items adds them.` : said}
+        {arrivals.length ? `${plural(arrivals.length, "new item")} waiting.${lineNow ? " Show new items adds them." : ""}` : said}
       </p>
       {hiddenView && <p className="inbox-hidden-note">Snoozed and dismissed items. Reopen one to bring it back.</p>}
       {failure && <GroupFailure what={hiddenView ? "Hidden items" : "The Inbox"} error={failure} answeredAt={source.answeredAt} retry={source.reload} retained={live !== null} />}

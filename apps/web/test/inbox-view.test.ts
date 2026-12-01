@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { frozenList, groupRows, listedNow, ordered, PAGE_SIZE, pageLabel, PREVIEWS, revealRow, typeOptions, withType, type ViewItem } from "../src/inbox-view.ts";
+import { frozenList, groupRows, listedNow, ordered, PAGE_SIZE, pageLabel, PREVIEWS, revealRow, showNewLine, typeOptions, withType, type ViewItem } from "../src/inbox-view.ts";
 
 // The Inbox list's rules: order, the frozen snapshot and its arrivals, pages, the type picker and Group by type.
 
@@ -182,5 +182,17 @@ describe("coming back to a row: it is shown, so its place can be kept", () => {
   });
   it("asks for nothing when the row is gone", () => {
     expect(revealRow("gone", many, { grouped: false, shown: 20, expanded: [] })).toBeNull();
+  });
+});
+
+describe("the Show new items line", () => {
+  it.each<[string, boolean, number, boolean, boolean]>([
+    ["appears when items wait and nothing holds the Inbox", false, 2, false, true],
+    ["stays away while nothing waits", false, 0, false, false],
+    ["waits to appear while the pointer or focus holds the Inbox", false, 2, true, false],
+    ["stays while held, even once nothing waits, so the rows under it never move", true, 0, true, true],
+    ["goes once nothing waits and nothing holds the Inbox", true, 0, false, false],
+  ])("%s", (_, shown, arrivals, held, expected) => {
+    expect(showNewLine(shown, arrivals, held)).toBe(expected);
   });
 });

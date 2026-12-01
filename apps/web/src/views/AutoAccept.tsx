@@ -15,7 +15,7 @@ export function AutoAccept() {
     <section className="card stack" aria-labelledby="auto-accept-title">
       <h3 id="auto-accept-title">Auto-accept</h3>
       <p className="small muted">
-        A connected Harness writes its saves to your Brain without review. Switch it off and it asks you to confirm every save first, on this Machine only. Your identity record is never changed this way, and every change written without review shows on Home under Recently added for 7 days, where you can revert it.
+        A connected Harness writes its saves to your Brain without review. Switch it off and it asks you to confirm every save first, on this Machine only. Your identity record is never changed this way, and every change written without review shows in the Brain's Library under Recently added for 7 days, where you can revert it.
       </p>
       {list.loading && !list.data && <Loading lines={1} />}
       <ErrorState error={list.error} retry={list.reload} />
