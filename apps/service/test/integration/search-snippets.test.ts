@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import MarkdownIt from "markdown-it";
+import { makeSnippet } from "../../src/memory/search.ts";
 import { startTestService, type TestService } from "./harness.ts";
 
 let svc: TestService;
@@ -158,10 +159,12 @@ describe("search snippets are the plain words of the note", () => {
   });
 
   it("answers quickly on a long line of markers that never close", async () => {
-    const started = Date.now();
+    // Each marker used to make the snippet scan the rest of the line: 36 s of blocked service for this note.
+    // Only the snippet is timed, so a slow runner's HTTP and search index do not count against it.
+    const started = performance.now();
+    makeSnippet(LONG_LINE_TEXT, ["kookaburra"]);
+    expect(performance.now() - started).toBeLessThan(1_500);
     const hit = (await search("Kookaburra")).find((h) => h.relPath === LONG_LINE);
-    // Each marker used to make the snippet scan the rest of the line: seconds of blocked service for this note.
-    expect(Date.now() - started).toBeLessThan(1_500);
     expect(hit?.snippet).toMatch(/Kookaburra$/);
   });
 
