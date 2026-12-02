@@ -291,6 +291,36 @@ export const MIGRATIONS: readonly string[] = [
   create table lead_time_rejections (id integer primary key, minutes integer not null, at text not null);
   create table lead_time_hand_changes (id integer primary key, at text not null);
   `,
+  // Spec #158: the caught list, what Noise rules kept out of this Machine's Source refreshes, one row per observation
+  // (the latest rule and time that caught it). Local state, never part of the Brain: never indexed, never replicated,
+  // never sent to a model; housekeeping deletes rows not caught for 7 days.
+  `
+  create table caught_observations (
+    connection_id text not null,
+    kind text not null,
+    external_id text not null,
+    rule_id text not null,
+    source text not null,
+    sender text,
+    subject text not null,
+    url text,
+    occurred_at text,
+    first_caught_at text not null,
+    caught_at text not null,
+    primary key (connection_id, kind, external_id)
+  );
+  create index caught_observations_rule on caught_observations(rule_id, caught_at);
+  create index caught_observations_at on caught_observations(caught_at);
+  `,
+  // Spec #158 Not for me: an Inbox item keeps what its observation reported, by the rule vocabulary's fields (JSON),
+  // so any Machine can offer its scopes and match the rule a decision makes against the other open items.
+  `
+  alter table attention_items add column rule_facts text;
+  `,
+  // Spec #158 Signal rules: the id of the Signal rule that matched an Inbox item's observation at its last Source refresh.
+  `
+  alter table attention_items add column signal_rule text;
+  `,
 ];
 
 const fitsInNumber = (v: number | bigint): number | bigint => (typeof v === "bigint" && v <= BigInt(Number.MAX_SAFE_INTEGER) && v >= BigInt(Number.MIN_SAFE_INTEGER) ? Number(v) : v);

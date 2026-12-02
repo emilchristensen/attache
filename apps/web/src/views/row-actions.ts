@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useRef } from "react";
-import type { AttentionDraftBody, AttentionItemView, JobView } from "@attache/contracts";
+import type { AttentionDraftBody, AttentionItemView, JobView, NotForMeAnswer } from "@attache/contracts";
 import { post } from "../api.ts";
 import { navigate, useAction } from "../components/ui.tsx";
 import { firstStepFor } from "../inbox-first-step.ts";
 import { openDraftId } from "../linked-draft.ts";
 import { draftHref } from "../routes.ts";
-import type { RowActions, RowDecision, RowPlace } from "./InboxRow.tsx";
+import type { NotForMeChoice } from "../rule-draft.ts";
+import type { DecidedKind, RowActions, RowDecision, RowPlace } from "./InboxRow.tsx";
 
 interface Options {
   /** Ask the list again after a change. */
   reload: () => void;
   /** A decision that takes the item out of the list succeeded: the row stays in its place as one line with Undo. */
-  onDecided: (item: AttentionItemView, decision: RowDecision, until: string | null) => void;
+  onDecided: (item: AttentionItemView, decision: DecidedKind, until: string | null) => void;
   /** Undo succeeded: the item is open again. */
   onUndone?: (item: AttentionItemView) => void;
   /** Before View draft leaves Home, so the list can keep its place. */
@@ -25,7 +26,7 @@ export const unreadPrep = (item: AttentionItemView) => item.kind === "meeting_pr
 
 /**
  * What an Inbox row and a For you now entry can do, the same in both lists: decide (Start working, Done, Snooze,
- * Dismiss, Reopen), Start working's first step, Undo, prepare a Draft and view one. A failure says so in a
+ * Dismiss, Reopen), Not for me, Start working's first step, Undo, prepare a Draft and view one. A failure says so in a
  * notification and never leaves a decision looking made; `decide` answers whether it was.
  */
 export function useRowActions({ reload, onDecided, onUndone, beforeViewDraft, draftsOn }: Options): { actions: RowActions; undo: (item: AttentionItemView) => void } {
@@ -37,6 +38,19 @@ export function useRowActions({ reload, onDecided, onUndone, beforeViewDraft, dr
         // Marked before the list is asked again, so only a later answer can retire the line. Start working and Not
         // started (a reopen of an open item) only change its tag: the row stays a row.
         if (decision !== "start" && !(decision === "reopen" && item.state === "open")) onDecided(item, decision, until ?? null);
+        reload();
+        return true;
+      });
+      return done === true;
+    },
+    [run, onDecided, reload],
+  );
+  // Not for me makes its rule at once; the decided line names it, from the answer, until Undo removes it.
+  const notForMe = useCallback(
+    async (item: AttentionItemView, choice: NotForMeChoice, reason: string): Promise<boolean> => {
+      const done = await run(`decide:${item.id}`, async () => {
+        const answer = await post<NotForMeAnswer>(`/attention/${item.id}/decision`, { decision: "not_for_me", ...choice, ...(reason ? { reason } : {}) });
+        onDecided({ ...item, notForMeRule: { id: answer.rule.id, rule: answer.rule.rule } }, "not_for_me", null);
         reload();
         return true;
       });
@@ -84,6 +98,7 @@ export function useRowActions({ reload, onDecided, onUndone, beforeViewDraft, dr
   return {
     actions: {
       decide,
+      notForMe,
       start,
       busy: busy !== null,
       prepareDraft,

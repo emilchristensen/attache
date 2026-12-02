@@ -7,19 +7,20 @@ import type { MachineIdentity } from "../core/machine.ts";
 import { writeFileWhole } from "../platform/replace-file.ts";
 import { REVIEW_STATE_DIR } from "../review-state/files.ts";
 import { ChangeLog, type ChangeMeta, type ListChangesOptions, type MemoryChange, type NewChange } from "./change-log.ts";
-import { agentSessionFile, archiveManifest, captureFile, captureTitle, connectorSnapshotFile, deliverableFile, formatSource, oneLine, sourceToYaml, sessionLogHead, withFrontmatter, wrapUpFile, type AgentSessionMeta } from "./evidence-files.ts";
+import { agentSessionFile, archiveManifest, captureFile, captureTitle, connectorSnapshotFile, deliverableFile, formatSource, sourceToYaml, sessionLogHead, withFrontmatter, wrapUpFile, type AgentSessionMeta } from "./evidence-files.ts";
 import { connectorSnapshotPath, deliverableName, sessionLogPath, wrapUpPath } from "./evidence-paths.ts";
 import { Indexer, planScan, type IndexRoot } from "./indexer.ts";
-import { applyStateCorrection, appendHistory, parseMarkdown, parseStateEntries, removeStateEntry, renderMemoryDoc, slugify, splitFrontmatter, toLf } from "./markdown.ts";
+import { applyStateCorrection, appendHistory, oneLineTitle, parseMarkdown, parseStateEntries, removeStateEntry, renderMemoryDoc, replaceHeading, slugify, splitFrontmatter, toLf } from "./markdown.ts";
 import { assertWritable, isProtected, normalizeRel, resolveInside, type WriteActor, PolicyError } from "./policy.ts";
 import { factDay } from "./review-date.ts";
 import { WriterLock } from "./writer-lock.ts";
+import { oneLine } from "../core/text.ts";
 
 /** Kept here as well, where callers have always imported them from. */
 export type { ChangeMeta, MemoryChange } from "./change-log.ts";
 export { formatSource } from "./evidence-files.ts";
 
-export const MEMORY_TYPES = ["person", "project", "decision", "note"] as const;
+export const MEMORY_TYPES = ["person", "project", "decision", "note", "rule"] as const;
 export type MemoryType = (typeof MEMORY_TYPES)[number];
 
 export interface SourceRef {
@@ -50,6 +51,7 @@ const README = `# Attache data folder
 Attache keeps your knowledge here as plain Markdown. You can read and edit these files in any editor, including Obsidian.
 
 - \`memory/\` is curated memory: people, projects, decisions and notes Attache recalls as knowledge.
+  \`memory/rules/\` holds Noise and Signal rules: notes that decide what Attache keeps out and what it brings forward.
   Each note has a \`## Current State\` section (one dated entry per subject, replaced on correction) and an append-only \`## History\`.
 - \`evidence/\` is archived evidence: captures, Harness sessions and connector observations (and chat archives from earlier versions).
   Attache cites it but does not treat it as confirmed fact.
@@ -304,6 +306,24 @@ export class MemoryStore {
     if (!removed) throw new PolicyError(`${n} has no current “${input.subject}”`, "invalid_path");
     this.writeFile(n, bumpFrontmatter(text, { updated: this.today() }), actor);
     return this.recordChange({ docRelPath: n, change: "correct", subject: removed.subject, beforeValue: removed.value, afterValue: null, beforeReview: removed.review ?? null, reason: input.reason, source: null, actor, status: "applied" }, meta);
+  }
+
+  /**
+   * Give a curated note a new title: its heading and its frontmatter `title`.
+   * The old title is kept in History, and the change log keeps both, so the
+   * rename can be undone.
+   */
+  retitle(rel: string, input: { title: string; reason: string }, actor: WriteActor, meta: ChangeMeta = {}): MemoryChange {
+    const n = normalizeRel(rel);
+    if (!n.startsWith("memory/")) throw new PolicyError(`Only curated memory notes can be renamed: ${n}`, "invalid_path");
+    const title = oneLineTitle(input.title);
+    if (!title) throw new PolicyError("A note's title cannot be empty", "invalid_path");
+    const raw = this.read(n);
+    const before = parseMarkdown(raw, n).title;
+    const { frontmatter } = splitFrontmatter(raw);
+    const renamed = replaceHeading(Object.keys(frontmatter).length ? bumpFrontmatter(raw, { title, updated: this.today() }) : raw, title);
+    this.writeFile(n, appendHistory(renamed, eventLine(this.today(), `title was "${before}"; renamed: ${input.reason}`)), actor);
+    return this.recordChange({ docRelPath: n, change: "retitle", subject: null, beforeValue: before, afterValue: title, reason: input.reason, source: null, actor, status: "applied" }, meta);
   }
 
   /**

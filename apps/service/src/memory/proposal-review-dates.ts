@@ -1,4 +1,4 @@
-import type { MemorySaveItem } from "@attache/contracts";
+import type { ProposalItem } from "@attache/contracts";
 
 /**
  * A Proposal's item as it is applied today. A Review date must come after the
@@ -8,7 +8,7 @@ import type { MemorySaveItem } from "@attache/contracts";
  * new Review date with a later save. Asking for a new date instead would make a
  * one-click decision a form, and refusing would leave only Reject.
  */
-export function withoutPassedReviewDates(item: MemorySaveItem, today: string): MemorySaveItem {
+export function withoutPassedReviewDates<T extends ProposalItem>(item: T, today: string): T {
   const facts = item.facts ?? [];
   const passed = facts.filter((f) => f.review !== undefined && f.review <= today);
   if (!passed.length) return item;
@@ -18,5 +18,5 @@ export function withoutPassedReviewDates(item: MemorySaveItem, today: string): M
     return rest;
   });
   const dropped = passed.map((f) => `Review date ${f.review} of "${f.subject}" dropped: it had passed when the Proposal was applied`);
-  return { ...item, facts: kept, events: [...(item.events ?? []), ...dropped] } as MemorySaveItem;
+  return { ...item, facts: kept, events: [...(item.events ?? []), ...dropped] } as T;
 }

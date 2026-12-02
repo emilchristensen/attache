@@ -1,27 +1,28 @@
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import type { AttentionItemView, Coverage } from "@attache/contracts";
+import type { AttentionItemView } from "@attache/contracts";
 import type { Db } from "../core/db.ts";
 import type { Logger } from "../core/log.ts";
 import { isReviewPath, listReviewFiles, readReviewFile, removeReviewFile, reviewPath, writeReviewFile } from "../review-state/files.ts";
+import { allRecords, recordByKey } from "./item-rows.ts";
 import {
-  allRecords,
   applyCandidates,
   decide,
   deleteConnection,
   forgetItem,
   nextMeetingEnd,
   passTime,
-  recordByKey,
   rederiveStates,
   resolveConnection,
   resolveItems,
   takeRecord,
+  type AppliedSource,
   type ApplyResult,
   type CandidateWithSource,
+  type DecisionDetail,
   type InboxContext,
 } from "./engine.ts";
-import { parseInboxRecord, type InboxDecisionKind, type InboxRecord } from "./inbox-record.ts";
+import { deriveState, parseInboxRecord, type InboxDecisionKind, type InboxRecord } from "./inbox-record.ts";
 
 export interface InboxDeps {
   db: Db;
@@ -50,16 +51,27 @@ export class Inbox {
     this.d = deps;
   }
 
-  apply(source: { sourceKind: string; connectionId: string | null; coverage: Coverage; previousCoverage: Coverage | null }, candidates: CandidateWithSource[], briefingId: string | null = null): ApplyResult {
+  apply(source: AppliedSource, candidates: CandidateWithSource[], briefingId: string | null = null): ApplyResult {
     const out = applyCandidates(this.d.db, source, candidates, briefingId, this.d.ctx);
     this.write(out.touched);
     return out;
   }
 
-  decide(id: string, decision: InboxDecisionKind, actor: string, until?: string): AttentionItemView {
-    const item = decide(this.d.db, id, decision, actor, until, this.d.ctx);
+  decide(id: string, decision: InboxDecisionKind, actor: string, detail: DecisionDetail = {}): AttentionItemView {
+    const item = decide(this.d.db, id, decision, actor, detail, this.d.ctx);
     this.write([item.key]);
     return item;
+  }
+
+  /** Every item's replicated record, in key order: what Not for me matches its rule against. */
+  records(): InboxRecord[] {
+    return allRecords(this.d.db);
+  }
+
+  /** The records of the items open now. */
+  openRecords(): InboxRecord[] {
+    const now = this.d.ctx.now();
+    return this.records().filter((r) => deriveState(r.item, r.decision, now).state === "open");
   }
 
   /** Resolve these items, as their source says they are settled. Returns the keys it resolved. */

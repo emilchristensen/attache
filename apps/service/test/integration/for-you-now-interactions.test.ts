@@ -20,11 +20,12 @@ const START = Date.parse("2026-11-18T08:00:00.000Z");
 const clock = new ManualClock(START);
 const at = (iso: string) => Date.parse(iso);
 
-const meeting = (id: string, summary: string, start: string, end: string) => ({
+const meeting = (id: string, summary: string, start: string, end: string, organizer?: string) => ({
   id,
   summary,
   start: { dateTime: start },
   end: { dateTime: end },
+  ...(organizer ? { organizer: { email: organizer } } : {}),
   attendees: [{ email: "alex@example.com", self: true, responseStatus: "accepted" }, { email: "nora@client.example", displayName: "Nora Lind", responseStatus: "accepted" }],
 });
 
@@ -40,6 +41,9 @@ beforeAll(async () => {
     meeting("standup", "Team standup", "2026-11-18T11:00:00Z", "2026-11-18T11:15:00Z"),
     meeting("review", "Design review", "2026-11-18T13:00:00Z", "2026-11-18T13:30:00Z"),
     meeting("retro", "Sprint retro", "2026-11-18T15:00:00Z", "2026-11-18T15:30:00Z"),
+    // Organised by people outside the team: Not for me offers "This organiser" on their prep.
+    meeting("demo", "Vendor demo", "2026-11-18T16:00:00Z", "2026-11-18T16:30:00Z", "sales@vendor.example"),
+    meeting("webinar", "Partner webinar", "2026-11-18T17:00:00Z", "2026-11-18T17:30:00Z", "events@partner.example"),
   ];
   useFakeClaude(fx.url);
   process.env.ATTACHE_TEST_ENDPOINTS = "1";
@@ -210,6 +214,46 @@ describe("interaction history from decisions", () => {
       expect((await history()).filter((e) => e.occurrenceId === retro)).toEqual([expect.objectContaining({ event: "started", at: "2026-11-18T14:20:00.000Z", inForYouNow: true })]);
     } finally {
       await svc.call("DELETE", "/for-you-now/lead-time");
+    }
+  });
+});
+
+describe("Not for me in the interaction history", () => {
+  const notForMe = (item: AttentionItemView) => svc.call("POST", `/attention/${item.id}/decision`, { decision: "not_for_me", scope: "organiser" });
+
+  it("records Not for me on a For you now entry against its occurrence, not as dismissed, and the occurrence never expires", async () => {
+    await moveTo("2026-11-18T15:50:00.000Z");
+    const demo = (await forYouNow()).find((e) => e.itemKey === "gcal:demo")!;
+    expect(demo.reason).toBe("meeting-prep");
+    await shown([demo]);
+    const item = await itemByKey("gcal:demo");
+    expect(item.notForMe.map((s) => s.id)).toContain("organiser");
+
+    const r = await notForMe(item);
+    expect(r.status).toBe(200);
+    expect((await history()).filter((e) => e.occurrenceId === demo.occurrenceId)).toEqual([
+      expect.objectContaining({ event: "shown" }),
+      expect.objectContaining({ event: "not_for_me", itemKey: "gcal:demo", reason: "meeting-prep", at: "2026-11-18T15:50:00.000Z", about: "2026-11-18T16:00:00.000Z", inForYouNow: true }),
+    ]);
+
+    // Not for me ends the occurrence, as Dismiss does: housekeeping does not mark it expired when the meeting ends.
+    await moveTo("2026-11-18T16:31:00.000Z");
+    expect(await eventsOf(demo.occurrenceId)).toEqual(["shown", "not_for_me"]);
+  });
+
+  it("records nothing while Learn my timing is off, and the decision still stands", async () => {
+    await moveTo("2026-11-18T16:50:00.000Z");
+    const webinar = (await forYouNow()).find((e) => e.itemKey === "gcal:webinar")!;
+    await shown([webinar]);
+    await svc.put("/for-you-now/learning", { on: false });
+    try {
+      const before = await history();
+      const r = await notForMe(await itemByKey("gcal:webinar"));
+      expect(r.status).toBe(200);
+      expect((await itemByKey("gcal:webinar")).state).toBe("dismissed");
+      expect(await history()).toEqual(before);
+    } finally {
+      await svc.put("/for-you-now/learning", { on: true });
     }
   });
 });

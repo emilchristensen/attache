@@ -40,7 +40,7 @@ Success is an owner who can see in a glance what waits for them, decide it in a 
 
 - The service runs in the background on the owner's computer and serves the Dashboard at `http://127.0.0.1:7427`; each browser, the command line and each Harness pairs with a one-time code.
 - The Dashboard's screens are Home, Approvals, Brain, Connections, Jobs and Settings, in one masthead, or a bottom bar on a narrow window.
-- Home holds Search the Brain, For you now, the Inbox, Recently added and the Connections that need a look.
+- Home holds Search the Brain, the Daily Briefing, Your day and the Inbox, with For you now on top of its Priority view, in one column, and the Connections that need a look; Recently added is in the Brain's Library.
 - Connections are optional and start read-only: local Markdown and Obsidian folders, GitHub, Jira, Confluence, Slack, Gmail, Google Calendar, a model provider, and the Harnesses.
 - Replication (opt-in) keeps every Machine's copy of the Brain the same through a private git repository.
 - Jobs (research, briefings, Draft preparation, Source refresh) keep running when the browser closes.

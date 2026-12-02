@@ -12,8 +12,9 @@ import { cloneBrain, isEmptyFolder, notEmptyRefusal, prepareRepository, refusalO
 import { ReplicationSettingsStore, type ReplicationSettings } from "./settings.ts";
 import { ReplicatedMachines } from "./machines.ts";
 import { isMachineRecordPath, MachineRecords } from "./machine-records.ts";
-import { BRAIN_FORMAT_FILE, brainFormatHold, nextBrainFormat, readBrainFormat, readBrainFormatFile, RELEASE_BRAIN_FORMAT, writeBrainFormatFile, type BrainFormatSupport } from "./brain-format.ts";
+import { BRAIN_FORMAT_FILE, brainFormatHold, formatOf, nextBrainFormat, readBrainFormat, readBrainFormatFile, RELEASE_BRAIN_FORMAT, writeBrainFormatFile, type BrainFormatSupport } from "./brain-format.ts";
 import { ReaderLease } from "./reader-lease.ts";
+import { forgetUnsentFormat, machinesNotReading, readUnsentFormat, unsentFormatCause, writeUnsentFormat } from "./unsent-format.ts";
 import type { LeaseRecord } from "../reader/lease.ts";
 import type { MergeNotice, RemoteVerdict, ReplicationSeams } from "./seams.ts";
 
@@ -158,6 +159,30 @@ export class Replication {
     const status = moved ? "blocked" : s.status;
     const pause = status === "paused" && s.pausedFormat !== null ? { reason: "newer_brain_format" as const, brainFormat: s.pausedFormat, readsBrainFormat: this.brainFormat.reads } : null;
     return { status, remote: s.remote, cause: moved ?? s.cause, lastCheckedAt: s.checkedAt, lastPushedAt: s.pushedAt, upToDateAt: s.upToDateAt, pause };
+  }
+
+  /**
+   * Whether this Machine may write files of Brain format `format` now (ADR 0008): its release writes that format and,
+   * with Replication on, the Brain is already in it, so every Machine heard from in the last 30 days reads it.
+   * With Replication off, this Machine's is the only copy of the Brain.
+   */
+  mayWriteFormat(format: number): boolean {
+    if (this.brainFormat.writes < format) return false;
+    const s = this.settings.get();
+    if (!s) return true;
+    if (this.folderMoved(s)) return false;
+    return (formatOf(readBrainFormatFile(s.dataFolder)) ?? 0) >= format;
+  }
+
+  /**
+   * A file of Brain format `format` was written to the data folder. With Replication off nothing but this Machine's
+   * release gated it, so it is recorded, and Replication switched on again sends nothing until the Brain is in that
+   * format (`unsentFormat`). With Replication on, `mayWriteFormat` already held it to the Brain's format.
+   */
+  noteFormatWritten(format: number): void {
+    const root = this.deps.dataRoot();
+    if (!root || this.settings.get() || format <= 1 || (readUnsentFormat(root) ?? 0) >= format) return;
+    writeUnsentFormat(root, format, this.deps.clock.now());
   }
 
   /** The Reader lease as this Machine last heard it; null while Replication is off or no Machine holds it yet. */
@@ -345,6 +370,8 @@ export class Replication {
         const raised = this.commitLocal(repo);
         if (raised) return raised;
       }
+      const unsent = this.unsentFormat(s.dataFolder);
+      if (unsent) return unsent;
       if (repo.ahead() === 0) return this.succeeded(false);
       try {
         await repo.push(s.remote);
@@ -420,6 +447,22 @@ export class Replication {
     writeBrainFormatFile(root, next);
     if (reading.kind === "format") this.deps.log.info("raised the Brain format: every Machine heard from in the last 30 days reads it", { from: reading.record.format, to: next.format });
     return true;
+  }
+
+  /**
+   * Files written while Replication was off in a Brain format the Brain is not in yet: nothing is pushed, and the
+   * cause names the Machines that cannot read it yet, until the format rises (`raiseFormat`), which it does once every
+   * active Machine reads it. Then the record is forgotten.
+   */
+  private unsentFormat(root: string): Outcome | null {
+    const unsent = readUnsentFormat(root);
+    if (unsent === null) return null;
+    if ((formatOf(readBrainFormatFile(root)) ?? 0) >= unsent) {
+      forgetUnsentFormat(root);
+      return null;
+    }
+    const names = machinesNotReading(new MachineRecords(root).machines(), unsent, this.deps.clock.now(), this.deps.machine().id);
+    return { status: "blocked", cause: unsentFormatCause(names) };
   }
 
   private succeeded(pushed: boolean): Outcome {

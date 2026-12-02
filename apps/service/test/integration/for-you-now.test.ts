@@ -83,11 +83,11 @@ describe("GET /for-you-now", () => {
   it("answers the quiet line, with the next meeting prep, when no reason applies", async () => {
     await briefing("manual");
     const answer = await forYouNow(LA);
-    expect(answer).toEqual({ entries: [], moreInInbox: 0, quiet: "Nothing right now. Next: prep for Pilot handover tomorrow at 03:10", meetingPrepLeadMs: 15 * 60_000 });
+    expect(answer).toEqual({ entries: [], quiet: "Nothing right now. Next: prep for Pilot handover tomorrow at 03:10", meetingPrepLeadMs: 15 * 60_000 });
     expect(answer).toEqual(await rulesFor(LA));
   });
 
-  it("answers #88's entries, order, reason words and N more for the service's own Inbox, Daily Briefing and clock", async () => {
+  it("answers #88's entries, order, reason words for the service's own Inbox, Daily Briefing and clock", async () => {
     await clock.advance(LATER - clock.now().getTime());
     await briefing("daily");
     const answer = await forYouNow(LA);
@@ -98,7 +98,7 @@ describe("GET /for-you-now", () => {
       ["due-today", "Due today"],
       ["due-today", "Due today"],
     ]);
-    expect(answer.moreInInbox).toBe(2);
+    expect(answer).not.toHaveProperty("moreInInbox");
     expect(answer.quiet).toBeNull();
     expect(answer.entries[0]!.endsAt).toBe("2026-11-18T11:40:00.000Z");
     expect(answer.entries.every((e) => /^[0-9a-f]{32}$/.test(e.occurrenceId))).toBe(true);

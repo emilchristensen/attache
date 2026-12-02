@@ -1,4 +1,4 @@
-import { MemorySaveInput, MemorySaveItem, SourceRefInput, type ProposalView } from "@attache/contracts";
+import { LearnedRule, MemorySaveInput, ProposalItem, SourceRefInput, type ProposalView } from "@attache/contracts";
 import { z } from "zod";
 import { latestDecision, ReviewMachine } from "../review-state/decisions.ts";
 import { reviewPath } from "../review-state/files.ts";
@@ -49,6 +49,8 @@ export const ProposalRecord = z.object({
   /** Checked when read, so a Proposal whose item no longer validates still lists and can be rejected. */
   item: z.unknown(),
   decisions: z.array(ProposalDecision).default([]),
+  /** A rule the rule learner proposes: its rule, the decisions behind it and its preview (spec #158). */
+  rule: LearnedRule.optional(),
 }).loose();
 export type ProposalRecord = z.infer<typeof ProposalRecord>;
 
@@ -58,8 +60,8 @@ export function parseProposalRecord(value: unknown): ProposalRecord | null {
   return r.success ? r.data : null;
 }
 
-export function proposalItem(record: Pick<ProposalRecord, "item">): MemorySaveItem | null {
-  const r = MemorySaveItem.safeParse(record.item);
+export function proposalItem(record: Pick<ProposalRecord, "item">): ProposalItem | null {
+  const r = ProposalItem.safeParse(record.item);
   return r.success ? r.data : null;
 }
 
@@ -87,13 +89,15 @@ export function toProposalView(record: ProposalRecord): Omit<ProposalView, "note
     decidedAt: last?.at ?? null,
     proposedOn: record.machine.name,
     decidedOn: last?.machine.name ?? null,
+    ...(record.rule ? { rule: record.rule } : {}),
   };
 }
 
 /** One line saying what a Proposal changes, for lists such as the briefing. */
-export function proposalHeadline(record: Pick<ProposalRecord, "item" | "corrections">): string {
+export function proposalHeadline(record: Pick<ProposalRecord, "item" | "corrections" | "rule">): string {
   const item = proposalItem(record);
   if (!item) return "A Proposal that can no longer be read";
+  if (item.action === "create" && record.rule) return `New rule "${item.title}" (${record.rule.plainWords}, from ${record.rule.decisions.length} Not for me decisions)`.slice(0, 200);
   const was = (subject: string) => record.corrections.find((c) => c.subject.toLowerCase() === subject.toLowerCase())?.was.value;
   const facts = (item.facts ?? []).map((f) => {
     const old = was(f.subject);

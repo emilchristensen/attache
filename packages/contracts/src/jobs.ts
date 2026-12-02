@@ -2,7 +2,7 @@ import { z } from "zod";
 
 /** API contract: Jobs. */
 
-export const JobKind = z.enum(["research", "briefing", "draft", "source-refresh", "import", "reindex", "action", "demo-long", "session-distill", "session-consolidate", "capture-consolidate"]);
+export const JobKind = z.enum(["research", "briefing", "draft", "source-refresh", "import", "reindex", "action", "demo-long", "session-distill", "session-consolidate", "capture-consolidate", "rule-learner"]);
 export type JobKind = z.infer<typeof JobKind>;
 
 /**

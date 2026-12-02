@@ -1,0 +1,87 @@
+import { conditionsText, conditionsWords, parseConditions, RULE_BRAIN_FORMAT_WORDS, RULE_NEEDS_MODEL_WORDS, type RuleDraft, type RuleDraftInput, type RuleSaveInput, type RuleSource } from "@attache/contracts";
+import type { Db } from "../core/db.ts";
+import type { ConnectionRecord } from "../connectors/types.ts";
+import type { MemoryStore } from "../memory/store.ts";
+import type { ModelProvider } from "../models/providers.ts";
+import { askForRule, readDraftAnswer } from "./draft.ts";
+import { RuleError } from "./rule-error.ts";
+import { observationFacts, type RuleFacts } from "./observation-facts.ts";
+import { previewRule, storedObservations, unreadPlaces } from "./preview.ts";
+import { writeRuleNote } from "./rule-note.ts";
+import type { RuleSet } from "./rule-set.ts";
+import type { RulesGate } from "./rules-gate.ts";
+
+export interface TypedRuleDeps {
+  db: Db;
+  memory: MemoryStore;
+  rules: RuleSet;
+  model: () => Promise<ModelProvider | null>;
+  connections: () => readonly ConnectionRecord[];
+  gate: RulesGate;
+  now: () => Date;
+}
+
+
+/** Slack's watched channels, as Connections lists them (channel ids). */
+const watchedChannels = (rec: ConnectionRecord): string[] =>
+  String(rec.settings.channels ?? "")
+    .split(",")
+    .map((c) => c.trim())
+    .filter(Boolean);
+
+/**
+ * Typed rules (spec #158): the owner says a rule in words, the model drafts its conditions from the vocabulary, the
+ * owner sees what it would have matched, and a confirmed draft is saved as a rule note with origin typed.
+ */
+export class TypedRules {
+  private readonly d: TypedRuleDeps;
+
+  constructor(deps: TypedRuleDeps) {
+    this.d = deps;
+  }
+
+  async typing(): Promise<{ model: boolean; writable: boolean }> {
+    return { model: (await this.d.model()) !== null, writable: this.d.gate.writable() };
+  }
+
+  /** `POST /rules/draft`. Throws `RuleError` without a model, and `RuleDraftError` when the words do not make a rule. */
+  async draft(input: RuleDraftInput): Promise<RuleDraft> {
+    const model = await this.d.model();
+    if (!model) throw new RuleError("model_required", RULE_NEEDS_MODEL_WORDS);
+    const { source, conditions } = readDraftAnswer(await askForRule(model, input), input.source);
+    const rule = { kind: input.kind, source, conditions };
+    return {
+      words: input.words,
+      ...rule,
+      conditionsText: conditionsText(source, conditions),
+      plainWords: conditionsWords(source, conditions),
+      preview: previewRule(this.d.db, this.d.now(), rule),
+      warnings: unreadPlaces(rule, this.readFacts(source)),
+    };
+  }
+
+  /** `POST /rules`: write the confirmed draft as a rule note, origin typed. Answers the note's path. */
+  save(input: RuleSaveInput): string {
+    if (!this.d.gate.writable()) throw new RuleError("brain_format", RULE_BRAIN_FORMAT_WORDS);
+    const parsed = parseConditions(input.source, input.conditions);
+    if (!parsed.ok) throw new RuleError("invalid_request", parsed.message);
+    const { relPath } = writeRuleNote(this.d.memory, { words: input.words, kind: input.kind, source: input.source, conditions: parsed.conditions, origin: "typed", reason: input.reason }, "user");
+    this.d.gate.wrote();
+    this.d.rules.reload();
+    return relPath;
+  }
+
+  /**
+   * What this Machine reads from a source, as facts: every observation its connected Connections stored. A Slack
+   * channel counts as read only when it is watched, not because a mention or direct message came from it. The Audit
+   * uses it too, to warn about a Signal rule naming a place no Connection reads.
+   */
+  readFacts(source: RuleSource): RuleFacts[] {
+    const connected = this.d.connections().filter((c) => c.kind === source && c.status === "connected");
+    if (!connected.length) return [];
+    const stored = storedObservations(this.d.db, source);
+    if (source !== "slack") return stored.map((o) => observationFacts(source, o));
+    const watched = connected.flatMap((c) => (c.readScopes.includes("channels") ? watchedChannels(c) : []));
+    return [...stored.filter((o) => o.kind === "slack_channel_message").map((o) => observationFacts(source, o)), ...watched.map((id) => ({ channel: id }))];
+  }
+}

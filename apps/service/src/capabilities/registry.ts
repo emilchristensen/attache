@@ -47,7 +47,8 @@ export const FEATURES: FeatureDefinition[] = [
     // A model is only needed to consolidate meeting captures; saving works without one, so it is not listed here.
     connections: [],
     schedules: [],
-    jobKinds: ["import", "capture-consolidate"],
+    // The rule learner makes Proposals, which this feature reviews.
+    jobKinds: ["import", "capture-consolidate", "rule-learner"],
   },
   {
     id: "jobs",

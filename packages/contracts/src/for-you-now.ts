@@ -22,7 +22,7 @@ export const DEFAULT_MEETING_PREP_LEAD_MS = 15 * MINUTE_MS;
 export const REPLY_WORKING_DAY_MS = 24 * HOUR_MS;
 /** Any item is nearly late from this long before its due time. */
 export const REPLY_DUE_SOON_MS = 2 * HOUR_MS;
-/** At most this many entries show; the rest are counted as "N more in the Inbox". */
+/** At most this many entries show; the rest stay in the Priority view's Everything else, uncounted. */
 export const FOR_YOU_NOW_LIMIT = 5;
 
 export type ForYouNowReason = "meeting-prep" | "reply-nearly-late" | "due-today" | "picked-this-morning";
@@ -52,7 +52,6 @@ export interface ForYouNowInput {
 
 export interface ForYouNowResult {
   entries: ForYouNowEntry[];
-  moreInInbox: number;
   /** The one quiet line when no reason applies, else null. */
   quiet: string | null;
   /** The meeting prep lead time the list was worked out with, in milliseconds. */
@@ -140,7 +139,7 @@ export const REASONS: readonly Reason[] = [
   },
   {
     id: "picked-this-morning",
-    applies: (item, { briefing, now, timeZone }) => item.kind !== "meeting_prep" && briefing?.kind === "daily" && dayKey(Date.parse(briefing.createdAt), timeZone) === dayKey(now, timeZone) && briefing.topPicks.includes(item.id),
+    applies: (item, { briefing, now, timeZone }) => item.kind !== "meeting_prep" && briefing?.kind === "daily" && dayKey(Date.parse(briefing.createdAt), timeZone) === dayKey(now, timeZone) && (briefing.priorityPicks ?? briefing.topPicks).includes(item.id),
     text: () => "Picked in today’s Daily Briefing",
     // The briefing's date, so a briefing written again the same day, or on another Machine, is the same occurrence.
     about: (_, { briefing, timeZone }) => dayKey(Date.parse(briefing!.createdAt), timeZone),
@@ -203,8 +202,29 @@ export function curateForYouNow({ items, briefing, now, timeZone, meetingPrepLea
   const ctx: Context = { briefing, now, timeZone, meetingPrepLeadMs };
   const rank = (e: ForYouNowEntry) => REASONS.findIndex((r) => r.id === e.reason);
   // `toSorted` is stable, so within a reason the Inbox's service order stands.
-  const all = items.flatMap((item) => entryFor(item, ctx) ?? []).toSorted((a, b) => rank(a) - rank(b));
-  const entries = all.slice(0, FOR_YOU_NOW_LIMIT);
+  const entries = items
+    .flatMap((item) => entryFor(item, ctx) ?? [])
+    .toSorted((a, b) => rank(a) - rank(b))
+    .slice(0, FOR_YOU_NOW_LIMIT);
   const quiet = entries.length ? null : ["Nothing right now.", nextPrep(items, ctx)].filter(Boolean).join(" ");
-  return { entries, moreInInbox: all.length - entries.length, quiet, meetingPrepLeadMs };
+  return { entries, quiet, meetingPrepLeadMs };
+}
+
+/** The Inbox's two sections in the Priority view. */
+export interface PrioritySections<E, T> {
+  /** For you now's entries, as given. */
+  forYouNow: E[];
+  /** The open items For you now does not hold, in the order they came in. */
+  everythingElse: T[];
+}
+
+/**
+ * The Priority view's split: For you now on top, then Everything else, the open items whose ids are not in For you
+ * now, in the view's order, so the two sections list each open item once. Run alike on the service's answer and on the
+ * Dashboard's own, and on entries held still under the pointer: an entry whose item has left the open list keeps its
+ * place in For you now and is in neither list twice.
+ */
+export function splitPriority<E extends { item: { id: string } }, T extends { id: string }>(entries: readonly E[], items: readonly T[]): PrioritySections<E, T> {
+  const listed = new Set(entries.map((e) => e.item.id));
+  return { forYouNow: [...entries], everythingElse: items.filter((i) => !listed.has(i.id)) };
 }

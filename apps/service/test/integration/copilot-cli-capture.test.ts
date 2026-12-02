@@ -199,8 +199,10 @@ describe("Copilot CLI session capture", () => {
       writeFileSync(sourcePath, events(before));
       const captureGrant = harnessCaptureGrant(svc.stateDir, "copilot-cli")!;
       expect(captureGrant).toBeTruthy();
-      spoolCapture(svc.stateDir, { ...input, captureGrant });
       await svc.post("/connections/copilot-cli/disconnect", { deleteData: false });
+      // The hook read the grant before the disconnect and spools in the same millisecond. Spooled here, next to the
+      // ingest, so the spool watcher cannot archive it first while the disconnect request is still in flight.
+      spoolCapture(svc.stateDir, { ...input, captureGrant });
       expect(svc.app.sessions.ingest().ingested).toBe(1);
       expect(archived(id)).toContain("Authorised at the cutoff");
 

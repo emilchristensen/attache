@@ -8,7 +8,7 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { api, JourneyBrowser } from "./browser.ts";
-import { inboxRow, openRow } from "./inbox.ts";
+import { inboxRow, inboxView, openRow } from "./inbox.ts";
 import { phraseDrawn, phraseShown, placeholderDrawn, placeholderFit } from "./layout.ts";
 import { buildAll, ROOT, startStack, type Stack } from "./stack.ts";
 
@@ -38,7 +38,7 @@ const notePath = (n: number) => `Orion/orion-regional-migration-${n}.md`;
 
 test.beforeAll(async ({ browser }) => {
   buildAll();
-  stack = await startStack();
+  stack = await startStack({ zone: "UTC" });
   mkdirSync(join(stack.vaultDir, "Orion"), { recursive: true });
   DEADLINES.forEach((title, i) => {
     const n = i + 1;
@@ -126,6 +126,9 @@ test("narrow mixed index: stamp and kind first, the whole subject wrapping at 16
   await page.goto(`${stack.url}/`);
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(rows(page).first()).toBeVisible();
+  // Every row as a plain Inbox row, with its source and due time: in the Priority view a row due today may be in For
+  // you now, where its reason takes the source line's place.
+  await inboxView(page, "Newest first");
   for (const row of [rehearsal(page, "region 2"), inboxRow(page, "Add checkout retry"), inboxRow(page, "Contract renewal")]) {
     await centre(row);
     const box = async (sel: string) => (await row.locator(sel).boundingBox())!;
@@ -164,9 +167,11 @@ test("320 px: type, source and due time stay legible on every row, and only the 
     const text = await row.evaluate((el) => ({
       kind: el.querySelector(".inbox-kind-word")!.textContent!,
       source: el.querySelector(".inbox-source > span:not(.sr-only)")!.textContent!,
-      time: el.querySelector(".inbox-time")!.textContent!,
+      // A For you now entry whose reason is its time ("Due today") says it once, as its reason.
+      time: el.querySelector(".inbox-time")?.textContent ?? null,
     }));
     for (const [part, sel] of [["kind", ".inbox-kind"], ["source", ".inbox-source"], ["time", ".inbox-time"]] as const) {
+      if (text[part] === null) continue;
       const shown = await row.locator(sel).evaluate(phraseShown, text[part]);
       expect(shown, `${part} "${text[part]}" is drawn whole at 320 px`).toMatchObject({ found: true, inside: true, painted: true });
       expect(shown.fontSize).toBeGreaterThanOrEqual(13);
@@ -183,6 +188,8 @@ test("journey: on a phone the owner picks region 2 by its visible title, opens t
   const page = await journeys.open("/");
   await page.setViewportSize({ width: 375, height: 812 });
   await expect(rows(page).first()).toBeVisible();
+  // As plain rows, each with its note as its source line: in the Priority view region 2, due today, is in For you now.
+  await inboxView(page, "Newest first");
   for (const scheme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: scheme });
     // Find region 2 the way the owner does: among the rehearsal rows, the one whose drawn title ends with it.
@@ -210,6 +217,73 @@ test("journey: on a phone the owner picks region 2 by its visible title, opens t
   }
   await page.emulateMedia({ colorScheme: null });
   await page.close();
+});
+
+/** Every action a row draws, as the owner on a phone sees it: its words, its box, and whether its icon is drawn. */
+async function drawnActions(scope: Locator) {
+  return scope.evaluate((box) =>
+    [...box.querySelectorAll<HTMLElement>(".icon-action")].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { word: el.querySelector<HTMLElement>(".icon-action-word")?.checkVisibility() ? el.querySelector(".icon-action-word")!.textContent : null, icon: !!el.querySelector("svg.icon")?.checkVisibility(), left: r.left, right: r.right, top: r.top, bottom: r.bottom, width: r.width, height: r.height };
+    }),
+  );
+}
+
+test("touch: on a coarse-pointer phone every row action shows icon and word in one wrapping row of 44 px targets, with no Actions button, and Snooze's times open from its icon", async ({ browser }) => {
+  const phone = await JourneyBrowser.start(browser, stack.url, { storageState: await journeys.context.storageState(), hasTouch: true, isMobile: true, viewport: { width: 375, height: 812 }, timezoneId: "UTC" });
+  const page = await phone.open("/");
+  expect(await page.evaluate(() => matchMedia("(pointer: coarse)").matches), "the phone has a coarse pointer").toBe(true);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    const row = rehearsal(page, "region 1");
+    await centre(row);
+    await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
+    const line = await row.locator(".inbox-line").boundingBox();
+    const collapsed = await drawnActions(row.locator(".inbox-row-actions"));
+    expect(collapsed.map((a) => a.word)).toEqual(["Start working", "Snooze", "Done"]);
+    for (const a of collapsed) {
+      expect(a.icon, `${a.word} has its icon`).toBe(true);
+      expect(Math.min(a.width, a.height), `${a.word} is a 44 px target`).toBeGreaterThanOrEqual(44);
+      expect(a.left >= line!.x && a.right <= line!.x + line!.width + 0.5, `${a.word} stays inside its row`).toBe(true);
+    }
+    // One compact row under the source line, in reading order, 8 px apart.
+    const source = await row.locator(".inbox-source").boundingBox();
+    expect(collapsed[0]!.top).toBeGreaterThanOrEqual(source!.y + source!.height - 0.5);
+    for (const [a, b] of collapsed.slice(1).map((b, i) => [collapsed[i]!, b] as const)) expect(b.left >= a.right + 7.5 || b.top >= a.bottom + 7.5, `${a.word} and ${b.word} apart`).toBe(true);
+    await page.screenshot({ path: `test-results/screens/narrow-${scheme}-touch-inbox-row.png` });
+
+    // Opened, every action shows its word too, the main one first, and the row wraps them rather than hiding any.
+    await openRow(row);
+    const opened = await drawnActions(row.locator(".inbox-actions"));
+    expect(opened.map((a) => a.word)).toEqual(["Start working", "Done", "Snooze", "Dismiss"]);
+    for (const a of opened) expect(Math.min(a.width, a.height), `${a.word} is a 44 px target`).toBeGreaterThanOrEqual(44);
+    const detail = await row.locator(".inbox-actions").boundingBox();
+    expect(Math.max(...opened.map((a) => a.right))).toBeLessThanOrEqual(detail!.x + detail!.width + 0.5);
+    await row.locator(".inbox-actions").evaluate((el) => el.scrollIntoView({ block: "center" }));
+    await page.screenshot({ path: `test-results/screens/narrow-${scheme}-touch-inbox-row-open.png` });
+    // Closed with a click rather than a tap, so the next capture never catches the browser's own tap highlight.
+    await row.locator("[data-row-toggle]").click();
+    await expect(row.locator("[data-row-toggle]")).toHaveAttribute("aria-expanded", "false");
+  }
+  await page.emulateMedia({ colorScheme: null });
+
+  // Snooze opens its times from its icon with a tap; no Tooltip comes on a touch screen.
+  // Found by its subject, then held by its item, since a decided row no longer shows the subject as its toggle.
+  const key = await rehearsal(page, "region 3").getAttribute("data-item-key");
+  const row = page.locator(`#inbox [data-inbox-row][data-item-key="${key}"]`);
+  await centre(row);
+  const snooze = row.locator(".inbox-row-actions").getByRole("button", { name: /^Snooze:/ });
+  await snooze.tap();
+  await expect(snooze).toHaveAttribute("aria-expanded", "true");
+  await expect(page.locator("[data-tooltip]")).toHaveCount(0);
+  const times = row.getByRole("group", { name: /^Snooze:/ });
+  await expect(times).toBeVisible();
+  await times.getByRole("button").first().tap();
+  await expect(row).toHaveAttribute("data-decided", "snooze");
+  await row.getByRole("button", { name: "Undo" }).tap();
+  await expect(row).not.toHaveAttribute("data-decided");
+  expect(phone.consoleErrors).toEqual([]);
+  await phone.close();
 });
 
 test("no unresolved console errors across journeys", () => {

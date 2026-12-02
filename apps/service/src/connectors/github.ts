@@ -11,7 +11,8 @@ interface SearchItem {
   html_url: string;
   state: string;
   draft?: boolean;
-  user?: { login: string };
+  /** `type` is "Bot" for a GitHub App or bot account. */
+  user?: { login: string; type?: string };
   repository_url: string;
   created_at: string;
   updated_at: string;
@@ -22,6 +23,11 @@ interface SearchItem {
 
 const MAX_PAGES = 5;
 const MARKER = (key: string) => `<!-- attache:effect=${key} -->`;
+
+/** A GitHub App or bot account: GitHub's account type, or the `[bot]` suffix apps' logins carry. */
+export function isBotAuthor(user: SearchItem["user"]): boolean {
+  return user?.type === "Bot" || /\[bot\]$/i.test(user?.login ?? "");
+}
 
 function repoOf(item: SearchItem): string {
   return item.repository_url.replace(/^.*\/repos\//, "");
@@ -148,7 +154,7 @@ export const githubAdapter: ConnectorAdapter = {
             url: item.html_url,
             ...(item.user?.login ? { author: item.user.login } : {}),
             occurredAt: item.updated_at,
-            data: { repo, number: item.number, state: item.state, draft: !!item.draft, headSha, body: (item.body ?? "").slice(0, 4000), labels: (item.labels ?? []).map((l) => l.name), createdAt: item.created_at },
+            data: { repo, number: item.number, state: item.state, draft: !!item.draft, headSha, body: (item.body ?? "").slice(0, 4000), labels: (item.labels ?? []).map((l) => l.name), createdAt: item.created_at, authorIsBot: isBotAuthor(item.user) },
             fingerprintParts: [item.title, item.state, !!item.draft, headSha ?? ""],
             ...(s.kind === "review_request" && !item.draft
               ? {

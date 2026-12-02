@@ -1,5 +1,5 @@
 import MarkdownIt, { type Token } from "markdown-it";
-import { collapseSpaces } from "./same-text.ts";
+import { oneLine } from "../core/text.ts";
 import { vaultSyntax, WIKI_LINK_TOKEN } from "./vault-syntax.ts";
 
 /** Parses as the Dashboard renders a note, plus the wiki links and footnotes an imported vault writes. */
@@ -55,7 +55,7 @@ const escapeAll = (text: string) => text.replace(INLINE_SYNTAX, "\\$&");
  * `://` included, and the URLs show as text instead.
  */
 export function escapeMarkdownInline(line: string): string {
-  const text = collapseSpaces(line);
+  const text = oneLine(line);
   const links = markdown.linkify.match(text) ?? [];
   const parts = links.flatMap((link, i) => [escapeAll(text.slice(links[i - 1]?.lastIndex ?? 0, link.index)), text.slice(link.index, link.lastIndex)]);
   const withLinks = [...parts, escapeAll(text.slice(links.at(-1)?.lastIndex ?? 0))].join("");

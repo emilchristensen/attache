@@ -1,16 +1,34 @@
 import { randomUUID } from "node:crypto";
-import { WAITING_ACTION_STATUSES, type ActionStatus, type AttentionItemView, type Coverage } from "@attache/contracts";
-import { type Db, json, nowIso, placeholders, tx } from "../core/db.ts";
+import type { AttentionItemView, Coverage } from "@attache/contracts";
+import { type Db, json, nowIso, tx } from "../core/db.ts";
 import { fingerprint } from "./fingerprint.ts";
 import type { AttentionCandidate } from "../connectors/types.ts";
 import { isFullyCovered } from "../connectors/types.ts";
-import { deriveState, INBOX_RECORD_VERSION, unknownFieldsOf, type InboxUnknownFields, type InboxDecisionKind, type InboxDecisionPart, type InboxItemPart, type InboxMachine, type InboxRecord } from "./inbox-record.ts";
+import { deriveState, INBOX_RECORD_VERSION, type InboxDecisionKind, type InboxDecisionPart, type InboxItemPart, type InboxRuleFacts, type InboxMachine, type InboxRecord } from "./inbox-record.ts";
+import { allRows, recordOfRow, rowByKey, storeRecord, type ItemRow } from "./item-rows.ts";
+import { getItem } from "./item-view.ts";
 
 export interface CandidateWithSource extends AttentionCandidate {
   sourceKind: string;
   connectionId: string | null;
   fingerprint: string;
   evidence: AttentionItemView["evidence"];
+  /** What the observation reported, by the rule vocabulary's fields; left out for a source rules do not apply to. */
+  facts?: InboxRuleFacts | null;
+}
+
+/** One Source refresh, as the Inbox applies it. */
+export interface AppliedSource {
+  sourceKind: string;
+  connectionId: string | null;
+  coverage: Coverage;
+  previousCoverage: Coverage | null;
+  /**
+   * Keys of items whose observation a Noise rule kept out of this refresh: the source still reports them. An item
+   * closed as Not for me among them stays as it is, so the Hidden view keeps it, with its Undo, while its rule lasts;
+   * one the owner reopened stays open until they decide it again.
+   */
+  keptOut?: readonly string[];
 }
 
 export interface ApplyResult {
@@ -32,119 +50,6 @@ export interface InboxContext {
 
 const SYSTEM: InboxContext = { now: nowIso, machine: () => null };
 
-interface ItemRow {
-  id: string;
-  item_key: string;
-  fingerprint: string;
-  kind: string;
-  title: string;
-  summary: string;
-  why: string | null;
-  source_kind: string;
-  connection_id: string | null;
-  evidence: string;
-  url: string | null;
-  due_at: string | null;
-  priority: number;
-  state: AttentionItemView["state"];
-  snooze_until: string | null;
-  decided_fingerprint: string | null;
-  first_seen_at: string;
-  updated_at: string;
-  last_briefing_id: string | null;
-  action_id: string | null;
-  draftable: string | null;
-  resolved_at: string | null;
-  decision: string | null;
-  machine: string | null;
-  meeting: string | null;
-  unknown_fields: string | null;
-}
-
-/**
- * An item row with the status of the draft it links to. The link is never cleared: a finished draft keeps it,
- * and the next draft prepared for the item replaces it, so the status is read here instead of being copied onto the row.
- */
-const SELECT_VIEW = "select i.*, a.status as action_status from attention_items i left join actions a on a.id = i.action_id";
-
-function rowByKey(db: Db, key: string): ItemRow | undefined {
-  return db.prepare("select * from attention_items where item_key = ?").get(key) as unknown as ItemRow | undefined;
-}
-
-/** The replicated record of a row: everything but this Machine's own links (drafts, briefings). */
-export function recordOfRow(r: ItemRow): InboxRecord {
-  const unknown = json<InboxUnknownFields | null>(r.unknown_fields, null) ?? { record: {}, item: {} };
-  return {
-    ...unknown.record,
-    version: INBOX_RECORD_VERSION,
-    id: r.id,
-    key: r.item_key,
-    item: {
-      ...unknown.item,
-      fingerprint: r.fingerprint,
-      kind: r.kind,
-      title: r.title,
-      summary: r.summary,
-      why: r.why ?? null,
-      sourceKind: r.source_kind,
-      connectionId: r.connection_id ?? null,
-      url: r.url ?? null,
-      dueAt: r.due_at ?? null,
-      priority: Number(r.priority),
-      evidence: json(r.evidence, []),
-      draftable: json(r.draftable, null),
-      firstSeenAt: r.first_seen_at,
-      updatedAt: r.updated_at,
-      resolvedAt: r.resolved_at ?? null,
-      machine: json(r.machine, null),
-      meeting: json(r.meeting, null),
-    },
-    decision: json<InboxDecisionPart | null>(r.decision, null),
-  };
-}
-
-export function recordByKey(db: Db, key: string): InboxRecord | null {
-  const r = rowByKey(db, key);
-  return r ? recordOfRow(r) : null;
-}
-
-function allRows(db: Db): ItemRow[] {
-  return db.prepare("select * from attention_items order by item_key").all() as unknown as ItemRow[];
-}
-
-export function allRecords(db: Db): InboxRecord[] {
-  return allRows(db).map(recordOfRow);
-}
-
-/**
- * Store a record as this Machine's row, with its state worked out at `now`.
- * The row keeps its local links to drafts and briefings; `briefingId` replaces the briefing link when given.
- */
-export function storeRecord(db: Db, rec: InboxRecord, now: string, briefingId?: string | null): AttentionItemView["state"] {
-  const { item, decision } = rec;
-  const derived = deriveState(item, decision, now);
-  const values = [
-    rec.id, item.fingerprint, item.kind, item.title, item.summary, item.why, item.sourceKind, item.connectionId, JSON.stringify(item.evidence), item.url, item.dueAt, item.priority,
-    derived.state, derived.snoozeUntil, derived.decidedFingerprint, item.firstSeenAt, item.updatedAt, item.draftable ? JSON.stringify(item.draftable) : null,
-    item.resolvedAt, decision ? JSON.stringify(decision) : null, item.machine ? JSON.stringify(item.machine) : null, item.meeting ? JSON.stringify(item.meeting) : null,
-    jsonOrNull(unknownFieldsOf(rec)),
-  ] as const;
-  const prev = rowByKey(db, rec.key);
-  if (!prev) {
-    db.prepare(
-      `insert into attention_items (id, fingerprint, kind, title, summary, why, source_kind, connection_id, evidence, url, due_at, priority, state, snooze_until, decided_fingerprint, first_seen_at, updated_at, draftable, resolved_at, decision, machine, meeting, unknown_fields, item_key, last_briefing_id)
-       values (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-    ).run(...values, rec.key, briefingId ?? null);
-  } else {
-    db.prepare(
-      `update attention_items set id = ?, fingerprint = ?, kind = ?, title = ?, summary = ?, why = ?, source_kind = ?, connection_id = ?, evidence = ?, url = ?, due_at = ?, priority = ?,
-         state = ?, snooze_until = ?, decided_fingerprint = ?, first_seen_at = ?, updated_at = ?, draftable = ?, resolved_at = ?, decision = ?, machine = ?, meeting = ?, unknown_fields = ?, last_briefing_id = ?
-       where item_key = ?`,
-    ).run(...values, briefingId === undefined ? prev.last_briefing_id : briefingId, rec.key);
-  }
-  return derived.state;
-}
-
 function itemOf(c: CandidateWithSource, firstSeenAt: string, now: string, machine: InboxMachine | null): InboxItemPart {
   return {
     fingerprint: c.fingerprint,
@@ -164,11 +69,9 @@ function itemOf(c: CandidateWithSource, firstSeenAt: string, now: string, machin
     resolvedAt: null,
     machine,
     meeting: meetingOf(c),
+    facts: c.facts ?? null,
+    signalRule: c.signalRule ?? null,
   };
-}
-
-function jsonOrNull(value: unknown): string | null {
-  return value === null ? null : JSON.stringify(value);
 }
 
 /** The meeting the source reports, keeping fields a later release added to the one the record holds. */
@@ -179,7 +82,7 @@ function meetingOf(c: CandidateWithSource, held: InboxItemPart["meeting"] = null
 /** Whether the source said something new about the item, beyond when it last looked. */
 function reworded(prev: InboxItemPart, c: CandidateWithSource): boolean {
   const differs = (a: unknown, b: unknown) => JSON.stringify(a) !== JSON.stringify(b);
-  return prev.title !== c.title || prev.summary !== c.summary || differs(prev.draftable, c.draftable ?? null) || differs(prev.meeting, c.meeting ?? null);
+  return prev.title !== c.title || prev.summary !== c.summary || differs(prev.draftable, c.draftable ?? null) || differs(prev.meeting, c.meeting ?? null) || differs(prev.facts, c.facts ?? null) || prev.signalRule !== (c.signalRule ?? null);
 }
 
 /**
@@ -188,11 +91,12 @@ function reworded(prev: InboxItemPart, c: CandidateWithSource): boolean {
  * - New key → open item.
  * - Same key, same fingerprint → no change (dismissed stays dismissed; no repeat alert).
  * - Same key, new fingerprint → updated; a dismissed/done item reopens because its evidence changed.
- * - Key absent → resolved only when this source was fully covered now AND on its previous run.
+ * - Key absent → resolved only when this source was fully covered now AND on its previous run, unless a Noise rule
+ *   kept its observation out and the owner closed it as Not for me or reopened it.
  */
 export function applyCandidates(
   db: Db,
-  source: { sourceKind: string; connectionId: string | null; coverage: Coverage; previousCoverage: Coverage | null },
+  source: AppliedSource,
   candidates: CandidateWithSource[],
   briefingId: string | null = null,
   ctx: InboxContext = SYSTEM,
@@ -219,7 +123,7 @@ export function applyCandidates(
       if (prev.fingerprint === c.fingerprint && !rec.item.resolvedAt) {
         // Same evidence: refresh what it says without alerting again; it replicates only when its wording changed.
         const again = reworded(rec.item, c);
-        storeRecord(db, { ...rec, item: { ...rec.item, title: c.title, summary: c.summary, evidence: c.evidence, draftable: c.draftable ?? null, meeting: meetingOf(c, rec.item.meeting), ...(again ? { updatedAt: now, machine } : {}) } }, now);
+        storeRecord(db, { ...rec, item: { ...rec.item, title: c.title, summary: c.summary, evidence: c.evidence, draftable: c.draftable ?? null, meeting: meetingOf(c, rec.item.meeting), facts: c.facts ?? null, signalRule: c.signalRule ?? null, ...(again ? { updatedAt: now, machine } : {}) } }, now);
         if (again) out.touched.push(c.key);
         out.unchanged.push(c.key);
         if (prev.state === "dismissed") out.keptDismissed.push(c.key);
@@ -238,9 +142,11 @@ export function applyCandidates(
     }
     const canResolve = isFullyCovered(source.coverage) && isFullyCovered(source.previousCoverage);
     if (canResolve) {
+      const keptOut = new Set(source.keptOut ?? []);
       for (const r of existing) {
         if (seen.has(r.item_key) || r.state === "resolved") continue;
         const rec = recordOfRow(r);
+        if (keptOut.has(r.item_key) && staysWhileKeptOut(rec.decision)) continue;
         storeRecord(db, { ...rec, item: { ...rec.item, resolvedAt: now, updatedAt: now, machine } }, now);
         out.resolved.push(r.item_key);
         out.touched.push(r.item_key);
@@ -250,12 +156,29 @@ export function applyCandidates(
   return out;
 }
 
-export function decide(db: Db, id: string, decision: InboxDecisionKind, actor: string, until?: string, ctx: InboxContext = SYSTEM): AttentionItemView {
+/**
+ * Whether an item whose observation a Noise rule keeps out stays as it is rather than resolving: one closed as Not for
+ * me keeps its Undo in the Hidden view, and one the owner reopened (Undo of Not for me, or Reopen) waits for the owner
+ * to decide it again, though another rule still keeps its observation out.
+ */
+function staysWhileKeptOut(decision: InboxDecisionPart | null): boolean {
+  return decision?.decision === "not_for_me" || decision?.decision === "reopen";
+}
+
+/** What a decision may carry beyond its kind: Snooze's time, Not for me's rule. */
+export interface DecisionDetail {
+  until?: string | undefined;
+  rule?: InboxDecisionPart["rule"];
+}
+
+export function decide(db: Db, id: string, decision: InboxDecisionKind, actor: string, detail: DecisionDetail = {}, ctx: InboxContext = SYSTEM): AttentionItemView {
   const row = db.prepare("select * from attention_items where id = ?").get(id) as unknown as ItemRow | undefined;
   if (!row) throw new Error("not_found");
   const now = ctx.now();
+  const { until, rule } = detail;
   if (decision === "snooze" && (!until || until <= now)) throw new Error("Snooze needs a future time");
-  const part: InboxDecisionPart = { decision, fingerprint: row.fingerprint, until: decision === "snooze" ? until! : null, at: now, actor, machine: ctx.machine() };
+  if ((decision === "not_for_me") !== (rule !== undefined)) throw new Error("Not for me, and only Not for me, names the rule it made");
+  const part: InboxDecisionPart = { decision, fingerprint: row.fingerprint, until: decision === "snooze" ? until! : null, at: now, actor, machine: ctx.machine(), ...(rule ? { rule } : {}) };
   tx(db, () => {
     storeRecord(db, { ...recordOfRow(row), decision: part }, now);
     logDecision(db, row.item_key, part);
@@ -350,11 +273,6 @@ export function resolveConnection(db: Db, connectionId: string, ctx: InboxContex
   return resolveRows(db, rows, ctx);
 }
 
-/** A source's items it has not resolved yet, whatever the owner decided about them. */
-export function unresolvedItems(db: Db, sourceKind: string): AttentionItemView[] {
-  return (db.prepare(`${SELECT_VIEW} where i.source_kind = ? and i.resolved_at is null order by i.first_seen_at`).all(sourceKind) as Array<Record<string, unknown>>).map(toView);
-}
-
 /** Resolve items whose cause is gone, by key. Returns the keys of the items it resolved. */
 export function resolveItems(db: Db, keys: readonly string[], ctx: InboxContext = SYSTEM): string[] {
   const rows = keys.map((k) => rowByKey(db, k)).filter((r): r is ItemRow => r !== undefined && r.resolved_at === null);
@@ -366,59 +284,6 @@ export function deleteConnection(db: Db, connectionId: string): string[] {
   const keys = (db.prepare("select item_key from attention_items where connection_id = ?").all(connectionId) as Array<{ item_key: string }>).map((r) => r.item_key);
   db.prepare("delete from attention_items where connection_id = ?").run(connectionId);
   return keys;
-}
-
-export function getItem(db: Db, id: string): AttentionItemView | null {
-  const r = db.prepare(`${SELECT_VIEW} where i.id = ?`).get(id) as Record<string, unknown> | undefined;
-  return r ? toView(r) : null;
-}
-
-export function listItems(db: Db, opts: { states?: string[]; limit?: number } = {}): AttentionItemView[] {
-  const states = opts.states ?? ["open"];
-  const rows = db
-    .prepare(`${SELECT_VIEW} where i.state in (${placeholders(states)}) order by i.priority desc, coalesce(i.due_at, '9999') asc, i.updated_at desc limit ?`)
-    .all(...states, opts.limit ?? 200) as Array<Record<string, unknown>>;
-  return rows.map(toView);
-}
-
-/**
- * How many open items are decisions in the Inbox: every open item except those whose Draft waits, since that
- * decision is the Draft's. The Decision count's Inbox part, exact however many items there are.
- */
-export function countOpenDecisions(db: Db): number {
-  const waiting = placeholders(WAITING_ACTION_STATUSES);
-  const row = db
-    .prepare(`select count(*) n from attention_items i left join actions a on a.id = i.action_id where i.state = 'open' and (a.status is null or a.status not in (${waiting}))`)
-    .get(...WAITING_ACTION_STATUSES) as { n: number };
-  return Number(row.n);
-}
-
-function toView(r: Record<string, unknown>): AttentionItemView {
-  const derived = deriveState(recordOfRow(r as unknown as ItemRow).item, json<InboxDecisionPart | null>(r.decision, null), String(r.updated_at));
-  return {
-    id: String(r.id),
-    key: String(r.item_key),
-    kind: String(r.kind),
-    title: String(r.title),
-    summary: String(r.summary),
-    why: (r.why as string) ?? null,
-    sourceKind: String(r.source_kind),
-    connectionId: (r.connection_id as string) ?? null,
-    url: (r.url as string) ?? null,
-    dueAt: (r.due_at as string) ?? null,
-    priority: Number(r.priority),
-    state: r.state as AttentionItemView["state"],
-    snoozeUntil: (r.snooze_until as string) ?? null,
-    startedAt: derived.startedAt,
-    evidence: json(r.evidence, []),
-    firstSeenAt: String(r.first_seen_at),
-    updatedAt: String(r.updated_at),
-    actionId: (r.action_id as string) ?? null,
-    actionStatus: (r.action_status as ActionStatus) ?? null,
-    changedSinceDecision: !!r.decided_fingerprint && r.decided_fingerprint !== r.fingerprint,
-    draftable: json(r.draftable, null),
-    meeting: json(r.meeting, null),
-  };
 }
 
 export function toCandidate(c: AttentionCandidate, obs: { fingerprintParts: Array<string | number | boolean | null>; url?: string; title: string; occurredAt?: string }, sourceKind: string, connectionId: string | null, observedAt: string): CandidateWithSource {

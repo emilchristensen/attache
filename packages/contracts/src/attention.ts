@@ -22,6 +22,7 @@ export const INBOX_KINDS = [
   "overdue_work_item",
   "due_work_item",
   "fact-review",
+  "signal_match",
   "replication_blocked",
   "replication_unauthorized",
   "replication_prose_versions",
@@ -74,12 +75,71 @@ export interface AttentionItemView {
   draftable: { actionKind: string; target: Record<string, unknown>; context: Record<string, unknown> } | null;
   /** Set on meeting prep: when the meeting runs and how to join it; null for every other kind. */
   meeting: MeetingTimes | null;
+  /**
+   * The scopes Not for me offers on this item, narrowest first; empty when it offers none: an item from no Connection
+   * (Facts to check, Replication notices, System items), or while the Brain format does not let this Machine write rules.
+   */
+  notForMe: NotForMeScope[];
+  /** Set while the item is closed as Not for me: the Noise rule that decision made. */
+  notForMeRule: NotForMeRuleRef | null;
+  /**
+   * The id of the Signal rule that matched the item's observation at its last Source refresh, or null. A `signal_match`
+   * item exists only because of it; an item the Connection raised on its own keeps its kind and carries it too.
+   */
+  signalRule: string | null;
 }
 
-export const AttentionDecision = z.object({
-  decision: z.enum(["start", "dismiss", "snooze", "reopen", "done"]),
-  until: z.string().datetime().optional(),
+/** One scope Not for me offers on an item. */
+export interface NotForMeScope {
+  /** What `POST /attention/:id/decision` takes as `scope`. */
+  id: string;
+  /** As the panel offers it: "This sender: mia@client.example". */
+  words: string;
+  /** The rule in a few words, as the decided row says it: "sender mia@client.example". */
+  rule: string;
+}
+
+/** The Noise rule a Not for me decision made, as an item closed by it names it. */
+export interface NotForMeRuleRef {
+  /** The rule note's `id`. */
+  id: string;
+  /** The rule in a few words: "sender mia@client.example". */
+  rule: string;
+}
+
+/** The longest reason Not for me keeps, in characters. */
+export const NOT_FOR_ME_REASON_MAX = 500;
+
+/** Not for me's "Or say it in your own words": a rule drafted from the owner's words (`POST /rules/draft`) and confirmed. */
+export const NotForMeOwnRule = z.object({
+  words: z.string().trim().min(1).max(300),
+  /** The draft's conditions, as a rule note writes them. */
+  conditions: z.string().trim().min(1).max(2000),
 });
+
+/**
+ * `POST /attention/:id/decision`. `not_for_me` takes one of the item's offered `scope`s, or a `rule` in the owner's own words, and an optional `reason`
+ * ("Why?"); `reopen` on an item closed as Not for me also removes the rule it made and reopens every item it closed.
+ */
+export const AttentionDecision = z
+  .object({
+    decision: z.enum(["start", "dismiss", "snooze", "reopen", "done", "not_for_me"]),
+    until: z.string().datetime().optional(),
+    scope: z.string().min(1).max(64).optional(),
+    reason: z.string().trim().max(NOT_FOR_ME_REASON_MAX).optional(),
+    rule: NotForMeOwnRule.optional(),
+  })
+  .refine((d) => d.decision !== "not_for_me" || (d.scope !== undefined) !== (d.rule !== undefined), { message: "Not for me needs a scope the item offers, or a rule in your own words", path: ["scope"] });
+
+export type AttentionDecisionBody = z.infer<typeof AttentionDecision>;
+
+/** What `POST /attention/:id/decision` answers for `not_for_me`: the item, the rule it made and every other item it closed. */
+export interface NotForMeAnswer {
+  item: AttentionItemView;
+  rule: { id: string; relPath: string; title: string; rule: string };
+  /** The ids of the other open items the rule matched, now closed as Not for me too. */
+  closed: string[];
+}
 
 /**
  * `POST /attention/:id/draft`. While the item's last Draft has a send of unknown outcome (`actionStatus` "unknown"),
@@ -145,7 +205,14 @@ export const BriefingViewSchema = z.object({
   summary: z.string(),
   sections: z.array(BriefingSection),
   lead: BriefingLead.nullable(),
+  /** The items the briefing picks, Signal-matched first (story 65), in the order it lists them. */
   topPicks: z.array(z.string().min(1)).max(BRIEFING_TOP_PICKS),
+  /**
+   * The picks by the service's priority alone, as if no Signal rule had matched: what For you now's "Picked in today's
+   * Daily Briefing" reads, since Signal rules never change For you now. Absent in briefings written before Signal
+   * rules ranked picks, whose `topPicks` are exactly these.
+   */
+  priorityPicks: z.array(z.string().min(1)).max(BRIEFING_TOP_PICKS).optional(),
   updates: z.array(BriefingUpdate),
   coverage: z.array(BriefingSourceCoverage),
   counts: BriefingCounts,

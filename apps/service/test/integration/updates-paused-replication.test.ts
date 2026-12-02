@@ -7,12 +7,17 @@ import { afterEach, describe, expect, it } from "vitest";
 import type { ReplicationView, UpdateMode, UpdatesView } from "@attache/contracts";
 import { startMachines, type TestWorld } from "./machines.ts";
 import { installerFinished, updatesWorld, type UpdatesMachine } from "./updates-world.ts";
+import { RELEASE_BRAIN_FORMAT } from "../../src/replication/brain-format.ts";
 
 const CHECK = 60_000;
-/** A later release that reads and writes Brain format 2; no release does yet. */
-const READS_2 = { reads: 2, writes: 2 };
+/** The newest Brain format this release reads. */
+const READS = RELEASE_BRAIN_FORMAT.reads;
+/** The Brain format after it. */
+const NEXT = READS + 1;
+/** A later release that reads and writes the next Brain format; no release does yet. */
+const READS_NEXT = { reads: NEXT, writes: NEXT };
 const PAUSED_TITLE = "Update this Machine to keep replicating";
-const PAUSED_BODY = "Replication is paused: the Brain is in Brain format 2, and this Machine's Attache reads Brain format 1 at most. Saves carry on here and are sent once it is updated.";
+const PAUSED_BODY = `Replication is paused: the Brain is in Brain format ${NEXT}, and this Machine's Attache reads Brain format ${READS} at most. Saves carry on here and are sent once it is updated.`;
 
 const { releases, publish, machine, restart } = updatesWorld();
 
@@ -24,12 +29,12 @@ afterEach(async () => {
 });
 
 /**
- * Mac, on a later release, set the Brain up in Brain format 2. PC runs 0.6.0, which reads format 1, in `mode`; it has
+ * Mac, on a later release, set the Brain up in the next Brain format. PC runs 0.6.0, which reads only up to this release's, in `mode`; it has
  * made its check at start (nothing newer then), and 0.7.0 is published since. PC then joins the Brain, and its first
  * check finds the newer format.
  */
 async function pcJoinsNewerBrain(mode: UpdateMode): Promise<UpdatesMachine> {
-  world = await startMachines(["Mac"], { brainFormat: READS_2 });
+  world = await startMachines(["Mac"], { brainFormat: READS_NEXT });
   const server = await releases("0.6.0");
   const pc = await machine("0.6.0", server, { setup: false });
   await pc.call("PUT", "/updates/settings", { mode });
@@ -38,7 +43,7 @@ async function pcJoinsNewerBrain(mode: UpdateMode): Promise<UpdatesMachine> {
   await pc.post("/replication/join", { remote: world.remote.url, path: pc.dataDir });
   await pc.post("/setup/complete");
   await pc.clock.advance(CHECK);
-  expect(await pc.get<ReplicationView>("/replication")).toMatchObject({ status: "paused", pause: { brainFormat: 2, readsBrainFormat: 1 } });
+  expect(await pc.get<ReplicationView>("/replication")).toMatchObject({ status: "paused", pause: { brainFormat: NEXT, readsBrainFormat: READS } });
   return pc;
 }
 
@@ -102,7 +107,7 @@ describe("a Machine whose Replication paused on a newer Brain format", () => {
   it("resumes Replication once the Update is installed, and raises nothing more", async () => {
     const pc = await pcJoinsNewerBrain("automatic");
     installerFinished(pc.stateDir, { outcome: "updated", from: "0.6.0", to: "0.7.0" });
-    const updated = await restart(pc, "0.7.0", { brainFormat: READS_2 });
+    const updated = await restart(pc, "0.7.0", { brainFormat: READS_NEXT });
     await updated.clock.advance(CHECK);
 
     expect(await updated.get<ReplicationView>("/replication")).toMatchObject({ status: "up_to_date", pause: null });

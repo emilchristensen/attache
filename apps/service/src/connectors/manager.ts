@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, statSync } from "node:fs";
 import { resolve } from "node:path";
-import { plural, uninstallProblem, WAITING_ACTION_STATUSES, type ConnectionKind, type ConnectionStatus, type Coverage, type DisconnectEffects, type HarnessUninstallResult } from "@attache/contracts";
+import { isRuleSource, plural, uninstallProblem, WAITING_ACTION_STATUSES, type ConnectionKind, type ConnectionStatus, type Coverage, type DisconnectEffects, type HarnessUninstallResult } from "@attache/contracts";
 import { type Db, json, nowIso, placeholders, tx } from "../core/db.ts";
 import type { SecretStore } from "../platform/secret-store/index.ts";
 import type { Logger } from "../core/log.ts";
@@ -11,13 +11,19 @@ import type { AdapterContext, ConnectionRecord, ConnectorAdapter, Observation, R
 import { CoverageTracker } from "./types.ts";
 import { resolveEndpoint } from "./test-endpoints.ts";
 import type { ClaudeConnectorRunner } from "./claude/runner.ts";
-import { countOpenDecisions, recordByKey, toCandidate, type ApplyResult } from "../attention/engine.ts";
+import { toCandidate, type ApplyResult } from "../attention/engine.ts";
+import { recordByKey } from "../attention/item-rows.ts";
+import { countOpenDecisions } from "../attention/item-view.ts";
 import type { Inbox } from "../attention/inbox.ts";
 import { fingerprint } from "../attention/fingerprint.ts";
 import { scanDeadlines } from "./vault.ts";
 import { scanFactReviews } from "../attention/fact-reviews.ts";
 import { planScan, type IndexRoot } from "../memory/indexer.ts";
 import type { MemoryStore } from "../memory/store.ts";
+import type { Rule } from "@attache/contracts";
+import type { CaughtList } from "../rules/caught-list.ts";
+import { screenObservations, type Screened } from "../rules/intake.ts";
+import { keptFacts } from "../rules/observation-facts.ts";
 
 export const SINGLETON_KINDS: ConnectionKind[] = ["github", "jira", "confluence", "slack", "gmail", "gcal", "model", "claude-code", "codex", "antigravity", "claude-desktop", "pi", "opencode", "copilot-cli"];
 
@@ -39,6 +45,10 @@ export interface ManagerDeps {
   isReader: () => boolean;
   /** The service's clock, so a source reads "now" as the Inbox does; the system clock when left out. */
   now?: () => Date;
+  /** The Noise and Signal rules in force, read from the Brain's Rules area; intake runs them on every observation. */
+  rules: () => readonly Rule[];
+  /** Where intake records what Noise rules kept out. */
+  caught: CaughtList;
 }
 
 /** A Connection's sign-in state before a test, a re-saved method or a browser sign-in changes it. */
@@ -406,17 +416,35 @@ export class ConnectionManager {
     }
     if (ok) this.newestStoredRead.set(id, order);
     const weightBefore = this.decisionWeight();
-    const attention = this.store(current, result, this.previousCoverage(id));
+    const { kept, keptOut } = this.screen(current, result.observations);
+    const attention = this.store(current, { ...result, observations: kept }, this.previousCoverage(id), keptOut);
     const now = nowIso();
     const errText = result.coverage.state === "complete" || result.coverage.state === "empty" ? null : redact(result.coverage.scopes.filter((s) => s.note).map((s) => `${s.scope}: ${s.note}`).join("; ") || result.coverage.state);
-    this.d.db.prepare("update sync_runs set finished_at = ?, outcome = ?, coverage = ?, item_count = ?, error = ? where id = ?").run(now, result.coverage.state, JSON.stringify(result.coverage), result.observations.length, errText, runId);
+    this.d.db.prepare("update sync_runs set finished_at = ?, outcome = ?, coverage = ?, item_count = ?, error = ? where id = ?").run(now, result.coverage.state, JSON.stringify(result.coverage), kept.length, errText, runId);
     const newStatus = result.coverage.state === "unauthorized" ? "needs_auth" : current.status === "needs_auth" && ok ? "connected" : current.status;
     this.d.db
       .prepare(`update connections set coverage = ?, status = ?, ${ok ? "last_success_at = ?," : ""} last_error = ?, ${errText ? "last_error_at = ?," : ""} updated_at = ? where id = ? and status != 'disconnected'`)
       .run(...([JSON.stringify(result.coverage), newStatus, ...(ok ? [now] : []), errText, ...(errText ? [now] : []), now, id] as Array<string | null>));
     const countDelta = this.decisionWeight() - weightBefore;
     this.onChange(id);
-    return { coverage: result.coverage, attention, observations: result.observations.length, countDelta };
+    return { coverage: result.coverage, attention, observations: kept.length, countDelta };
+  }
+
+  /**
+   * Intake: the rules decide, once per observation and before anything is stored, what this refresh keeps. What a
+   * Noise rule keeps out counts as unseen, so a copy stored before the rule existed is marked removed by a complete
+   * read, as any vanished observation is. What a Signal rule matches is kept with an Inbox item. Every match goes to
+   * the caught list, which the Audit counts.
+   */
+  private screen(rec: ConnectionRecord, observations: Observation[]): Pick<Screened, "kept" | "keptOut"> {
+    const screened = screenObservations(rec, observations, this.d.rules());
+    try {
+      this.d.caught.record(screened.matched);
+    } catch (e) {
+      // The rules still acted; only the Audit's list of what they matched is short.
+      this.d.log.warn("could not record what rules matched", { connection: rec.id, matched: screened.matched.length, error: (e as Error).message });
+    }
+    return screened;
   }
 
   private async refreshRemote(rec: ConnectionRecord, signal?: AbortSignal): Promise<RefreshResult> {
@@ -466,7 +494,7 @@ export class ConnectionManager {
     return { ...found, observations: found.observations.map(withoutNewItems) };
   }
 
-  private store(rec: ConnectionRecord, result: RefreshResult, previous: Coverage | null): ApplyResult {
+  private store(rec: ConnectionRecord, result: RefreshResult, previous: Coverage | null, keptOut: readonly string[] = []): ApplyResult {
     const now = nowIso();
     const complete = result.coverage.state === "complete" || result.coverage.state === "empty";
     tx(this.d.db, () => {
@@ -494,13 +522,15 @@ export class ConnectionManager {
       .filter((o): o is Observation & { attention: NonNullable<Observation["attention"]> } => !!o.attention)
       .map((o) => {
         const c = toCandidate(o.attention, o, rec.kind, rec.id, now);
+        // What Not for me's scopes, and the rule it makes, are worked out from on every Machine.
+        if (isRuleSource(rec.kind)) c.facts = keptFacts(rec.kind, o);
         if (rec.kind === "vault") {
           const d = o.data as { relPath: string; line: number; root: string };
           c.evidence = [{ label: `${d.relPath} line ${d.line}`, relPath: d.relPath, lines: [d.line, d.line], observedAt: now }];
         }
         return c;
       });
-    return this.d.inbox.apply({ sourceKind: rec.kind, connectionId: rec.id, coverage: result.coverage, previousCoverage: previous }, candidates);
+    return this.d.inbox.apply({ sourceKind: rec.kind, connectionId: rec.id, coverage: result.coverage, previousCoverage: previous, keptOut }, candidates);
   }
 
   /** Archive remote observations as evidence Markdown so recall can cite them. */

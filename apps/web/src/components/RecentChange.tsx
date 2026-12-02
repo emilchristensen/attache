@@ -5,13 +5,28 @@ import { StateTag } from "./StateTag.tsx";
 import { Tag } from "./Tag.tsx";
 import { brainHref, collectionOf } from "../brain.ts";
 
-/** What one change did to its note: a note created or removed, an event, or a fact's old value and new value. */
+/** What one change did to its note: a note created or removed, an event, a new title, or a fact's old value and new value. */
 export function What({ c }: { c: RecentChangeView }) {
   switch (c.kind) {
     case "create":
       return <span>{c.revertOf ? "Brought the note back" : "Created the note"}</span>;
     case "delete":
       return <span>Removed the note</span>;
+    case "retitle":
+      return (
+        <span className="change-values">
+          <strong>Title</strong>
+          <del className="change-old" title="Old title">
+            {c.oldValue}
+          </del>
+          <span aria-hidden className="muted">
+            →
+          </span>
+          <ins className="change-new" title="New title">
+            {c.newValue}
+          </ins>
+        </span>
+      );
     case "append":
       return (
         <span>
@@ -48,11 +63,11 @@ export function What({ c }: { c: RecentChangeView }) {
 
 /**
  * How a change reached the Brain without review: Consolidation, or a save
- * auto-accept let through. On Home every change is unreviewed, so only
- * Consolidation's are marked there.
+ * auto-accept let through. In Recently added (`unreviewed`) every change is
+ * unreviewed, so only Consolidation's are marked there.
  */
-function UnreviewedTag({ c, home }: { c: RecentChangeView; home: boolean }) {
-  if (!c.source.autoAccepted || (home && !c.source.consolidation)) return null;
+function UnreviewedTag({ c, unreviewed }: { c: RecentChangeView; unreviewed: boolean }) {
+  if (!c.source.autoAccepted || (unreviewed && !c.source.consolidation)) return null;
   return c.source.consolidation ? (
     <Tag title="Written without asking, because Consolidation found it in a finished session or meeting">
       consolidated
@@ -66,9 +81,9 @@ function UnreviewedTag({ c, home }: { c: RecentChangeView; home: boolean }) {
 
 /**
  * One change with its note, what changed, where it came from and when, and a
- * one-click revert. On Home (`home`) it also says why a fact was corrected.
+ * one-click revert. In Recently added (`unreviewed`) it also says why a fact was corrected.
  */
-export function ChangeRow({ c, onReverted, home = false }: { c: RecentChangeView; onReverted: () => void; home?: boolean }) {
+export function ChangeRow({ c, onReverted, unreviewed = false }: { c: RecentChangeView; onReverted: () => void; unreviewed?: boolean }) {
   const { busy, run } = useAction();
   const gone = c.kind === "delete" || (c.kind === "create" && c.revertedBy !== null);
   return (
@@ -83,12 +98,12 @@ export function ChangeRow({ c, onReverted, home = false }: { c: RecentChangeView
             </Link>
           )}
           {c.revertOf && <StateTag state="draft" label="revert" />}
-          <UnreviewedTag c={c} home={home} />
+          <UnreviewedTag c={c} unreviewed={unreviewed} />
           {c.revertedBy && <StateTag state="rejected" label="reverted" />}
         </div>
         <div className="recent-change-what">
           <What c={c} />
-          {home && c.kind === "correct" && c.reason && <span className="muted"> ({c.reason})</span>}
+          {unreviewed && c.kind === "correct" && c.reason && <span className="muted"> ({c.reason})</span>}
         </div>
         <div className="recent-change-meta separated">
           <span>{c.source.label}</span>

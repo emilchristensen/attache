@@ -475,8 +475,8 @@ All four are built from routes that exist, and from what those routes return and
 | --- | --- | --- | --- |
 | Meeting prep | An open `meeting_prep` attention item (`connectors/gcal.ts` raises it within 24 hours of a meeting with two or more people) and its `dueAt`, which is the start | From 15 minutes before the start. The title and "starts 14:00", the attendees from the item's summary, and the related notes as chips that open the evidence drawer | 10 minutes after the start, or on Done (sends `done`), or on Not now (hides the card; the item stays in the Inbox) |
 | Daily briefing | `/briefings/latest`, when its kind is `daily` and it was made today | From its creation (`schedules.briefingAt`, 08:00 by default). The briefing's first sentence as the title, its first two lines, "More lines" for the rest, Open the full briefing | On Got it, or at 12:00, or when a newer briefing arrives. Then it is a follower line, and after the day ends it is only in the menu |
-| Away summary | `/briefings/latest`, when its kind is `away` | Like the daily briefing, titled "While you were away" | On Got it, or 4 hours after it was made |
-| A briefing the owner asked for | `/briefings/latest`, when its kind is `manual` | Like the daily briefing, with the eyebrow "Briefing you asked for, 10:12" | On Got it, or 4 hours after it was made |
+| Away summary | `/briefings/latest`, when its kind is `away` | Like the daily briefing, titled "While you were away" | On Got it |
+| A briefing the owner asked for | `/briefings/latest`, when its kind is `manual` | Like the daily briefing, with the eyebrow "Briefing you asked for, 10:12" | On Got it |
 | Briefing in progress | The briefing job | A progress line in place of the card's buttons | When the job ends |
 
 **What the routes do not give, and what the card does about it.**
@@ -669,7 +669,7 @@ Three notes on that table.
 
 On the right: at most one state tag ("changed since your decision") and the due date or age.
 "2 days overdue" is red and says "overdue".
-A row opens in place and shows the summary, the evidence excerpt, "Why this is here", and the actions, primary first: Prepare draft for a review, reply or mention, Done for a deadline or work item, Open note for a fact to check, then Open in the source, Done, Snooze and Dismiss.
+A row opens in place and shows the summary, the evidence excerpt, "Why this is here", and the actions, the main one first with its icon and word: View draft for a waiting Draft, Prepare draft for an item Attache can draft, otherwise Start working; then Open in the source, Done, Snooze and Dismiss as icons (section 6, Iconography).
 
 **Grouped by type** is the default.
 Each family that has items is one bordered group with a tinted header (the icon on a solid tile, the family's name, its count), in the fixed order of the table above.
@@ -696,7 +696,7 @@ An open item with a draft in `draft`, `approved` or `revoked` status stays where
 The reply or review is still owed, so it stays findable by type; only the decision moved.
 
 - The row carries an indigo tag with the draft's state: "Draft waiting", "Approved, not sent" or "Approval revoked".
-- Opened, its first button is View draft, which opens the draft's own page; then Open in the source, Done, Snooze and Dismiss.
+- Opened, its first button is View draft, which opens the draft's own page; then Open in the source, Done, Snooze and Dismiss as icons.
   Approve, Send and Reject are never on this row.
 - One sentence says why the row is not in the count: "A draft is prepared for this item, so its decision is counted in Approvals and not here."
 - The row is in the type count (an open item) and not in "need you" (its decision is in Approvals).
@@ -746,14 +746,15 @@ A Source refresh that failed is a different thing and is in area 3; it never put
 A full-width search field under the title, focused with `/`, with the keywords-only line directly under it.
 Results replace the browser with a list of passages: title, snippet, `path:line`, area, "superseded" for a History hit and an "unverified" tag, as today.
 
-**Two subviews**, in the URL: Library and Recent saves.
+**Three subviews**, in the URL: Library, Audit and Recent saves (spec #158 added the Audit beside the Library).
 Proposals moved to Approvals in v4; the tab row ends with a link, "2 Proposals wait in Approvals", carrying the dot.
 
 - **Library** is a three-pane browser.
-  Collections are a vertical list on the left (People, Projects, Decisions, Notes; then Imported, Evidence, Deliverables under "Also searched"), which fixes the overflowing tab strip.
+  Collections are a vertical list on the left (People, Projects, Decisions, Notes, Rules; then Imported, Evidence, Deliverables under "Also searched"), which fixes the overflowing tab strip.
   They carry no counts: `/memory/documents` returns at most 300 documents and no total, so a count would be wrong exactly when it matters.
   The note list is in the middle; the reader is on the right.
   Under 1080 px the reader goes below; under 760 px the collections become a wrapping chip row.
+- **Audit** is full width: Rules first (a ruled list under a heavy rule, as Recent saves; each rule's kind tag, words, conditions and origin, a count that opens what a Noise rule kept out, then Edit and Remove; above the list, Add a rule opens a sunken form like Edit's, whose draft shows as an indented preview with a left rule, as a caught list does, and without a model one muted line says why and links to Connections), then Facts to check as disclosures by kind, each fact a link to its note.
 - **Recent saves** is today's list, full width, with a filter: All, Written without review, Reverted.
 
 **The note reader.**
@@ -800,6 +801,7 @@ Approve and Send are never in the list.
 They are separate presses on the draft's page, with the version named, as in v3.
 
 **A Proposal row** opens in place and shows the whole change as today's `ProposalReview` does: every fact with its reason, events, notes, tags, why it was suggested, the evidence quote and the Machine it was made on.
+A rule the rule learner proposes is tagged "New rule", says the rule and how many Not for me decisions it comes from as its change, and opens into the indented preview a typed rule's draft shows (plain words, what it would have kept out, the newest examples), then "Learned from your Not for me decisions" as the same quiet list, in place of the note's facts.
 Apply and Reject sit under it and wait for the service.
 A refused Apply shows its reason in the row and the row stays, so the owner can reject it; a Proposal that can no longer be read offers only Reject.
 Astra's `spec-states.md` owns the conflict cases.
@@ -1103,10 +1105,12 @@ One variable face replaces the two of v5, so the 150 KB font budget of v5 still 
 
 ### Iconography
 
-- One small set of 16 px line icons at 1.7 stroke, round caps, drawn to match the logo's round handle: today, approvals, brain, draft, jobs, connections, settings, search, check, chevron, external, more; one per Inbox family (flag, pull request, reply, at sign, calendar, ticket, note with a check, sync); and spark, key and warning for the proactive area and status.
+- One small set of 16 px line icons at 1.7 stroke, round caps, drawn to match the logo's round handle: today, approvals, brain, draft, jobs, connections, settings, search, check, chevron, external, more; one per Inbox family (flag, pull request, reply, at sign, calendar, ticket, note with a check, sync); spark, key and warning for the proactive area and status; and one per row action: a play triangle (Start working), a forward arrow (Continue), an alarm clock (Snooze), the check (Done), a cross (Dismiss), a struck circle (Not for me), the external arrow (Open in the source), a turning arrow (Reopen), back to the start (Not started), a page with a pen (View draft) and a pen with a plus (Prepare draft).
   They are inline SVG in one `icons.tsx`; no icon package.
 - Sources and Harnesses use two-letter monograms in a rounded square, not vendor logos, which avoids shipping third-party marks.
-- Icons never replace a text label; in the narrow tab bar each has its label under it, and a type icon always has its word beside it.
+- An icon replaces a word only as an icon action on a fine pointer, and only when the word is that action's Tooltip (after about 300 ms of hover, at once on keyboard focus, hidden by Escape) and the start of its accessible name; on a coarse pointer, where nothing hovers, the word shows beside the icon again.
+  The Inbox's row actions are the case today; the opened row's main action (View draft, Prepare draft, Start working) keeps its word on every pointer.
+  Everywhere else an icon has its word: in the narrow tab bar each has its label under it, and a type icon always has its word beside it.
 
 ### Motion
 

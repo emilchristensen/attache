@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import type { AttentionItemView } from "@attache/contracts";
 import { frozenList, ordered, type InboxOrder } from "../inbox-view.ts";
-import type { RowDecision } from "./InboxRow.tsx";
+import type { DecidedKind } from "./InboxRow.tsx";
 import { orderMark } from "../live.ts";
 
 /**
@@ -12,7 +12,7 @@ import { orderMark } from "../live.ts";
 
 export interface DecidedEntry {
   item: AttentionItemView;
-  decision: RowDecision;
+  decision: DecidedKind;
   until: string | null;
   /** When the decision succeeded, as an `orderMark()`: only an answer asked later can retire the receipt. */
   decidedAt: number;
@@ -42,14 +42,19 @@ export interface InboxList {
   arrivals: AttentionItemView[];
   /** Take the arrivals in, re-sorting the whole list; decided lines go. */
   showNew: () => void;
-  decided: (item: AttentionItemView, decision: RowDecision, until: string | null) => void;
+  decided: (item: AttentionItemView, decision: DecidedKind, until: string | null) => void;
 }
 
 const NONE: ReadonlyMap<string, DecidedEntry> = new Map();
+const NONE_PLACED: ReadonlySet<string> = new Set();
 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, n) => id === b[n]);
 
-export function useInboxList(live: readonly AttentionItemView[] | null, askedAt: number | null, listKey: string, order: InboxOrder): InboxList {
+/**
+ * `placed` holds items another section draws (For you now's): they take their places in the snapshot as they come,
+ * never waiting as new items, so one that leaves that section shows here where it belongs.
+ */
+export function useInboxList(live: readonly AttentionItemView[] | null, askedAt: number | null, listKey: string, order: InboxOrder, placed: ReadonlySet<string> = NONE_PLACED): InboxList {
   const [snap, setSnap] = useState<{ key: string; ids: readonly string[] } | null>(null);
   // Decided lines belong to one view: a new view starts without the old one's.
   const [decidedIn, setDecidedIn] = useState<{ key: string; map: ReadonlyMap<string, DecidedEntry> }>({ key: listKey, map: new Map() });
@@ -62,7 +67,8 @@ export function useInboxList(live: readonly AttentionItemView[] | null, askedAt:
 
   const held = snap?.key === listKey ? snap.ids : null;
   const base = useMemo(() => (held ?? (live ? ordered(live, order).map((i) => i.id) : null)), [live, held, order]);
-  const frozen = useMemo(() => (live && base ? frozenList(base, live, order, welcome) : null), [live, base, order, welcome]);
+  const welcomed = useMemo(() => (placed.size ? new Set([...welcome, ...placed]) : welcome), [welcome, placed]);
+  const frozen = useMemo(() => (live && base ? frozenList(base, live, order, welcomed) : null), [live, base, order, welcomed]);
   const ids = frozen?.snapshot ?? base;
 
   useEffect(() => {

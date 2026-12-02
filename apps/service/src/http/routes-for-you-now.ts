@@ -15,7 +15,7 @@ import type { Router } from "./router.ts";
 import { HttpError } from "./router.ts";
 import type { App } from "../app.ts";
 import { requireFeature } from "./routes-data.ts";
-import { listItems } from "../attention/engine.ts";
+import { listItems } from "../attention/item-view.ts";
 import { latestBriefings } from "../attention/briefing.ts";
 import { effectiveLeadTime, leadTimeMs, resetLeadTime, saveLeadTime } from "../preferences/lead-time.ts";
 import { UnknownLearnedLeadTimeError } from "../for-you-now/learned-lead-times.ts";
@@ -87,7 +87,7 @@ export function registerForYouNowRoutes(r: Router, app: App) {
     const zone = c.query("zone") ?? "";
     if (!zone || !knownZone(zone)) throw new HttpError(400, "invalid_zone", "Name an IANA time zone, such as Europe/Copenhagen, in zone.");
     // The open items in the Inbox's own order, as the Dashboard reads them, so the order within a reason agrees.
-    const items = listItems(app.db, { states: ["open"] });
+    const items = listItems(app.db, { states: ["open"], notForMe: app.rulesWritable() });
     const briefing = latestBriefings(app.db).daily;
     // Read on every answer, so a lead time another Machine saved applies as soon as it is pulled.
     const meetingPrepLeadMs = leadTimeMs(effectiveLeadTime(app.preferences));
@@ -154,7 +154,7 @@ export function registerForYouNowRoutes(r: Router, app: App) {
     const { on } = await c.body(ForYouNowLearningInput);
     app.interactionHistory.setLearning(on);
     // Off, nothing is offered: a waiting offer is withdrawn. On again, the rule reads what the history still holds.
-    app.refreshLearnedLeadTime({ changed: true });
+    app.leadTimeLearning.refresh({ changed: true });
     return settings(app);
   });
 }

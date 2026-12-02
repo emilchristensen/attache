@@ -1,3 +1,4 @@
+import { RULES_AREA } from "./policy.ts";
 import { join } from "node:path";
 import { DAY_MS, type MemoryAuditEntry, type MemoryAuditReport } from "@attache/contracts";
 import type { App } from "../app.ts";
@@ -25,7 +26,8 @@ export function auditMemory(app: App, opts: { now?: Date } = {}): MemoryAuditRep
   const root = app.memory.dataRoot;
   if (!root) throw new Error("Choose a data folder first");
   const now = opts.now ?? new Date();
-  const docs = app.memory.listDocuments({ area: "memory", root: "data", limit: 2000 }).filter((d) => d.relPath !== "memory/self.md");
+  // A rule note is not a fact to check: the rules audit (`GET /audit/rules`) reads the Rules area.
+  const docs = app.memory.listDocuments({ area: "memory", root: "data", limit: 2000 }).filter((d) => d.relPath !== "memory/self.md" && !d.relPath.startsWith(`${RULES_AREA}/`));
   const read: Array<Omit<MemoryAuditReport["findings"][number], "inSessionIndex">> = [];
   const notes: BrainNote[] = [];
   for (const d of docs) {

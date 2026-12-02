@@ -6,7 +6,9 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test, expect, type Locator, type Page } from "@playwright/test";
+import type { RulesAuditView } from "@attache/contracts";
 import { api, JourneyBrowser, settled } from "./browser.ts";
+import { axeFindings } from "./a11y.ts";
 import { buildAll, harnessSave, startStack, type Stack } from "./stack.ts";
 
 let stack: Stack;
@@ -19,7 +21,9 @@ const ATLAS = "memory/projects/atlas-launch.md";
 const HANDOVER = "evidence/captures/2026-11-12-pilot-handover.md";
 /** Eight projects share a word, more than the six results Home's field shows. */
 const HELIOS = Array.from({ length: 8 }, (_, i) => `Helios workstream ${i + 1}`);
-const COLLECTIONS = ["People", "Projects", "Decisions", "Notes", "Imported", "Evidence", "Deliverables"];
+const COLLECTIONS = ["People", "Projects", "Decisions", "Notes", "Rules", "Imported", "Evidence", "Deliverables"];
+const MIA_RULE = "memory/rules/mail-from-mia.md";
+const MIA_WORDS = "Gmail: mail from Mia is noise";
 /** Nora's Role Review date, worked out once: the note and the reader check must agree even across midnight UTC. */
 const IN_A_MONTH = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
 
@@ -44,6 +48,22 @@ Met at the pilot kickoff. Prefers **short** written updates.
 <!-- Append-only. Never edited. -->
 - 2026-09-01: **Role** was "Analyst"  (promoted)
 - 2026-10-15: Joined the payments guild (source: Claude Code session in attache)
+`;
+
+/** A Noise rule written by hand, as Not for me would write it: the fixture inbox's thread from Mia is kept out. */
+const miaRule = `---
+id: rule-mia
+type: rule
+title: "${MIA_WORDS}"
+---
+# ${MIA_WORDS}
+
+## Current State
+- **Rule** (2026-11-30): noise
+- **Source** (2026-11-30): Gmail
+- **Conditions** (2026-11-30): sender domain ends with \`client.example\`
+- **Origin** (2026-11-30): Not for me
+- **Reason** (2026-11-30): Mia's contract mail goes to legal
 `;
 
 const handoverCapture = `---
@@ -80,9 +100,15 @@ test.beforeAll(async ({ browser }) => {
   await harnessSave(stack, [{ action: "update", path: ATLAS, facts: [{ subject: "Owner", value: "Linus", reason: "second handover" }] }], { agent: "codex", session: "thread-e2e-4" });
   write(stack, HANDOVER, handoverCapture);
   write(stack, NORA, noraNote(IN_A_MONTH));
+  write(stack, MIA_RULE, miaRule);
   // Notes written by hand reach the index on the next rebuild.
   await api(page, "POST", "/memory/reindex");
   await expect.poll(async () => (await api<Array<{ relPath: string }>>(page, "GET", "/memory/documents?area=memory&type=person")).some((d) => d.relPath === NORA), { timeout: 30_000 }).toBe(true);
+  await expect.poll(async () => (await api<RulesAuditView>(page, "GET", "/audit/rules")).rules.find((r) => r.relPath === MIA_RULE)?.rule?.kind, { timeout: 30_000 }).toBe("noise");
+  // A Gmail Source refresh meets the rule: it keeps Mia's thread out, so the Audit has something it caught.
+  await api(page, "POST", "/connections/gmail/configure", { method: "claude-ai", fields: {} });
+  await api(page, "POST", "/connections/gmail/refresh");
+  await expect.poll(async () => (await api<RulesAuditView>(page, "GET", "/audit/rules")).rules.find((r) => r.relPath === MIA_RULE)?.matches, { timeout: 60_000 }).toBe(1);
   await page.close();
 });
 test.afterAll(async () => {
@@ -383,6 +409,159 @@ test("brain: Recent saves has its own address and filters all, written without r
   await expect(reader(page).getByRole("heading", { level: 2, name: "Helios workstream 1" })).toBeVisible();
 });
 
+const audit = (page: Page) => page.locator(".brain-audit");
+const ruleRow = (page: Page, words: string) => audit(page).locator(".audit-rule").filter({ has: page.getByRole("heading", { name: words }) });
+
+test("brain: the Audit lists a rule with what it kept out, and a caught entry opens in its source", async () => {
+  const page = await journeys.open("/brain");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("tab", { name: "Audit" }).click();
+  await expect(page).toHaveURL(`${stack.url}/brain/audit`);
+  await expect(page.getByRole("tab", { name: "Audit" })).toHaveAttribute("aria-selected", "true");
+
+  await expect(audit(page).getByText("Rules run on this Machine, which reads your Connections.")).toBeVisible();
+  const row = ruleRow(page, MIA_WORDS);
+  await expect(row).toBeVisible();
+  await expect(row).toContainText("Noise");
+  await expect(row).toContainText("Gmail: sender domain ends with client.example");
+  await expect(row).toContainText("Not for me, 30 Nov 2026");
+  await expect(row).toContainText("Mia's contract mail goes to legal");
+
+  // Opening the rule shows what it kept out, and the address names it.
+  const open = row.getByRole("button", { name: "Kept 1 thing out in 7 days" });
+  await expect(open).toHaveAttribute("aria-expanded", "false");
+  await open.click();
+  await expect(open).toHaveAttribute("aria-expanded", "true");
+  await expect(page).toHaveURL(`${stack.url}/brain/audit?rule=${encodeURIComponent(MIA_RULE)}`);
+  const caught = row.getByRole("list", { name: "Kept out" }).getByRole("listitem");
+  await expect(caught).toHaveCount(1);
+  await expect(caught).toContainText("Contract renewal");
+  await expect(caught).toContainText("mia@client.example");
+  const source = caught.getByRole("link", { name: "Open in the source: Contract renewal" });
+  await expect(source).toHaveAttribute("href", /thr1/);
+  await expect(source).toHaveAttribute("target", "_blank");
+
+  expect(await axeFindings(page), "the Audit with a rule open").toEqual([]);
+});
+
+test("brain: narrowing a rule in the Audit changes its conditions, and a condition it cannot read says why", async () => {
+  const page = await journeys.open(`/brain/audit?rule=${encodeURIComponent(MIA_RULE)}`);
+  const row = ruleRow(page, MIA_WORDS);
+  await row.getByRole("button", { name: `Edit: ${MIA_WORDS}` }).click();
+  const conditions = row.getByRole("textbox", { name: "Conditions" });
+  await expect(conditions).toHaveValue("sender domain ends with `client.example`");
+  await conditions.fill("colour is `blue`");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(conditions).toHaveAttribute("aria-invalid", "true");
+  await expect(row.locator(".field-error")).toContainText("Gmail has no field");
+  expect(await axeFindings(page), "the rule's edit form with a problem").toEqual([]);
+
+  await conditions.fill("sender is `mia@client.example`");
+  await row.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Rule changed. Revert it in Recent saves.")).toBeVisible();
+  await expect(row.getByRole("textbox", { name: "Conditions" })).toHaveCount(0);
+  await expect(row).toContainText("Gmail: sender is mia@client.example");
+  await expect(row.getByRole("button", { name: `Edit: ${MIA_WORDS}` })).toBeFocused();
+});
+
+test("brain: on a Machine that does not read Connections the Audit names the Reader instead of a caught list", async () => {
+  const page = await journeys.newPage();
+  await page.route("**/api/v1/audit/rules", async (route) => {
+    const view = (await (await route.fetch()).json()) as RulesAuditView;
+    await route.fulfill({ json: { ...view, rules: view.rules.map((r) => ({ ...r, matches: 0, caught: [] })), caughtOn: { thisMachine: false, machine: { id: "pc", name: "Office PC" } } } });
+  });
+  await page.goto(`${stack.url}/brain/audit?rule=${encodeURIComponent(MIA_RULE)}`);
+  await expect(audit(page).getByText("Rules run on Office PC, which reads your Connections. What a rule kept out or brought forward is listed in the Audit there.")).toBeVisible();
+  const row = ruleRow(page, MIA_WORDS);
+  await expect(row).toBeVisible();
+  await expect(row).not.toContainText("Kept");
+  await expect(row.getByRole("list", { name: "Kept out" })).toHaveCount(0);
+  await expect(row.getByRole("button", { name: `Remove: ${MIA_WORDS}` })).toBeVisible();
+  await page.close();
+});
+
+test("brain: Remove takes a rule out of the Audit, and reverting it in Recent saves brings it back", async () => {
+  const page = await journeys.open("/brain/audit");
+  const row = ruleRow(page, MIA_WORDS);
+  await row.getByRole("button", { name: `Remove: ${MIA_WORDS}` }).click();
+  await expect(page.getByText("Rule removed. Revert it in Recent saves.")).toBeVisible();
+  await expect(row).toHaveCount(0);
+  await expect(audit(page).getByText("No rules yet.")).toBeVisible();
+
+  await page.getByRole("tab", { name: "Recent saves" }).click();
+  const removal = page.locator(".recent-saves .recent-change").filter({ hasText: MIA_WORDS }).filter({ hasText: "Removed the note" });
+  await removal.getByRole("button", { name: "Revert" }).click();
+  await expect(page.getByText("Reverted. The revert is listed as a change of its own.")).toBeVisible();
+  await page.getByRole("tab", { name: "Audit" }).click();
+  await expect(ruleRow(page, MIA_WORDS)).toBeVisible();
+});
+
+test("brain: the Audit lists what the fact audit found, each linked to its note in the Library", async () => {
+  const page = await journeys.open("/brain/audit");
+  const facts = page.getByRole("region", { name: "Facts to check" });
+  await expect(facts).toBeVisible();
+  const stale = facts.locator("details").filter({ hasText: "Past their Review date" });
+  await stale.locator("summary").click();
+  const prefers = stale.getByRole("link", { name: "Nora Lind: Prefers" });
+  await expect(prefers).toBeVisible();
+  await expect(stale).toContainText("Written updates on Mondays");
+  await expect(facts.locator("details").filter({ hasText: "No source" })).toBeVisible();
+  expect(await axeFindings(page), "the Audit's fact findings").toEqual([]);
+
+  await prefers.click();
+  await expect(page).toHaveURL(`${stack.url}/brain?root=data&path=${encodeURIComponent(NORA)}&tab=person`);
+  await expect(page.getByRole("tab", { name: "Library" })).toHaveAttribute("aria-selected", "true");
+  await expect(reader(page).getByRole("heading", { level: 2, name: "Nora Lind" })).toBeVisible();
+});
+
+test("brain: without a model the Audit says typing a rule needs one, with the way to Connections", async () => {
+  const page = await journeys.open("/brain/audit");
+  const rules = page.getByRole("region", { name: "Rules" });
+  await expect(rules.getByText("Typing a rule needs a model. Connect one in Connections.")).toBeVisible();
+  await expect(rules.getByRole("link", { name: "Open Connections" })).toHaveAttribute("href", "/connections");
+  await expect(rules.getByRole("button", { name: "Add a rule" })).toHaveCount(0);
+});
+
+test("brain: Add a rule in the Audit drafts the owner's words with the model, shows what it would have matched, and saves", async () => {
+  const page = await journeys.open("/brain/audit");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await api(page, "POST", "/connections/model/configure", { method: "openai-compatible", fields: { baseUrl: `${stack.fixtureUrl}/model`, model: "fixture-model" } });
+  const rules = page.getByRole("region", { name: "Rules" });
+  await rules.getByRole("button", { name: "Add a rule" }).click();
+  const form = rules.getByRole("form", { name: "Add a rule" });
+  await expect(form.getByRole("radio", { name: "Noise: keep it out" })).toBeChecked();
+  const words = form.getByRole("textbox", { name: "In your own words" });
+  await expect(words).toBeFocused();
+
+  // Words the model cannot read as a rule say why, on the field.
+  await words.fill("Things I find boring");
+  await form.getByRole("button", { name: "Draft" }).click();
+  await expect(words).toHaveAttribute("aria-invalid", "true");
+  await expect(form.locator(".field-error")).toContainText("cannot read these words as a rule");
+  await expect(form.getByRole("button", { name: "Save" })).toHaveCount(0);
+
+  await words.fill("Mail from google.com");
+  await words.press("Enter");
+  const preview = form.locator(".rule-draft-preview");
+  await expect(preview).toContainText("Gmail: sender domain ends with google.com");
+  await expect(preview).toContainText("Would have kept 1 thing out of what this Machine read in 7 days.");
+  await expect(preview.getByRole("list", { name: "Would have matched" }).getByRole("listitem")).toHaveText([/Invitation: Design review/]);
+  expect(await axeFindings(page), "Add a rule with a draft").toEqual([]);
+
+  // Changing the words drops the draft: Save only ever saves what the preview showed.
+  await words.fill("Mail from google.com!");
+  await expect(preview).toHaveCount(0);
+  await words.fill("Mail from google.com");
+  await form.getByRole("button", { name: "Draft" }).click();
+  await form.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByText("Rule added. Revert it in Recent saves.")).toBeVisible();
+  await expect(form).toHaveCount(0);
+  await expect(rules.getByRole("button", { name: "Add a rule" })).toBeFocused();
+  const row = ruleRow(page, "Mail from google.com");
+  await expect(row).toContainText("Gmail: sender domain ends with google.com");
+  await expect(row).toContainText("Typed");
+});
+
 test("brain: Rebuild index is in the Brain's menu and in Settings", async () => {
   const page = await journeys.open("/brain");
   await expect(page.getByRole("button", { name: "Rebuild index" })).toHaveCount(0);
@@ -429,7 +608,7 @@ test("brain narrow: the collections are one row of chips and the reader goes bel
   }
 });
 
-test("brain captures: Library with a note and an open source, every result, Recent saves and the menu, light, dark and narrow", async () => {
+test("brain captures: Library with a note and an open source, every result, Recent saves, the Audit and the menu, light, dark and narrow", async () => {
   const page = await journeys.open("/brain");
   const shots = "test-results/screens";
   const settle = () => settled(page);
@@ -452,6 +631,10 @@ test("brain captures: Library with a note and an open source, every result, Rece
     await expect(page.locator(".recent-saves .recent-change").first()).toBeVisible();
     await settle();
     await page.screenshot({ path: `${shots}/${scheme}-brain-recent.png` });
+    await page.goto(`${stack.url}/brain/audit?rule=${encodeURIComponent(MIA_RULE)}`);
+    await expect(page.locator(".audit-caught li").first()).toBeVisible();
+    await settle();
+    await page.screenshot({ path: `${shots}/${scheme}-brain-audit.png`, fullPage: true });
     await page.getByRole("button", { name: "Brain menu" }).click();
     await settle();
     await page.screenshot({ path: `${shots}/${scheme}-brain-menu.png` });

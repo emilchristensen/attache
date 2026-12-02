@@ -96,7 +96,9 @@ describe("Harness sessions", () => {
   });
 
   it("a new session starts with the user's Attache memory", async () => {
-    await until(() => existsSync(join(svc.stateDir, "agents/session-context.md")));
+    // The context is rewritten in the background after a save, so the file can exist before it lists the new note.
+    const context = join(svc.stateDir, "agents/session-context.md");
+    await until(() => existsSync(context) && readFileSync(context, "utf8").includes("Orion migration"));
     const out = JSON.parse(runHook(join(HOME, ".claude/settings.json"), "SessionStart", { session_id: "s1", cwd: work, source: "startup" }));
     const ctx = out.hookSpecificOutput.additionalContext as string;
     expect(out.hookSpecificOutput.hookEventName).toBe("SessionStart");

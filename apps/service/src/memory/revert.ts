@@ -1,5 +1,5 @@
 import { HttpError } from "../http/router.ts";
-import { parseStateEntries } from "./markdown.ts";
+import { parseMarkdown, parseStateEntries } from "./markdown.ts";
 import { isProtected } from "./policy.ts";
 import { sameText } from "./same-text.ts";
 import { noteHash, type MemoryChange, type MemoryStore } from "./store.ts";
@@ -32,6 +32,8 @@ export function checkRevert(store: MemoryStore, change: MemoryChange): RevertChe
   switch (change.change) {
     case "correct":
       return checkFact(store, change, standing);
+    case "retitle":
+      return checkRetitled(store, change, standing);
     case "create":
       return checkCreated(store, change, standing, later[0] ?? change);
     case "delete":
@@ -43,19 +45,34 @@ export function checkRevert(store: MemoryStore, change: MemoryChange): RevertChe
   }
 }
 
+/** The guards every change to a note that is still there shares: the note was not removed since, and it exists. */
+function noteGone(store: MemoryStore, change: MemoryChange, later: MemoryChange[]): RevertCheck | null {
+  if (later.some((c) => c.change === "delete")) return refuse("The note was removed after this change.");
+  if (!store.exists(change.docRelPath)) return refuse("The note no longer exists.");
+  return null;
+}
+
 function checkFact(store: MemoryStore, change: MemoryChange, later: MemoryChange[]): RevertCheck {
   const subject = change.subject!.toLowerCase();
-  if (later.some((c) => c.change === "delete")) return refuse("The note was removed after this change.");
+  const gone = noteGone(store, change, later);
+  if (gone) return gone;
   if (later.some((c) => c.change === "correct" && c.subject?.toLowerCase() === subject)) return refuse(`A later change overwrote “${change.subject}”. Revert that change first.`);
-  if (!store.exists(change.docRelPath)) return refuse("The note no longer exists.");
   const current = parseStateEntries(store.read(change.docRelPath)).find((e) => e.subject.toLowerCase() === subject);
   const unchanged = change.afterValue === null ? !current : current !== undefined && sameText(current.value, change.afterValue) && (current.review ?? null) === change.afterReview;
   return unchanged ? ALLOWED : refuse(`“${change.subject}” was edited outside Attache after this change.`);
 }
 
+function checkRetitled(store: MemoryStore, change: MemoryChange, later: MemoryChange[]): RevertCheck {
+  const gone = noteGone(store, change, later);
+  if (gone) return gone;
+  if (later.some((c) => c.change === "retitle")) return refuse("A later change renamed the note again. Revert that change first.");
+  const current = parseMarkdown(store.read(change.docRelPath), change.docRelPath).title;
+  return sameText(current, change.afterValue ?? "") ? ALLOWED : refuse("The note was renamed outside Attache after this change.");
+}
+
 function checkCreated(store: MemoryStore, change: MemoryChange, later: MemoryChange[], last: MemoryChange): RevertCheck {
-  if (later.some((c) => c.change === "delete")) return refuse("The note was removed after this change.");
-  if (!store.exists(change.docRelPath)) return refuse("The note no longer exists.");
+  const gone = noteGone(store, change, later);
+  if (gone) return gone;
   // Events and facts written by the same save belong to the creation; anything else would be lost.
   if (later.some((c) => !change.batchId || c.batchId !== change.batchId)) return refuse("The note changed after it was created. Revert the later changes first.");
   if (!last.docHash) return refuse("This change is older than one-click revert.");
@@ -82,7 +99,8 @@ const DASHBOARD_REVERT: RevertReason = {
 
 /**
  * Undo one change as the owner's own Dashboard action: a fact gets its previous
- * value and Review date back as a correction (so History shows both steps), a created note is
+ * value and Review date back as a correction (so History shows both steps), a
+ * renamed note its previous title, a created note is
  * removed from the Brain and search, and a removed note comes back as it was.
  * The undo is recorded as a change of its own.
  */
@@ -97,6 +115,8 @@ export function revertChange(store: MemoryStore, id: string, why: RevertReason =
     case "correct":
       if (change.beforeValue === null) return store.removeFact(change.docRelPath, { subject: change.subject!, reason }, "user", meta);
       return store.correct(change.docRelPath, { subject: change.subject!, value: change.beforeValue, review: change.beforeReview, reason, source: { kind: "user", ref: "dashboard", label: why.label, observedAt: store.now().toISOString() } }, "user", {}, meta);
+    case "retitle":
+      return store.retitle(change.docRelPath, { title: change.beforeValue!, reason }, "user", meta);
     case "create":
       return store.deleteMemory(change.docRelPath, { reason }, "user", meta);
     case "delete":

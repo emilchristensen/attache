@@ -7,9 +7,9 @@
 import { test, expect, type Page } from "@playwright/test";
 import { api, JourneyBrowser, nextFrames, settled } from "./browser.ts";
 import { buildAll, harnessSave, startStack, type Stack } from "./stack.ts";
-import { completeRows, routeSignIn } from "./home-fold.ts";
+import { completeForYouNow, routeSignIn } from "./home-fold.ts";
 import { openRow, rowAction } from "./inbox.ts";
-import { area, clock, inboxRowFor, meetingHeadsUp, needYou, openPrep, rowFor, SELF, setCalendar as setFixtureCalendar, type Meeting } from "./meetings.ts";
+import { area, clock, inboxRowFor, listRowFor, meetingHeadsUp, needYou, openPrep, rowFor, SELF, setCalendar as setFixtureCalendar, type Meeting } from "./meetings.ts";
 
 let stack: Stack;
 let journeys: JourneyBrowser;
@@ -21,7 +21,7 @@ const isOpenList = (url: URL) => url.pathname === "/api/v1/attention" && url.sea
 
 test.beforeAll(async ({ browser }) => {
   buildAll();
-  stack = await startStack();
+  stack = await startStack({ zone: "Europe/Copenhagen" });
   journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: "Europe/Copenhagen" });
   const page = await journeys.newPage();
   await page.goto(stack.pairUrl());
@@ -70,16 +70,18 @@ test("failure: an Inbox that could not be read says so with Retry, never that no
   for (const p of journeys.context.pages()) if (p !== page) await p.close();
   await page.route(isOpenList, (route) => route.abort());
   await page.goto(stack.url);
-  const forYou = area(page);
-  await expect(forYou).toContainText("Could not read the Inbox.");
-  await expect(forYou).not.toContainText("Nothing right now");
+  const failure = page.locator("#inbox [data-group-failure]");
+  await expect(failure).toContainText("The Inbox could not be loaded.");
+  await expect(area(page)).toHaveCount(0);
+  await expect(page.locator("#inbox")).not.toContainText("Nothing right now");
   await page.unrouteAll({ behavior: "ignoreErrors" });
-  await forYou.getByRole("button", { name: "Retry" }).click();
-  await expect(forYou).not.toContainText("Could not read the Inbox.");
+  await failure.getByRole("button", { name: "Retry" }).click();
+  await expect(failure).toHaveCount(0);
+  await expect(area(page)).toHaveCount(1);
   await page.close();
 });
 
-test("upcoming: 15 minutes before the start its prep is in For you now and stays in the Inbox; Open prep takes it off, and In progress survives a reload", async () => {
+test("upcoming: 15 minutes before the start its prep moves from Everything else to For you now; Open prep moves it back, and In progress survives a reload", async () => {
   const page = await journeys.open("/");
   await expect(needYou(page)).toBeVisible();
   const counted = await needYou(page).textContent();
@@ -88,23 +90,21 @@ test("upcoming: 15 minutes before the start its prep is in For you now and stays
   await page.reload();
   const entry = meetingHeadsUp(page, "Pilot handover");
   await expect(entry.locator(".inbox-source")).toContainText(/Starts in (9|10|11) min, prep not read/);
-  // The Inbox lists it too, marked as suggested, and it is still one decision: the count is unchanged and the count
-  // line has no meetings above.
-  await expect(rowFor(page, "handover")).toContainText("Suggested now");
+  // Listed once, in For you now and not in Everything else, and it is still one decision: the count is unchanged.
+  await expect(rowFor(page, "handover")).toHaveCount(1);
+  await expect(listRowFor(page, "handover")).toHaveCount(0);
   await expect(needYou(page)).toHaveText(counted!);
-  await expect(page.locator("#inbox .count-line", { hasText: "above" })).toHaveCount(0);
   // Open prep: the interval, the attendees, and no related notes yet, said in words rather than an empty row.
   const [from, to] = [await clock(page, times.handover!.start), await clock(page, times.handover!.end)];
-  await (await rowAction(entry, "Start working")).click();
+  await rowAction(entry, "Start working").click();
   const detail = entry.locator("[data-meeting-detail]");
   await expect(detail.locator(".meeting-prep-who")).toHaveText(`${from} to ${to} · With Nora Lind, Sam Berg`);
   await expect(detail.locator("[data-meeting-notes]")).toHaveText("No briefing has looked at this meeting yet, so there are no related notes. Prepare a briefing to find some.");
-  // Once the pointer and focus leave, it is off the list; its row is in progress, here and after a reload.
+  // Once the pointer and focus leave, it moves to Everything else, in progress, here and after a reload.
   await page.mouse.move(5, 5);
   await page.evaluate(() => (document.activeElement as HTMLElement).blur());
   await expect(entry).toHaveCount(0);
-  await expect(rowFor(page, "handover")).toContainText("In progress");
-  await expect(rowFor(page, "handover")).not.toContainText("Suggested now");
+  await expect(listRowFor(page, "handover")).toContainText("In progress");
   await page.reload();
   await expect(rowFor(page, "handover")).toContainText("In progress");
   await expect(meetingHeadsUp(page, "Pilot handover")).toHaveCount(0);
@@ -113,7 +113,11 @@ test("upcoming: 15 minutes before the start its prep is in For you now and stays
   await openRow(rowFor(page, "handover"));
   await rowFor(page, "handover").getByRole("button", { name: "Not started: Pilot handover" }).click();
   await expect(rowFor(page, "handover")).not.toContainText("In progress");
+  // The prep is due again: it moves up to For you now once the pointer and focus leave the Inbox.
+  await page.mouse.move(5, 5);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await expect(meetingHeadsUp(page, "Pilot handover")).toBeVisible();
+  await expect(listRowFor(page, "handover")).toHaveCount(0);
 });
 
 test("read by opening: opening unread prep from its Inbox row takes it off For you now on another page too, and marks it In progress", async () => {
@@ -212,7 +216,7 @@ test("related notes: the newest briefing's notes for the meeting, labelled with 
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
-test("in progress: For you now says the meeting started, Your day offers Join, no Not now anywhere, and the first Inbox row is whole with a sign-in problem", async () => {
+test("in progress: For you now says the meeting started, Your day offers Join, no Not now anywhere, and both meetings are whole above the fold with a sign-in problem", async () => {
   const page = await journeys.open("/");
   await page.setViewportSize({ width: 1280, height: 800 });
   await setCalendar(page, [
@@ -235,12 +239,13 @@ test("in progress: For you now says the meeting started, Your day offers Join, n
   // Snooze is the one way to put something off.
   await expect(page.getByRole("button", { name: /Not now/ })).toHaveCount(0);
   await rowFor(page, "handover").locator("[data-row-toggle]").click();
-  // The fold: with both meetings in For you now and one sign-in problem in the banner, the first Inbox row is whole.
+  // The fold: with one sign-in problem in the banner, both meetings show whole in For you now above the fold (the
+  // Inbox follows them in Home's one column).
   await routeSignIn(page);
   await page.reload();
   await expect(page.locator('[data-connection-banner][data-state="sign_in"]')).toBeVisible();
   await expect(meetingHeadsUp(page, "Billing triage")).toBeVisible();
-  expect(await completeRows(page), "complete Inbox rows during overlapping meetings").toBeGreaterThanOrEqual(1);
+  expect(await completeForYouNow(page), "complete For you now entries during overlapping meetings").toBeGreaterThanOrEqual(2);
   await page.unrouteAll({ behavior: "ignoreErrors" });
 });
 
@@ -251,14 +256,16 @@ test("Done from the Inbox row decides the item everywhere: it leaves For you now
   const count = async () => Number((await needYou(page).textContent())!.match(/\d+/)![0]);
   const before = await count();
   const row = rowFor(page, "handover");
-  await (await rowAction(row, "Done")).click();
+  await rowAction(row, "Done").click();
   await expect(row).toHaveAttribute("data-decided", "done");
   await expect(entry).toHaveCount(0);
   await expect.poll(count).toBe(before - 1);
   const resolved = (await api<{ items: Array<{ key: string; state: string }> }>(page, "GET", "/attention?state=resolved")).items;
   expect(resolved.find((i) => i.key === "gcal:handover")?.state).toBe("resolved");
-  // The meeting moves, so its evidence changes and the service opens the item again: its prep is due again.
+  // The meeting moves, so its evidence changes and the service opens the item again: its prep is due again, and the
+  // line with Undo gives way to it once the pointer and focus have left the Inbox.
   await page.mouse.move(5, 5);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
   await setCalendar(page, [{ id: "handover", summary: "Pilot handover", start: -10, end: 25, meetLink: "https://meet.google.com/abc-defg-hij" }]);
   await expect(meetingHeadsUp(page, "Pilot handover")).toBeVisible();
 });

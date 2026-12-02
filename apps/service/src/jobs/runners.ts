@@ -5,7 +5,7 @@ import { EffectCheckError, JobBlockedError } from "./queue.ts";
 import { composeBriefing, deterministicSummary, renderBriefingMarkdown, saveBriefing, type Briefing, type SourceCoverage } from "../attention/briefing.ts";
 import { applyModelWords, askForBriefingWords } from "../attention/briefing-words.ts";
 import { briefingFrontmatter } from "../attention/replicated-briefing.ts";
-import { getItem } from "../attention/engine.ts";
+import { getItem } from "../attention/item-view.ts";
 import { RECALL_EXCLUDE, search, type SearchHit } from "../memory/search.ts";
 import { complete } from "../models/providers.ts";
 import { toCitation } from "../memory/citation.ts";
@@ -16,6 +16,7 @@ import { SOURCE_KINDS } from "../capabilities/registry.ts";
 import { nowIso, placeholders } from "../core/db.ts";
 import { CONSOLIDATION_JOB, runConsolidation } from "../consolidation/consolidate.ts";
 import { CAPTURE_CONSOLIDATION_JOB, runCaptureConsolidation } from "../consolidation/capture.ts";
+import { RULE_LEARNER_JOB } from "../rules/learner-job.ts";
 
 const sleep = (ms: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -103,7 +104,8 @@ async function modelWords(app: App, ctx: JobContext, base: ReturnType<typeof com
   const model = await app.model();
   if (!model) return { lead: base.lead, updates: base.updates, summary: null };
   try {
-    const words = applyModelWords(base, await askForBriefingWords(model, base, ctx.signal));
+    const followed = app.rules.rules().flatMap((r) => (r.kind === "signal" ? [r.words] : []));
+    const words = applyModelWords(base, await askForBriefingWords(model, base, ctx.signal, followed));
     if (words.rejected.length) ctx.event("model_words_rejected", { rejected: words.rejected });
     return words;
   } catch (e) {
@@ -337,4 +339,5 @@ export function registerRunners(app: App) {
   app.jobs.register("session-distill", (ctx) => app.sessions.distill(ctx));
   app.jobs.register(CONSOLIDATION_JOB, (ctx) => runConsolidation(app, ctx));
   app.jobs.register(CAPTURE_CONSOLIDATION_JOB, (ctx) => runCaptureConsolidation(app, ctx));
+  app.jobs.register(RULE_LEARNER_JOB, (ctx) => app.ruleLearner.run(ctx.signal));
 }

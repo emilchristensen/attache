@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
-import { MEETING_PREP_REASON, type AttentionItemView, type ConnectionKind, type FeatureId, type HarnessUninstallResult, type JobView, type ReplicationPause } from "@attache/contracts";
+import { type ConnectionKind, type FeatureId, type HarnessUninstallResult, type JobView, type ReplicationPause } from "@attache/contracts";
 import { openDb, type Db, nowIso } from "./core/db.ts";
 import { createLogger, type Logger } from "./core/log.ts";
 import { defaultLocksDir, resolvePaths, type ServicePaths } from "./core/paths.ts";
@@ -29,11 +29,10 @@ import { providerFor } from "./connectors/model.ts";
 import type { ModelProvider } from "./models/providers.ts";
 import { registerRunners } from "./jobs/runners.ts";
 import { Inbox } from "./attention/inbox.ts";
-import type { InboxDecisionKind } from "./attention/inbox-record.ts";
 import { AgentSessions } from "./agents/sessions.ts";
 import { agentAdapter } from "./connectors/agent.ts";
 import { harnessAdapters, type HarnessAdapter } from "./agents/harness-adapters.ts";
-import { systemClock, type Clock, type TimerHandle } from "./replication/clock.ts";
+import { systemClock, type Clock } from "./replication/clock.ts";
 import { Replication } from "./replication/replication.ts";
 import { pausedNotification } from "./replication/pause-notice.ts";
 import { Proposals } from "./memory/proposals.ts";
@@ -59,6 +58,15 @@ import { trustedReleaseKeys } from "./release/trusted-keys.ts";
 import { UPDATES_EVENT, type UpdatesChangedEvent } from "@attache/contracts";
 import { InteractionHistory } from "./for-you-now/interaction-history.ts";
 import { LearnedLeadTimes } from "./for-you-now/learned-lead-times.ts";
+import type { RuleSet } from "./rules/rule-set.ts";
+import type { RulesGate } from "./rules/rules-gate.ts";
+import type { CaughtList } from "./rules/caught-list.ts";
+import type { NotForMe } from "./rules/not-for-me.ts";
+import type { TypedRules } from "./rules/typed.ts";
+import type { RuleLearner } from "./rules/learner-job.ts";
+import { createRuleParts, createRulesGate, type RuleParts } from "./rules/rule-parts.ts";
+import { LeadTimeLearning } from "./for-you-now/lead-time-learning.ts";
+import { Housekeeping } from "./housekeeping.ts";
 
 export interface AppOptions {
   stateDir?: string;
@@ -89,8 +97,6 @@ export interface AppOptions {
 }
 
 export { VERSION };
-/** How often housekeeping runs at the latest: stale drafts expire and snoozes end within this long of their time. Approvals end on time, see `untilNextHousekeeping`. */
-const HOUSEKEEPING_EVERY_MS = 30_000;
 
 /** Everything the service owns, wired together. Clients only reach it through the HTTP API. */
 export class App {
@@ -129,6 +135,22 @@ export class App {
   readonly preferences: PreferenceStore;
   /** Finds and installs Updates for this Machine. */
   readonly updater: Updater;
+  /** The Noise and Signal rules in force, read from the Brain's Rules area (ADR 0009). */
+  readonly rules: RuleSet;
+  /** What Noise rules kept out of this Machine's Source refreshes in the last 7 days; never in the Brain. */
+  readonly caught: CaughtList;
+  /** Not for me: a Noise rule from an Inbox item, and its Undo. */
+  readonly notForMe: NotForMe;
+  /** Typed rules: a rule drafted by the model from the owner's words, previewed, then saved. */
+  readonly typedRules: TypedRules;
+  /** The rule learner: wider Noise rules the owner's Not for me decisions point to, proposed for the owner to accept. */
+  readonly ruleLearner: RuleLearner;
+  /** The one gate every rule writer asks, and tells when it wrote (`rules/rules-gate.ts`). */
+  readonly rulesGate: RulesGate;
+  private readonly ruleParts: RuleParts;
+  /** The interaction history and the meeting prep lead time learned from it. */
+  readonly leadTimeLearning: LeadTimeLearning;
+  private readonly housekeeping: Housekeeping;
   private readonly adapters: typeof ADAPTERS;
   /** Service-wide event bus for the client SSE stream. */
   readonly bus = new EventEmitter();
@@ -150,10 +172,6 @@ export class App {
   private cachedModel: { key: string; provider: ModelProvider | null } | null = null;
   /** Re-indexes edits made to the data folder outside the service. */
   private dataWatcher: FolderWatcher | null = null;
-  /** Expires stale drafts and wakes snoozed items; stopped with the app, so it never touches a closed database. */
-  private housekeeping: TimerHandle | null = null;
-  /** When the armed housekeeping runs (ms since the epoch). */
-  private housekeepingAt = 0;
 
   constructor(opts: AppOptions = {}) {
     this.paths = resolvePaths(opts.stateDir);
@@ -220,10 +238,12 @@ export class App {
       // The lead time in force, read fresh, so a snooze is judged against the For you now the owner saw.
       meetingPrepLeadMs: () => leadTimeMs(effectiveLeadTime(this.preferences)),
     });
-    this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite() });
+    this.rulesGate = createRulesGate({ dataRoot: () => this.memory.dataRoot, replication: this.replication });
+    this.proposals = new Proposals({ db: this.db, memory: this.memory, log: this.log, clock: this.clock, machine: () => this.machine.get(), onWrite: () => this.replication.noteWrite(), rules: this.rulesGate });
     this.captures = new CaptureArrivals({ db: this.db, log: this.log, clock: this.clock, dataRoot: () => this.memory.dataRoot, arrived: (rel) => queueCaptureConsolidation(this, rel) });
     this.preferences = new PreferenceStore({ dataRoot: () => this.memory.dataRoot, now: () => this.clock.now(), machine: () => this.machine.get(), log: this.log, onWrite: () => this.replication.noteWrite() });
     this.learnedLeadTimes = new LearnedLeadTimes({ db: this.db, clock: this.clock, history: this.interactionHistory, preferences: this.preferences, featureOn: () => this.featureEnabled("adaptive-for-you-now") });
+    this.leadTimeLearning = new LeadTimeLearning({ history: this.interactionHistory, learned: this.learnedLeadTimes, log: this.log, changed: () => this.bus.emit("event", { type: "for-you-now.changed" }) });
     // First, so a capture another Machine sent is recorded as theirs before anything looks for new captures.
     this.replication.onPulled((paths) => this.captures.pulled(paths));
     this.replication.onPulled((paths) => this.reindexPulled(paths));
@@ -236,8 +256,8 @@ export class App {
     // by hand there is a change by hand here too, and an offer for the value the owner approved there is withdrawn here.
     this.replication.onPulled((paths) => {
       if (!paths.some(isPreferencePath)) return;
-      if (paths.some(isLeadTimePath)) this.notePulledLeadTime();
-      this.refreshLearnedLeadTime({ changed: true });
+      if (paths.some(isLeadTimePath)) this.leadTimeLearning.notePulled();
+      this.leadTimeLearning.refresh({ changed: true });
     });
     this.replication.onMergeNotice((notices) => {
       if (raiseMergeNotices(this.inbox, notices, this.clock.now()).length) this.bus.emit("event", { type: "attention.changed" });
@@ -250,6 +270,23 @@ export class App {
     this.memory.indexer.onChange(() => this.meaning.indexChanged());
     // Whatever changed a note (a save, an editor, another Machine), a merge item it settled resolves.
     this.memory.indexer.onChange(() => this.settleMergeNotices());
+    this.jobs = new JobQueue(this.db, this.log, { concurrency: opts.jobConcurrency ?? 2 });
+    this.ruleParts = createRuleParts({
+      db: this.db,
+      log: this.log,
+      clock: this.clock,
+      memory: this.memory,
+      inbox: this.inbox,
+      proposals: this.proposals,
+      jobs: this.jobs,
+      gate: this.rulesGate,
+      model: () => this.model(),
+      connections: () => this.connections.records(),
+      isReader: () => this.reader.isReader(),
+      proposalsOn: () => this.featureEnabled("capture"),
+      emit: (type) => this.bus.emit("event", { type }),
+    });
+    ({ rules: this.rules, caught: this.caught, notForMe: this.notForMe, typedRules: this.typedRules, ruleLearner: this.ruleLearner } = this.ruleParts);
     this.sessions = new AgentSessions(this);
     // Agent connections install hooks for this instance's state folder, so they are built per App.
     this.adapters = new Map([...ADAPTERS, ...harnessAdapters(this.sessions.hooks, () => this.sessions.contextText()).map((h) => [h.kind as ConnectionKind, agentAdapter(h)] as const)]);
@@ -264,10 +301,12 @@ export class App {
       selfEmail: () => this.config.get().identity?.email ?? null,
       isReader: () => this.reader.isReader(),
       now: () => this.clock.now(),
+      rules: () => this.rules.rules(),
+      caught: this.caught,
     });
-    this.jobs = new JobQueue(this.db, this.log, { concurrency: opts.jobConcurrency ?? 2 });
     this.scheduler = new Scheduler(this.db, this.log, { tickMs: opts.schedulerTickMs ?? 15_000 });
     this.actions = new ActionService(this.db, () => this.clock.now());
+    this.housekeeping = new Housekeeping({ clock: this.clock, run: () => this.housekeep(), nextEnds: () => [this.actions.nextApprovalEnd(), this.inbox.nextMeetingEnd()] });
     const releaseInstall = opts.updates && "releaseInstall" in opts.updates ? (opts.updates.releaseInstall ?? null) : releaseInstallOf(process.argv[1], version);
     this.updater = new Updater({
       version,
@@ -365,6 +404,14 @@ export class App {
 
   // ---- capability checks ----------------------------------------------------------
 
+  /**
+   * Whether this Machine may write rules now: a data folder is open and the Brain format lets it (ADR 0008). Not for
+   * me is offered, a typed rule saved and a learned rule proposed or applied only then.
+   */
+  rulesWritable(): boolean {
+    return this.rulesGate.writable();
+  }
+
   featureEnabled(id: FeatureId): boolean {
     return isEnabled(this.config.get().features, id);
   }
@@ -415,7 +462,7 @@ export class App {
     this.sessions.refreshContext();
     this.scheduler.reconcile(this.config.get());
     // Off, a waiting learned lead time is withdrawn at once; on again, the rule decides afresh from the history.
-    if (before["adaptive-for-you-now"] !== after["adaptive-for-you-now"]) this.refreshLearnedLeadTime();
+    if (before["adaptive-for-you-now"] !== after["adaptive-for-you-now"]) this.leadTimeLearning.refresh();
     this.bus.emit("event", { type: "config.changed" });
     return { cancelledJobs: cancelled, disabled: disabled.map((f) => f.id), enabled: FEATURES.filter((f) => !before[f.id] && after[f.id]).map((f) => f.id) };
   }
@@ -589,7 +636,7 @@ export class App {
     this.sessions.start();
     this.replication.start();
     this.startUpdater();
-    this.scheduleHousekeeping();
+    this.housekeeping.start();
     this.bus.on("event", this.onAttentionChanged);
     void this.refreshModel();
   }
@@ -606,8 +653,7 @@ export class App {
   async stop() {
     this.updater.stop();
     this.bus.off("event", this.onAttentionChanged);
-    if (this.housekeeping) this.clock.clearTimeout(this.housekeeping);
-    this.housekeeping = null;
+    this.housekeeping.stop();
     this.dataWatcher?.stop();
     await this.replication.stop();
     this.sessions.stop();
@@ -628,100 +674,18 @@ export class App {
     if (expired.length) this.bus.emit("event", { type: "attention.changed" });
   }
 
-  /** Run housekeeping on the service's clock: settle drafts and approvals, wake snoozed items and resolve meeting prep whose meeting ended. */
-  private scheduleHousekeeping(): void {
-    if (this.housekeeping) this.clock.clearTimeout(this.housekeeping);
-    const wait = this.untilNextHousekeeping();
-    this.housekeepingAt = this.clock.now().getTime() + wait;
-    this.housekeeping = this.clock.setTimeout(() => {
-      try {
-        this.settleActions();
-        this.inbox.wake();
-        this.keepInteractionHistory();
-      } finally {
-        this.scheduleHousekeeping();
-      }
-    }, wait);
+  /** Housekeeping: settle drafts and approvals, wake snoozed items, and keep the history, the caught list and the rule learner current. */
+  private housekeep(): void {
+    this.settleActions();
+    this.inbox.wake();
+    this.leadTimeLearning.housekeep();
+    this.ruleParts.housekeep();
   }
 
-  /**
-   * Housekeeping for the interaction history: mark occurrences that passed with no decision, and forget events past
-   * the history's 90 days. Each step on its own, so one failing does not skip the other or the rest of housekeeping.
-   */
-  private keepInteractionHistory(): void {
-    try {
-      this.interactionHistory.expirePassed();
-    } catch (e) {
-      this.log.warn("Could not mark passed Heads-ups in the interaction history", { error: (e as Error).message });
-    }
-    try {
-      this.interactionHistory.forgetOld();
-    } catch (e) {
-      this.log.warn("Could not delete old events from the interaction history", { error: (e as Error).message });
-    }
-    try {
-      this.learnedLeadTimes.forgetOld();
-    } catch (e) {
-      this.log.warn("Could not delete old rejections and hand changes of the lead time", { error: (e as Error).message });
-    }
-    this.refreshLearnedLeadTime();
-  }
-
-  /**
-   * Run the meeting prep learning rule and keep the waiting learned lead time in step, then tell open Dashboards to
-   * ask For you now and its settings again: when the offer changed, or always when the caller already changed
-   * something they show (`changed`). Never throws: a rule that cannot run is logged, and For you now goes on with the
-   * lead time in force.
-   */
-  refreshLearnedLeadTime(opts: { changed?: boolean } = {}): void {
-    let offerChanged = false;
-    try {
-      offerChanged = this.learnedLeadTimes.refresh();
-    } catch (e) {
-      this.log.warn("Could not run the meeting prep lead time rule", { error: (e as Error).message });
-    }
-    if (offerChanged || opts.changed) this.bus.emit("event", { type: "for-you-now.changed" });
-  }
-
-  /** A lead time another Machine changed arrived: note a Reset or a value set by hand there. Never throws. */
-  private notePulledLeadTime(): void {
-    try {
-      this.learnedLeadTimes.notePulledLeadTime();
-    } catch (e) {
-      this.log.warn("Could not note the lead time another Machine changed", { error: (e as Error).message });
-    }
-  }
-
-  /**
-   * Record an Inbox decision this Machine just made in its interaction history, and after a meeting prep decision run
-   * the lead time rule. Never throws: the decision already stands, and a history that cannot be written is logged, not
-   * reported to the owner.
-   */
-  recordHeadsUpDecision(item: AttentionItemView, decision: InboxDecisionKind): void {
-    let recorded;
-    try {
-      recorded = this.interactionHistory.recordDecision(item, decision);
-    } catch (e) {
-      this.log.warn("Could not record a decision in the interaction history", { itemKey: item.key, decision, error: (e as Error).message });
-      return;
-    }
-    if (recorded?.reason === MEETING_PREP_REASON) this.refreshLearnedLeadTime();
-  }
-
-  /** A refresh or another Machine's record can bring a meeting that ends before the armed run: run housekeeping at that end instead. */
+  /** A refresh or another Machine's record can bring a meeting that ends before housekeeping's armed run. */
   private readonly onAttentionChanged = (ev: { type: string }) => {
-    if (ev.type === "attention.changed" && this.housekeeping && this.clock.now().getTime() + this.untilNextHousekeeping() < this.housekeepingAt) this.scheduleHousekeeping();
+    if (ev.type === "attention.changed") this.housekeeping.inboxChanged();
   };
-
-  /**
-   * Half a minute, or less when an approval or a meeting ends sooner: an approval goes back to needing
-   * approval, and a meeting's prep item leaves the Inbox, at the moment it ends.
-   */
-  private untilNextHousekeeping(): number {
-    const now = this.clock.now().getTime();
-    const ends = [this.actions.nextApprovalEnd(), this.inbox.nextMeetingEnd()].filter((d): d is Date => d !== null).map((d) => Math.max(0, d.getTime() - now));
-    return Math.min(HOUSEKEEPING_EVERY_MS, ...ends);
-  }
 
   connectionKinds(): ConnectionKind[] {
     return [...this.adapters.keys()];

@@ -13,7 +13,6 @@ const fallback = decide(items);
 /** A service answer with a reason no Dashboard knows yet, so drawing it shows the answer was used. */
 const fromService = {
   entries: [{ itemId: "reply", reason: "travel-time", reasonText: "Leave in 10 min", occurrenceId: "0123456789abcdef0123456789abcdef", endsAt: "2026-11-18T10:30:00.000Z" }],
-  moreInInbox: 3,
   quiet: null,
   meetingPrepLeadMs: 30 * 60_000,
 };
@@ -22,7 +21,6 @@ describe("For you now as the Dashboard draws it", () => {
   it("draws the service's answer on the items it holds, a reason it does not know included", () => {
     const drawn = forYouNowToDraw({ ...at, answer: fromService });
     expect(drawn.entries.map((e) => [e.item, e.reason, e.reasonText, e.occurrenceId, e.endsAt])).toEqual([[reply, "travel-time", "Leave in 10 min", "0123456789abcdef0123456789abcdef", "2026-11-18T10:30:00.000Z"]]);
-    expect(drawn.moreInInbox).toBe(3);
     expect(drawn.quiet).toBeNull();
     // Home's clock reads meeting prep's boundary at the lead time the list was drawn with.
     expect(drawn.meetingPrepLeadMs).toBe(30 * 60_000);
@@ -40,8 +38,6 @@ describe("For you now as the Dashboard draws it", () => {
   it.each([
     ["a page that is not JSON", "<html>Bad gateway</html>"],
     ["an empty body", undefined],
-    ["an answer without its count", { entries: fromService.entries, quiet: null }],
-    ["a negative count", { ...fromService, moreInInbox: -1 }],
     ["an answer without its lead time", { ...fromService, meetingPrepLeadMs: undefined }],
     ["a negative lead time", { ...fromService, meetingPrepLeadMs: -1 }],
     ["an entry without reason words", { ...fromService, entries: [{ ...fromService.entries[0], reasonText: "" }] }],

@@ -10,7 +10,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { AttentionItemView, ConnectionStatus, DecisionTotals } from "@attache/contracts";
 import { api, JourneyBrowser, settled } from "./browser.ts";
-import { completeForYouNow, completeRows, expectFoldMargin, routeSignIn } from "./home-fold.ts";
+import { completeForYouNow, completeRows, expectFoldMargin, FOLD_MARGIN, routeSignIn, secondBottoms } from "./home-fold.ts";
 import { typeChoices } from "./inbox.ts";
 import { MINUTE, SELF, setCalendar } from "./meetings.ts";
 import { buildAll, ROOT, startStack, type Stack } from "./stack.ts";
@@ -33,8 +33,11 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser }) => {
   buildAll();
-  stack = await startStack();
-  journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: morningZone(), viewport: DESKTOP });
+  const zone = morningZone();
+  // Late in the UTC day the morning zone is already tomorrow: the vault's deadlines count from its date, so the task
+  // due tomorrow is not due today in the browser, and the quiet day stays quiet at any hour.
+  stack = await startStack({ zone });
+  journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: zone, viewport: DESKTOP });
   const page = await journeys.newPage();
   await page.goto(stack.pairUrl());
   await expect(page.getByRole("heading", { name: "Where should Attache keep your knowledge?" })).toBeVisible();
@@ -91,33 +94,34 @@ async function expectFold(page: Page, rows: number, what: string, margin: { forY
   await page.emulateMedia({ colorScheme: null });
 }
 
-test("arrangement: desktop thirds, tablet halves, and phone reading order", async () => {
+test("arrangement: one column at desktop, tablet and phone widths, read in the order it is drawn", async () => {
   const page = await journeys.open("/");
   await expect(page.getByRole("region", { name: "The Daily Briefing" })).toBeVisible();
+  const AREAS = [".home-search", ".daily-briefing-area", ".your-day", "#inbox"] as const;
   for (const [viewport, arrangement] of [[DESKTOP, "desktop"], [TABLET, "tablet"], [PHONE, "phone"]] as const) {
     await page.setViewportSize(viewport);
-    // Home puts its areas in the window's order on the render after a resize.
-    await expect.poll(() => page.locator(".home-areas > *").first().getAttribute("class")).toContain(arrangement === "phone" ? "for-you-now" : "your-day");
-    const boxes = await page.evaluate(() => Object.fromEntries(["daily", "for-you", "day", "inbox"].map((name) => {
-      const selector = name === "daily" ? ".daily-briefing-area" : name === "for-you" ? ".for-you-now" : name === "day" ? ".your-day" : "#inbox";
-      const box = document.querySelector(selector)!.getBoundingClientRect();
-      return [name, { top: box.top, left: box.left, width: box.width, bottom: box.bottom }];
-    })));
-    // A keyboard and a screen reader meet the areas in the order they are drawn: top to bottom, then left to right.
-    const documentOrder = await page.evaluate(() => [...document.querySelectorAll(".your-day, .for-you-now, #inbox")].map((el) => (el.classList.contains("your-day") ? "day" : el.id === "inbox" ? "inbox" : "for-you")));
-    const drawnOrder = (["for-you", "day", "inbox"] as const).toSorted((a, b) => boxes[a]!.top - boxes[b]!.top || boxes[a]!.left - boxes[b]!.left);
-    expect(documentOrder, `${arrangement}: document order`).toEqual(drawnOrder);
-    if (arrangement === "phone") {
-      expect(boxes["daily"]!.bottom).toBeLessThanOrEqual(boxes["for-you"]!.top + 1);
-      expect(boxes["for-you"]!.bottom).toBeLessThanOrEqual(boxes["day"]!.top + 1);
-      expect(boxes["day"]!.bottom).toBeLessThanOrEqual(boxes["inbox"]!.top + 1);
-      for (const box of Object.values(boxes)) expect(box.width).toBeCloseTo(boxes["daily"]!.width, 0);
-    } else {
-      expect(boxes["for-you"]!.top).toBeCloseTo(boxes["inbox"]!.top, 0);
-      expect(boxes["for-you"]!.width / boxes["inbox"]!.width).toBeCloseTo(arrangement === "desktop" ? 0.5 : 1, 1);
-      expect(boxes["for-you"]!.left).toBeLessThan(boxes["inbox"]!.left);
+    const boxes = await page.evaluate((selectors) => selectors.map((s) => {
+      const box = document.querySelector(s)!.getBoundingClientRect();
+      return { top: box.top, bottom: box.bottom, left: box.left, width: box.width };
+    }), [...AREAS]);
+    // Search, the Daily Briefing, Your day and the Inbox, each under the one before, all one width.
+    for (const [n, box] of boxes.entries()) {
+      if (n > 0) expect(box.top, `${arrangement}: ${AREAS[n]} under ${AREAS[n - 1]}`).toBeGreaterThanOrEqual(boxes[n - 1]!.bottom - 1);
+      expect(box.left, `${arrangement}: ${AREAS[n]} starts the column`).toBeCloseTo(boxes[0]!.left, 0);
+      expect(box.width, `${arrangement}: ${AREAS[n]} spans the column`).toBeCloseTo(boxes[0]!.width, 0);
     }
+    // For you now is the Inbox's top section: under its heading, across the column, and Everything else under it.
+    const sections = await page.evaluate(() => ["#inbox .inbox-head", "#inbox .for-you-now", "#inbox [data-everything-else]"].map((s) => document.querySelector(s)!.getBoundingClientRect()).map((b) => ({ top: b.top, bottom: b.bottom, width: b.width })));
+    expect(sections[1]!.top, `${arrangement}: For you now under the Inbox heading`).toBeGreaterThanOrEqual(sections[0]!.bottom - 1);
+    expect(sections[1]!.width, `${arrangement}: For you now spans the column`).toBeCloseTo(boxes[0]!.width, 0);
+    expect(sections[2]!.top, `${arrangement}: Everything else under For you now`).toBeGreaterThanOrEqual(sections[1]!.bottom - 1);
+    // A keyboard and a screen reader meet the areas in the order they are drawn.
+    const documentOrder = await page.evaluate((selectors) => [...document.querySelectorAll(selectors.join(", "))].map((el) => selectors.find((s) => el.matches(s))), [...AREAS]);
+    expect(documentOrder, `${arrangement}: document order`).toEqual([...AREAS]);
+    // Recently added lives in the Library now, not on Home.
+    await expect(page.getByRole("region", { name: "Recently added" })).toHaveCount(0);
   }
+  await page.setViewportSize(DESKTOP);
 });
 
 test("quiet: nothing timely, every source read; For you now is one line and two rows show with room to spare under Your day and The Daily Briefing", async () => {
@@ -128,7 +132,7 @@ test("quiet: nothing timely, every source read; For you now is one line and two 
   await captureDay(page, "quiet");
 });
 
-test("morning: an unread daily briefing leads; two For you now entries and two Inbox rows show with room to spare at 1280 x 800", async () => {
+test("morning: an unread daily briefing leads; For you now's first two entries show with room to spare at 1280 x 800, and Got it folds the briefing", async () => {
   const page = await journeys.open("/");
   const before = (await api<{ briefing: { id: string } | null }>(page, "GET", "/briefings/latest")).briefing?.id ?? null;
   await api(page, "POST", "/briefings", { kind: "daily" });
@@ -138,16 +142,22 @@ test("morning: an unread daily briefing leads; two For you now entries and two I
   await expect(forYouNow(page).locator("[data-inbox-row]")).not.toHaveCount(0, { timeout: 20_000 });
   await expect(connections(page)).toHaveCount(0);
   await expect(page.locator("#inbox h2").first()).toBeVisible();
+  // In one column the morning's card, Your day and For you now lead; For you now's first two entries show in full with
+  // room to spare, and the Inbox follows below them.
   for (const scheme of SCHEMES) {
     await page.emulateMedia({ colorScheme: scheme });
     expect(await completeForYouNow(page), `For you now complete entries, ${scheme}`).toBeGreaterThanOrEqual(2);
-    expect(await completeRows(page), `Inbox complete rows, ${scheme}`).toBeGreaterThanOrEqual(2);
-    await expectFoldMargin(page, `morning, ${scheme}`, true);
+    const { forYouNow: second, fold } = await secondBottoms(page);
+    expect(second!, `morning, ${scheme}: For you now's second entry ends at ${second}`).toBeLessThanOrEqual(fold - FOLD_MARGIN);
   }
+  await page.emulateMedia({ colorScheme: null });
   await captureDay(page, "morning");
+  const forYouNowTop = async () => (await forYouNow(page).boundingBox())!.y;
+  const withCard = await forYouNowTop();
   await lead.getByRole("button", { name: "Got it" }).click();
   await expect(page.getByRole("region", { name: "The Daily Briefing" }).locator(".briefing-folded")).toBeVisible();
-  await expectFold(page, 0, "Inbox fold after Got it with Your day");
+  // Folded to one line, the briefing gives its height back to what follows.
+  expect(await forYouNowTop(), "For you now moves up when the briefing folds").toBeLessThan(withCard - 100);
   await captureDay(page, "morning-got-it");
 });
 
@@ -236,6 +246,9 @@ function heavyDay(template: AttentionItemView, now: number): AttentionItemView[]
       changedSinceDecision: false,
       draftable: null,
       meeting: kind === "meeting_prep" ? { start: new Date(start).toISOString(), end: new Date(start + 30 * MINUTE).toISOString(), meetLink: null, attendees: ["Priya Shah"] } : null,
+      notForMe: [],
+      notForMeRule: null,
+      signalRule: null,
     };
   });
 }
@@ -310,13 +323,18 @@ test("heavy mixed day: thirty typed rows, 38 decisions and a source that failed 
   await page.reload();
   await expect(page).toHaveTitle("(38) Attache");
   await expect(page.locator("#inbox [data-need-you]")).toHaveText("28 need you here");
-  await expect(page.locator("#inbox [data-range]")).toHaveText("1–20 of 30");
+  // For you now takes its entries out of the thirty; Everything else and its range count only the rows below it.
+  await expect(forYouNow(page).locator("[data-inbox-row]").first()).toBeVisible();
+  const below = 30 - (await forYouNow(page).locator("[data-inbox-row]").count());
+  await expect(page.locator("#inbox [data-range]")).toHaveText(`1–20 of ${below}`);
+  await expect(page.locator("#inbox [data-everything-else]")).toHaveText(`Everything else ${below}`);
   await expect(connections(page)).toContainText("Slack");
   // The first page shows rows of several types with their words.
   await expect(page.locator("#inbox .inbox-kind-word", { hasText: "Deadline" }).first()).toBeVisible();
   await expect(page.locator("#inbox .inbox-kind-word", { hasText: "Review request" }).first()).toBeVisible();
   await expect(page.locator("#inbox [data-inbox-row]").first()).toBeVisible();
-  await expectFold(page, 2, "the heavy day's complete Inbox rows", { forYouNow: true });
+  // For you now's first two entries show in full above the fold; the thirty rows follow it in the one column.
+  expect(await completeForYouNow(page), "the heavy day's complete For you now entries").toBeGreaterThanOrEqual(2);
   // An entry whose reason is "Due today" says it once, not again as its time.
   const dueToday = forYouNow(page).locator("[data-inbox-row]").first();
   await expect(dueToday.locator(".inbox-source")).toContainText("Due today");
@@ -379,24 +397,30 @@ test("the masthead, the Home heading, Search the Brain and the Inbox heading fol
   expect(key.right, "the keycap before Browse").toBeLessThan(browse.x);
   expect(await page.locator(".home-search .browse-toggle").evaluate((el) => parseFloat(getComputedStyle(el).borderLeftWidth)), "a divider before Browse").toBeGreaterThanOrEqual(1);
 
-  // The Inbox heading: "N need you here" beside the word Inbox, the reconciliation line under it, two menus at the right.
-  const [inbox, needYou, types, view] = [await boxOf(page, "#inbox h2"), await boxOf(page, "#inbox [data-need-you]"), await boxOf(page, "#inbox .choice-menu-trigger >> nth=0"), await boxOf(page, "#inbox .choice-menu-trigger >> nth=1")];
+  // The Inbox heading: "N need you here" beside the word Inbox and one View menu at the right of the heading's line.
+  const [inbox, needYou, view] = [await boxOf(page, "#inbox h2"), await boxOf(page, "#inbox [data-need-you]"), await boxOf(page, "#inbox .choice-menu-trigger")];
   expect(needYou.x).toBeGreaterThan(inbox.right);
   expect(Math.abs(needYou.middle - inbox.middle)).toBeLessThanOrEqual(8);
-  await expect(page.locator("#inbox").getByRole("button", { name: "Type: All types" })).toBeVisible();
-  await expect(page.locator("#inbox").getByRole("button", { name: "View options", exact: true })).toBeVisible();
-  for (const menu of [types, view]) expect(menu.y, "the menus on the heading's line").toBeLessThan(inbox.bottom);
-  expect(view.x).toBeGreaterThan(types.right);
+  await expect(page.locator("#inbox .choice-menu-trigger")).toHaveCount(1);
+  await expect(page.locator("#inbox").getByRole("button", { name: "View", exact: true })).toBeVisible();
+  expect(view.y, "the menu on the heading's line").toBeLessThan(inbox.bottom);
   const list = await boxOf(page, "#inbox .inbox-rows");
-  expect(Math.abs(view.right - list.right), "the menus end at the list's right edge").toBeLessThanOrEqual(1);
-  if (await page.locator("#inbox .count-line").count()) expect((await boxOf(page, "#inbox .count-line")).y).toBeGreaterThanOrEqual(inbox.bottom - 4);
-  await page.locator("#inbox").getByRole("button", { name: "View options", exact: true }).click();
-  const views = page.locator("#inbox").getByRole("group", { name: "View options" }).getByRole("button");
-  await expect(views).toHaveText(["Priority order", "Newest first", "Group by type", "Hidden"]);
-  await expect(views.filter({ hasText: "Priority order" })).toHaveAttribute("aria-pressed", "true");
+  expect(Math.abs(view.right - list.right), "the menu ends at the list's right edge").toBeLessThanOrEqual(1);
+  // Nothing new waits, so there is no Show new items line, and no line relating rows to decisions.
+  await expect(page.locator("#inbox [data-show-new]")).toHaveCount(0);
+  await expect(page.locator("#inbox")).not.toContainText(/below needs? you|in Approvals/);
+  await page.locator("#inbox").getByRole("button", { name: "View", exact: true }).click();
+  const menu = page.locator("#inbox .choice-menu-pop");
+  const views = menu.getByRole("group", { name: "View", exact: true }).getByRole("button");
+  await expect(views).toHaveText(["Priority", "Newest first", "Group by type", "Hidden"]);
+  await expect(views.filter({ hasText: "Priority" })).toHaveAttribute("aria-pressed", "true");
+  const types = menu.getByRole("group", { name: "Type", exact: true }).getByRole("button");
+  await expect(types.first()).toHaveText(/^All types \d+$/);
+  await expect(types.first()).toHaveAttribute("aria-pressed", "true");
   await page.keyboard.press("Escape");
 
-  // A row in the Inbox's two thirds: one line with Start working and Snooze and Done as icons with their full names.
+  // A row in the Inbox, which spans the column on a desktop window: one line with Start working, Snooze and Done as
+  // icons with their full names.
   const row = page.locator("#inbox [data-inbox-row]").first();
   const subject = (await row.locator("[data-row-toggle]").textContent())!;
   const line = await row.locator(".inbox-line").boundingBox();
@@ -404,7 +428,7 @@ test("the masthead, the Home heading, Search the Brain and the Inbox heading fol
   const subjectBox = await row.locator("[data-row-toggle]").boundingBox();
   expect(start!.x, "the actions on the subject's line, at its right").toBeGreaterThan(subjectBox!.x + subjectBox!.width);
   expect(start!.y).toBeLessThan(subjectBox!.y + subjectBox!.height);
-  for (const name of ["Snooze", "Done"]) {
+  for (const name of ["Start working", "Snooze", "Done"]) {
     const button = row.getByRole("button", { name: `${name}: ${subject}` });
     await expect(button).toBeVisible();
     await expect(button, `${name} is an icon`).toHaveText("", { useInnerText: true });
@@ -413,11 +437,45 @@ test("the masthead, the Home heading, Search the Brain and the Inbox heading fol
   await expect(row.getByRole("button", { name: `Done: ${subject}` })).not.toHaveClass(/primary/);
   expect(line!.height, "a row is one line of subject and source").toBeLessThanOrEqual(70);
 
-  // A half: the three behind one Actions button.
-  await page.setViewportSize(TABLET);
-  await expect(row.getByRole("button", { name: `Actions: ${subject}` })).toBeVisible();
-  await expect(row.getByRole("button", { name: `Snooze: ${subject}` })).toBeHidden();
+  // A tablet and a phone: the same three icons, never behind an Actions button (the pointer decides, not the width).
+  for (const viewport of [TABLET, PHONE]) {
+    await page.setViewportSize(viewport);
+    await expect(row.getByRole("button", { name: `Snooze: ${subject}` })).toBeVisible();
+    await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
+  }
   await page.setViewportSize(DESKTOP);
+});
+
+test("midday: the Daily Briefing folds to its headline and Read briefing without Got it; a requested briefing keeps its card", async () => {
+  for (const p of journeys.context.pages()) await p.close();
+  const page = await journeys.newPage();
+  // Home's clock runs on the page's time, moved by hand; it is morning in this zone now.
+  await page.clock.install();
+  await page.goto(`${stack.url}/`);
+  const area = page.getByRole("region", { name: "The Daily Briefing" });
+  const latest = async () => (await api<{ daily: { id: string } | null; requested: { id: string } | null }>(page, "GET", "/briefings"));
+  const before = await latest();
+  await api(page, "POST", "/briefings", { kind: "daily" });
+  await expect.poll(async () => (await latest()).daily?.id, { timeout: 30_000 }).not.toBe(before.daily?.id);
+  await api(page, "POST", "/briefings", { kind: "manual" });
+  await expect.poll(async () => (await latest()).requested?.id, { timeout: 30_000 }).not.toBe(before.requested?.id);
+  const { daily } = await latest();
+  await expect(area.locator(".daily-briefing-card")).toBeVisible();
+  await expect(area.locator(".requested-briefing")).toBeVisible();
+
+  // Three hours on, it is past midday here: the Daily Briefing is one line, the briefing asked for keeps its card.
+  await page.clock.fastForward("03:00:00");
+  const folded = area.locator(".briefing-folded");
+  await expect(folded).toBeVisible();
+  await expect(area.locator(".daily-briefing-card")).toHaveCount(0);
+  await expect(folded.getByRole("link", { name: "Read briefing" })).toHaveAttribute("href", `/briefing/${daily!.id}`);
+  expect((await folded.boundingBox())!.height, "the fold is one line").toBeLessThanOrEqual(80);
+  await expect(area.locator(".requested-briefing")).toBeVisible();
+  await captureDay(page, "afternoon");
+  await area.locator(".requested-briefing").getByRole("button", { name: "Got it" }).click();
+  await expect(area.locator(".requested-briefing")).toHaveCount(0);
+  await expect(folded).toBeVisible();
+  await page.close();
 });
 
 test("no unresolved console errors across the days", () => {

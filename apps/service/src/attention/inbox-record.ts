@@ -28,6 +28,13 @@ const Evidence = z.array(
 
 const Meeting = z.object({ start: z.string(), end: z.string(), meetLink: z.string().nullable(), attendees: z.array(z.string()) }).loose();
 
+/**
+ * What the item's observation reported, by the rule vocabulary's field ids (`rules/observation-facts.ts`): what Not
+ * for me's scopes and the rules it makes are worked out from, on any Machine. Null for an item from no rule source.
+ */
+const RuleFacts = z.record(z.string(), z.union([z.string(), z.array(z.string()), z.boolean()]));
+export type InboxRuleFacts = z.infer<typeof RuleFacts>;
+
 const Draftable = z.object({ actionKind: z.string(), target: z.record(z.string(), z.unknown()), context: z.record(z.string(), z.unknown()) }).loose();
 
 export const InboxItemPart = z.object({
@@ -51,10 +58,21 @@ export const InboxItemPart = z.object({
   machine: MachineRef.nullable(),
   /** Meeting prep: the meeting's times and call. Records written before it existed have none. */
   meeting: Meeting.nullable().default(null),
+  /** What its observation reported, for Not for me. Records written before it existed have none. */
+  facts: RuleFacts.nullable().default(null),
+  /**
+   * The Signal rule that matched its observation at the last Source refresh, by the rule note's id. Records written
+   * before Signal rules acted, and items no Signal rule matches, have none.
+   */
+  signalRule: z.string().min(1).nullable().default(null),
 }).loose();
 export type InboxItemPart = z.infer<typeof InboxItemPart>;
 
-export const DECISIONS = ["start", "dismiss", "snooze", "reopen", "done"] as const;
+/**
+ * `not_for_me` (spec #158) closes the item and names the Noise rule it made. It is part of Brain format 2: a release
+ * that reads format 2 reads it, and it is written only once the Brain is in format 2 (ADR 0008).
+ */
+export const DECISIONS = ["start", "dismiss", "snooze", "reopen", "done", "not_for_me"] as const;
 export type InboxDecisionKind = (typeof DECISIONS)[number];
 
 export const InboxDecisionPart = z.object({
@@ -65,6 +83,11 @@ export const InboxDecisionPart = z.object({
   at: z.string(),
   actor: z.string(),
   machine: MachineRef.nullable(),
+  /**
+   * Not for me: the rule note it made (its `id` and path), the rule in a few words, and its conditions as the note
+   * wrote them, so Undo can tell the rule was edited since. Decisions written before the conditions were kept lack them.
+   */
+  rule: z.object({ id: z.string().min(1), relPath: z.string().min(1), rule: z.string(), conditions: z.string().optional() }).loose().optional(),
 }).loose();
 export type InboxDecisionPart = z.infer<typeof InboxDecisionPart>;
 
@@ -116,8 +139,8 @@ export function meetingOver(item: Pick<InboxItemPart, "meeting">, now: string): 
 
 /**
  * The item's state on this Machine at `now`:
- * resolved by its source or once its meeting has ended, else snoozed while the snooze runs, else dismissed
- * or done while its evidence is what the owner decided on, else open.
+ * resolved by its source or once its meeting has ended, else snoozed while the snooze runs, else dismissed (Dismiss
+ * or Not for me) or done while its evidence is what the owner decided on, else open.
  * A meeting's end is worked out from the record on every Machine, so it needs no write that replicates.
  */
 export function deriveState(item: Pick<InboxItemPart, "fingerprint" | "resolvedAt" | "meeting">, decision: InboxDecisionPart | null, now: string): DerivedState {
@@ -127,7 +150,7 @@ export function deriveState(item: Pick<InboxItemPart, "fingerprint" | "resolvedA
   if (item.resolvedAt || meetingOver(item, now)) return { ...base, state: "resolved", startedAt: null };
   if (decision?.decision === "snooze" && decision.until && decision.until > now) return { ...base, state: "snoozed", snoozeUntil: decision.until };
   if (decision && decision.fingerprint === item.fingerprint) {
-    if (decision.decision === "dismiss") return { ...base, state: "dismissed", startedAt: null };
+    if (decision.decision === "dismiss" || decision.decision === "not_for_me") return { ...base, state: "dismissed", startedAt: null };
     if (decision.decision === "done") return { ...base, state: "resolved", startedAt: null };
   }
   return { ...base, state: "open" };

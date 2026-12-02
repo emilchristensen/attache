@@ -3,7 +3,9 @@
  * search_threads lists the inbox. The connector's search results stopped
  * carrying dates and labels (and strip dots from addresses), so a thread
  * without them is completed with get_thread in its MINIMAL format: metadata,
- * subject and snippet, never bodies. The one write
+ * subject, snippet and labels (the inbox category rules match on), never
+ * bodies. Message headers (List-Unsubscribe, Precedence) come only with the
+ * whole message (RAW), so they are not read. The one write
  * saves a reply as a draft (create_draft); Attache never sends mail.
  */
 import type { ConnectorAdapter, AdapterContext, Observation, RefreshResult, ExecuteResult } from "./types.ts";
@@ -62,7 +64,7 @@ export function emailAddress(from: string): string {
   return (m ? m[1]! : from).trim().toLowerCase();
 }
 
-function displayName(from: string): string {
+export function displayName(from: string): string {
   const m = /^\s*"?([^"<]+?)"?\s*</.exec(from);
   return m ? m[1]!.trim() : emailAddress(from);
 }
@@ -71,6 +73,18 @@ export function isCalendarNotification(subject: string, from: string): boolean {
   const hay = `${subject}\n${from}`.toLowerCase();
   return CALENDAR_NOTIFICATION_MARKERS.some((m) => hay.includes(m));
 }
+
+/**
+ * Gmail's inbox tabs, by the category label it files a message under. Rules name them
+ * by the tab's word ("category is `Promotions`"); Primary is the personal tab.
+ */
+export const GMAIL_CATEGORIES: ReadonlyMap<string, string> = new Map([
+  ["CATEGORY_PERSONAL", "Primary"],
+  ["CATEGORY_PROMOTIONS", "Promotions"],
+  ["CATEGORY_UPDATES", "Updates"],
+  ["CATEGORY_SOCIAL", "Social"],
+  ["CATEGORY_FORUMS", "Forums"],
+]);
 
 function messageTime(m: GmailMessage): number | null {
   const internal = Number(m.internalDate);
@@ -90,6 +104,8 @@ export interface ThreadSummary {
   fromSelf: boolean;
   calendarNotification: boolean;
   awaiting: boolean;
+  /** The inbox tab of the latest message filed under one (`GMAIL_CATEGORIES`); null when none is. */
+  category: string | null;
   snippet: string;
   url: string;
 }
@@ -105,6 +121,8 @@ export function summarizeThread(t: GmailThread, selfEmail: string | null): Threa
   const subject = last.subject || messages.find((m) => m.subject)?.subject || "";
   const fromSelf = labels(last).includes("SENT") || (!!selfEmail && emailAddress(from) === selfEmail.toLowerCase());
   const calendarNotification = isCalendarNotification(subject, from);
+  // My own replies carry no category, so the thread keeps the tab its latest filed message is in.
+  const category = messages.map((m) => labels(m).map((l) => GMAIL_CATEGORIES.get(l)).find((c) => c !== undefined)).filter((c) => c !== undefined).at(-1) ?? null;
   return {
     threadId: t.id,
     subject,
@@ -116,6 +134,7 @@ export function summarizeThread(t: GmailThread, selfEmail: string | null): Threa
     fromSelf,
     calendarNotification,
     awaiting: !fromSelf && !calendarNotification,
+    category,
     snippet: last.snippet ?? "",
     url: t.viewUrl && /^https:\/\/mail\.google\.com\//.test(t.viewUrl) ? t.viewUrl : `https://mail.google.com/mail/u/0/#inbox/${t.id}`,
   };
@@ -130,7 +149,7 @@ function toObservation(s: ThreadSummary): Observation {
     url: s.url,
     author: s.from,
     ...(s.lastMessageAt ? { occurredAt: s.lastMessageAt } : {}),
-    data: { unread: s.unread, important: s.important, awaiting: s.awaiting, fromSelf: s.fromSelf, calendarNotification: s.calendarNotification, lastMessageId: s.lastMessageId, snippet: s.snippet.slice(0, 1000) },
+    data: { unread: s.unread, important: s.important, awaiting: s.awaiting, fromSelf: s.fromSelf, calendarNotification: s.calendarNotification, category: s.category, lastMessageId: s.lastMessageId, snippet: s.snippet.slice(0, 1000) },
     fingerprintParts: [s.lastMessageId, s.awaiting],
     ...(pending
       ? {

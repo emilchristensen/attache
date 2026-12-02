@@ -2,6 +2,7 @@ import { join } from "node:path";
 import { plural } from "@attache/contracts";
 import { isPastReview, unverifiedLabel } from "../memory/review-date.ts";
 import type { SearchCommand } from "./search-command.ts";
+import { oneLine } from "../core/text.ts";
 
 /**
  * The memory block a Harness receives when a session starts. Built by the
@@ -111,7 +112,6 @@ function header(c: ContextInput): string[] {
   return out;
 }
 
-const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s);
 
 /** ` (unverified: …)` after a fact past its Review date, so a Harness does not repeat it as current. */

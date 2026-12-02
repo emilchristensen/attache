@@ -118,7 +118,6 @@ The screen you are on is a solid ink pill.
 A number in an outlined box beside a screen counts the decisions waiting there: Inbox items beside Home, Drafts and Proposals beside Approvals, and Connections that need you to sign in again beside Connections.
 Each decision counts once: an Inbox item whose Draft waits is counted as the Draft, in Approvals, and a Draft that is being sent or is finished is not counted.
 On Home itself Home carries no number; instead the Inbox heading says how many need you there, such as "4 need you here", and it shows beside Home again from every other screen.
-When the rows and the decisions differ, a line under the heading relates them, such as "3 items need you here · 1 Draft in Approvals": an item whose Draft waits is counted in Approvals; with nothing to relate the line is not there.
 The logo shows its brass dot while any decision waits, and so does the browser tab's icon; the tab's title carries the total, such as "(14) Attache".
 The numbers beside Home, Approvals and Connections always add up to the one in the tab title and beside the word Attache.
 The count is exact however many decisions wait.
@@ -179,10 +178,8 @@ When a Source refresh changes how many decisions wait, it hears the new total on
 
 ### Home
 
-Home holds Search the Brain, The Daily Briefing, For you now, Your day and the Inbox, which ends with Recently added.
-At 960 px and wider, Search the Brain, The Daily Briefing and Your day span the reading column; For you now uses one third beside the Inbox at two thirds.
-From 600 to 959 px, the shared row splits in half.
-Below 600 px, the areas stack as Search the Brain, The Daily Briefing, For you now, Your day and Inbox.
+Home is one column at every window width: Search the Brain, The Daily Briefing, Your day and the Inbox, with For you now at the top of the Inbox, top to bottom.
+The keyboard and a screen reader meet them in that order too.
 Each area responds to the space it is given, so an area in a narrow column looks and behaves as it does on a phone.
 
 - **Search the Brain** sits under the heading Home, with today's full date beside it on the same line, such as "Wednesday, 18 November".
@@ -196,39 +193,42 @@ Each area responds to the space it is given, so an area in a narrow column looks
   Searching starts no job and changes nothing.
 - **Browse**, inside the field at its right end, opens direct links to People, Projects, Decisions, Notes and Recent saves in the Brain on a line under it.
 - **The Daily Briefing** is its own Home area for the whole day.
-  It shows the latest briefing written today, its time, a locally shipped public-domain painting, credit, and **First on your list**.
+  Until you press **Got it** or local midday passes, it shows the latest briefing written today as a card: its time, a locally shipped public-domain painting, credit, and **First on your list**.
+  Then it folds to one line, the headline and **Read briefing**, so the afternoon belongs to the rest of Home.
   **Read briefing** opens the briefing page, under "Home / The Daily Briefing": First on your list with the briefing's points, Top to-dos as they were when it was written, New updates, and Your day as it stands now; every entry opens the Inbox item, Draft or Proposal it comes from, and its source.
-  **Got it** folds the card to one line; select the line to open it again.
+  **Got it** folds the card to one line before midday too, and this browser remembers it.
+  A Daily Briefing written after midday, such as one you prepared in the afternoon, keeps its card until **Got it**.
   The painting changes each day and is the same on every Machine that day; Attache ships the paintings and never fetches them.
   **Briefing options** holds **Prepare a briefing**, **Away summary** and **Meeting context**.
   When none exists it says **No briefing yet today**; a running briefing shows progress, and switched-off briefings link to Settings.
   When Attache could not check for a newer briefing after a good read, the area keeps what it showed and a quiet line says from what time, with **Retry**.
   With nothing from that read on screen, the line says only since when it could not check.
   With no Daily Briefing yet today, **Prepare a briefing** writes today's Daily Briefing, so the area fills with its card and its picks reach For you now; once there is one, it writes a briefing you asked for.
-  An Away summary or a briefing you asked for appears above the Daily Briefing for four hours or until **Got it**, as a plain card named for what it is; **Read briefing** opens its page under that name, without a painting.
+  An Away summary or a briefing you asked for appears above the Daily Briefing as a plain card named for what it is, until **Got it**, and never folds at midday; **Read briefing** opens its page under that name, without a painting.
   An Away summary counts and marks only what is new or changed since the time you give.
   It still names its first item and Top to-dos from the whole Inbox, and lists them even when they have not changed.
-- **For you now** is a short curated list of the Inbox items to act on now.
+- **For you now** is the top section of the Inbox's **Priority** view: a short curated list of the Inbox items to act on now.
   It orders unread meeting prep from 15 minutes before a meeting, replies that have waited a working day or are nearly due, items due today, and today's Daily Briefing picks.
   A due date without a time of day is never nearly due: it counts as due today on its own day, wherever you are.
   Each row gives its reason, such as "Starts in 12 min, prep not read" or "Nora has waited since Tuesday"; an item appears once under its most urgent reason.
-  At most five items show, followed by the count of the rest in the Inbox.
+  At most five items show, with no count; the Inbox lists every other open item under **Everything else**, and no item is listed in both.
   Every row has **Start working**, **Snooze** and **Done**, and opens with the same detail as its Inbox row.
   Starting an item keeps it in progress when its reason still applies.
-  Opening meeting prep (the meeting's time, the other attendees and the notes the newest briefing related to it) marks it read, whether you open its row, press **Start working** or press `w`: it goes **In progress** and leaves the list on every page and Machine; its row stays in the complete Inbox throughout, with **Suggested now** while it is listed here.
+  Opening meeting prep (the meeting's time, the other attendees and the notes the newest briefing related to it) marks it read, whether you open its row, press **Start working** or press `w`: it goes **In progress** and moves from For you now to Everything else on every page and Machine.
   **Done** or **Snooze** on an entry leaves one line with **Undo** in its place, and **Undo** puts the entry back in that place, even while your pointer or focus is in the list.
-  An entry never moves or leaves while your pointer or keyboard focus is in the list, but it shows what changes at once, such as **In progress**; one whose reason has ended leaves when you move away.
-  With nothing timely the area says what comes next, and a failed Inbox request shows an error with **Retry** rather than an empty list.
+  An entry never moves or leaves while your pointer or keyboard focus is anywhere in the Inbox, but it shows what changes at once, such as **In progress**; one whose reason has ended moves to Everything else when you move away, and one whose reason starts leaves Everything else then.
+  With nothing timely the section is one quiet line that says what comes next, such as the next meeting prep and its time.
+  A failed Inbox request shows an error with **Retry** rather than an empty list.
   When the Daily Briefing could not be read, a quiet line says its picks are missing, with **Retry**, under any entries the list still has.
   When it could not be read again after a good read, the list keeps the picks it had and the line says from what time they are, also with **Retry**.
-  With Attention and briefings switched off, the area says so with a link to Settings.
   With **Adaptive For you now** on in Settings → Features, the service works the list out and the Dashboard draws its answer, so a new kind of reason reaches you without a Dashboard update.
-  The list looks the same either way: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
+  The Inbox looks the same either way, For you now and Everything else included: when the feature is off, or the service does not answer in time, the Dashboard works it out itself by the same rules, without an error.
   With the feature on, meeting prep comes at the lead time set in Settings → Schedules and notifications (15 minutes unless you change it), on every Machine; Your day's **Join** still shows 15 minutes before a meeting.
   With the feature on, this Machine keeps a private interaction history of the Heads-ups For you now shows you: that each was shown, how long it was on screen while the page was visible, whether you opened it, what you decided on it (wherever you decided, the Inbox included) and which ones passed with no decision.
+  Not for me on a Heads-up is kept as its own decision, apart from Dismiss, since it says the Heads-up was wrong.
   It stays in this Machine's service database: it never enters your Brain, is never searched or replicated, is never sent to a model, and is deleted after 90 days.
   Turn it off, or clear it, under Settings → *Schedules and notifications*.
-- **Your day** is the ruled band between Home's upper areas.
+- **Your day** is the ruled band between The Daily Briefing and the Inbox.
   It shows today's calendar meetings in start order in your computer's current time zone, with all-day events on one compact line above timed meetings.
   The meeting in progress is marked, ended meetings are dimmed, declined meetings are left out, and an invitation you have not answered says **Not answered**, all-day ones included.
   Select a meeting or an all-day event to open it in Google Calendar.
@@ -244,23 +244,31 @@ Each area responds to the space it is given, so an area in a narrow column looks
   Each row says what it is with a coloured stamp, a glyph and a word, such as **Review request** (blue, a branch fork), **Pending reply** (rust, an envelope), **Slack DM** (plum, a speech bubble), **Deadline** (rust, a clock), **Jira work item** (blue, a ticket) or **Fact to check** (green, a dated page), so two kinds never look alike even without colour.
   A kind Attache does not know yet still shows, under its own readable word with a plain document glyph.
   Beside the type is the subject, with where it comes from on the line below (for example "GitHub · acme/web #42" or "Gmail · Nora Lind"), and on the right when it is due or when it arrived.
-  The actions end the row's line: **Start working** outlined, **Snooze** with a caret and **Done** with a green check.
+  The actions end the row's line as icons: a play triangle for **Start working**, an alarm clock for **Snooze**, a green check for **Done** and, on an item from a Connection, a crossed circle for **Not for me**.
+  With a mouse, hover an icon to see its word after a moment; with the keyboard, the word shows as soon as the icon has focus, and `Esc` hides it.
+  On a touch screen every action shows its icon and its word, in one row of large targets under the subject that wraps when it runs out of room.
   On a narrow window the type comes first, then the whole subject, then the source and time.
   Every row offers **Start working**, **Snooze** and **Done** without opening it.
   **Start working** takes the item's first step: prepare a Draft for a reply, open a review or work item at its source, open meeting prep or the calendar event, or open other items in place, except that any of those others Attache can draft a reply to gets a prepared Draft.
   It keeps the item open and marks it **In progress** on every Machine; the button then reads **Continue**.
-  Opening the row shows **Not started** to clear the mark.
+  Opening the row offers **Not started** to clear the mark.
   A row with a waiting Draft keeps **Draft waiting · View draft**, and **Start working** opens that Draft.
   **Snooze** opens the same return times as an opened row.
-  In a two-thirds space, as the Inbox has beside For you now on a desktop window, Snooze and Done become a clock and a check with their full names for a screen reader and on hover, and the time moves under them; in a half or narrower space, all three sit behind **Actions** and remain in the opened row.
+  When the list is 800 px wide or less, as on a tablet, the time moves under the actions; at every width each action stays one click or tap away.
   Select a row to open it in place for the summary, why it is here, evidence, the main action and every decision, including **Dismiss**.
-  **Dismiss** hides an item until its evidence changes; **Snooze** hides it until a time; **Done** closes it.
+  The main action keeps its word beside its icon: **View draft** when a Draft waits, **Prepare draft** when Attache can draft a reply, otherwise **Start working**.
+  The others are icons with their word on hover and focus: **Open in** the source (an arrow out of a box), **Not started** while the item is in progress, **Done**, **Snooze**, **Dismiss** (a cross), **Not for me** on an item from a Connection, and **Reopen** (a turning arrow) for an item already decided.
+  **Dismiss** hides an item until its evidence changes; **Snooze** hides it until a time; **Done** closes it; **Not for me** says things like it should never reach Attache (see [Not for me](#not-for-me)).
   A decided row stays where it was as one line with **Undo**, so nothing below it moves.
-  The list does not reorder itself while you read: new items wait behind **Show 1 new item** in the Inbox heading until you press it, and the page does not scroll or close the row you have open.
+  The list does not reorder itself while you read: new items wait until you press **Show 1 new item**, a line that appears under the Inbox heading only while new items wait.
+  While your pointer or keyboard focus is in the Inbox the line waits to appear (a screen reader hears that new items wait), so the row you are reading never moves and stays open.
   Up to 20 rows show at a time, with the range ("1–20 of 34") and **Load more**.
-  Two menus sit at the right of the Inbox heading.
-  **All types** lists every type with its count and shows one type at a time; the button then names the type.
-  **View options** offers **Priority order** (the default), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed and dismissed items, where **Reopen** brings one back.
+  One **View** menu sits at the right of the Inbox heading, beside how many need you there.
+  Its **View** group offers **Priority** (the default: For you now, then **Everything else** with its count, what your Signal rules matched first), **Newest first**, **Group by type** (Deadlines, Reviews, Replies, Mentions, Meetings, Work items, Followed, Facts to check, System and Other, three rows each with **Show all**) and **Hidden**, the snoozed, dismissed and Not for me items, where **Reopen** brings one back.
+  Its **Type** group lists **All types** and every type with its count, and shows one type at a time.
+  Newest first, Group by type, Hidden and any type shows one plain list of every matching item, urgent ones included, without For you now and without reasons; choose **All types** again in Priority and For you now comes back.
+  `j` and `k` move through For you now and Everything else as one list, and the decision keys work on a For you now row as on any other.
+  The button names what you chose, such as "Newest first · Pending reply", and reads **View** in the default view with every type.
   The view, the type and the open row are kept for the tab, so they are as you left them when you come back from a Draft, and the row you opened the Draft from stands where it stood on screen.
   When the list could not be loaded, the Inbox says so with **Retry** where the rows would be; it never shows that as an empty list.
   When it could not be refreshed after a good load, it keeps the rows it had and says from what time they are, also with **Retry**.
@@ -268,12 +276,6 @@ Each area responds to the space it is given, so an area in a narrow column looks
   **Nothing needs you.**, beside the logo without its dot, appears only when no decision waits anywhere and every source was read, and says when they were read.
   When a source was not read it says "Nothing found in the 4 sources that were read." and names the one that was not; with only your notes connected, "Nothing found in your notes."; when Approvals or a sign-in still wait, "No open Inbox items." and where they wait; and when the count could not be read, that Attache cannot say nothing needs you, with **Retry**.
   With Attention and briefings switched off the Inbox says so, and that this is not a claim that nothing needs you.
-- **Recently added** is one line at the end of the Inbox, such as "3 changes written without your review in the last 7 days", that opens into every such change, newest first: saves a Harness wrote with auto-accept on, and Consolidation's changes.
-  It is not there while Saving to memory is switched off, and it says so with **Retry** when it could not be loaded.
-  Saves you confirmed in the Harness and Proposals you applied are left out, since you saw them.
-  Each row shows the note, what changed (a new note, a new fact, an event, or a corrected fact's old value struck through before the new one, with the reason), where it came from (the Harness and session, or the session or meeting Consolidation read) and when.
-  **Revert** works as in Recent saves below, and a reverted change stays listed, marked reverted.
-  Changes older than 7 days drop off on their own, so there is nothing to mark as seen; with none, the line says so and has nothing to open.
   A dismissed item comes back only if something about it changed, and it is marked "changed since your decision".
 - **Prepare draft** asks Attache to write a reply or review comment with the item's context.
   While that draft waits for you or is being sent, the item stays in the Inbox with a tag naming the Draft's state, such as **Draft waiting**, and offers **View draft** instead.
@@ -286,11 +288,17 @@ Each area responds to the space it is given, so an area in a narrow column looks
 
 ### Brain
 
-The **Brain** opens with a full-width search field, and under it two views, each with its own address: **Library** (`/brain`) and **Recent saves** (`/brain/recent`).
+The **Brain** opens with a full-width search field, and under it three views, each with its own address: **Library** (`/brain`), **Audit** (`/brain/audit`) and **Recent saves** (`/brain/recent`).
 
 **Library** puts the collections, the notes in the chosen collection and the note you are reading side by side.
-The collections are People, Projects, Decisions, Notes, Imported, Evidence and Deliverables; they show no counts.
-A person, project, decision or note opens in the reader beside the list; imported notes, evidence and deliverables open in the evidence view.
+Over them, **Recently added** is one line, such as "3 changes written without your review in the last 7 days", that opens into every such change, newest first: saves a Harness wrote with auto-accept on, and Consolidation's changes.
+It is not there while Saving to memory is switched off or while you search, and it says so with **Retry** when it could not be loaded.
+Saves you confirmed in the Harness and Proposals you applied are left out, since you saw them.
+Each row shows the note, what changed (a new note, a new fact, an event, or a corrected fact's old value struck through before the new one, with the reason), where it came from (the Harness and session, or the session or meeting Consolidation read) and when.
+**Revert** works as in Recent saves below, and a reverted change stays listed, marked reverted.
+Changes older than 7 days drop off on their own, so there is nothing to mark as seen; with none, the line says so and has nothing to open.
+The collections are People, Projects, Decisions, Notes, Rules, Imported, Evidence and Deliverables; they show no counts.
+A person, project, decision, note or rule opens in the reader beside the list; imported notes, evidence and deliverables open in the evidence view.
 On a narrow window the collections become one row of chips that scrolls sideways, and the note goes below the list.
 The address names the note you are reading (`/brain?root=…&path=…`), so you can bookmark it or come back to it.
 
@@ -313,8 +321,8 @@ The reader shows one note:
 The **⋯** menu beside the heading holds **Rebuild index**, which reads every note into search again when search misses one; it is also in Settings, under *Service health*.
 Jobs shows its progress, and it changes no note.
 
-The Dashboard shows notes, evidence and deliverables read-only: it has no capture box and no way to correct or edit a note.
-Every change to the Brain goes through a Harness (see Using the Brain from a Harness below) or through your own edits to the Markdown files.
+The Dashboard shows notes, evidence and deliverables read-only: it has no capture box and no way to correct or edit a note, except that the Audit can add, narrow or remove a rule.
+Every other change to the Brain goes through a Harness (see Using the Brain from a Harness below) or through your own edits to the Markdown files.
 A changed fact replaces the current one, the old value moves to *History* with the date and the reason, and the next search returns the new value.
 Changes that Attache proposes wait in **Approvals**, under *Changes to the Brain*, until you apply or reject them.
 Each Proposal shows the whole change before you decide: the new note or the note it updates, every fact with its reason, every event, notes and tags, why it was suggested and the evidence it cites, with the words it quotes from that evidence.
@@ -324,6 +332,21 @@ A Proposal can never change your identity record.
 With Replication on, a Proposal made on one Machine shows on every Machine, and the Machine it was made on is named.
 Decide it on any of them: approving applies it once, where you clicked, and it leaves the list everywhere.
 If two Machines decided the same Proposal while apart, the later decision stands on both; an approval that a later rejection overrules is undone, except for events, which stay in *History*.
+
+The **Audit** checks the Brain's health in two parts.
+
+- **Rules** lists every Noise and Signal rule (see Noise and Signal rules below): Noise or Signal, the rule in plain words, its conditions, who made it and when, and why.
+  On the Reader, a Noise rule says how many things it kept out in the last 7 days and a Signal rule how many it brought forward; select that line to list them, each with its source, sender or channel, subject and time, and **Open in the source** to read the one that mattered where it lives.
+  The rule you opened is part of the address (`/brain/audit?rule=…`).
+  On the Reader, a Signal rule that names a place no Connection reads says so ("Attache doesn't read #bolia-releases"), with the way to add it in Connections.
+  On a Machine that does not read your Connections, the Audit names the Machine that does, since only it lists what rules kept out or brought forward.
+  **Add a rule** makes one in your own words (see [Typed rules](#typed-rules)).
+  **Edit** changes a rule's words and conditions, to narrow a rule that keeps out too much; conditions Attache cannot read are refused with the reason, and nothing changes.
+  **Remove** deletes the rule's note.
+  Each edit and each removal is a change in Recent saves, so **Revert** there undoes it; from then on only new matches are let in or kept out, and nothing already kept out comes back.
+  A rule note Attache cannot read is marked **Not applied** with the reason, and links to the note in the Library so you can fix it.
+- **Facts to check** lists what the fact audit finds in your notes, in groups you open: facts past their Review date, facts whose source is no longer there, subjects written twice in one note, facts without a source, and notes that may be the same.
+  Each links to its note in the Library; the Audit changes no fact.
 
 **Recent saves** on the Brain screen lists the newest changes to your Brain, newest first, 50 at a time with **Show more** below.
 Its filters keep **All** changes, those **Written without review** (auto-accepted or consolidated), or those **Reverted**, each with the revert that undid it; the filter is part of the address (`/brain/recent?show=reverted`).
@@ -356,6 +379,7 @@ The **Waiting** tab has two ruled sections, so sending a message and changing th
   Each row names the note and the change, the old value and the new one for a correction, such as "Owner: Sam → Nora", or what it adds.
   Opening a row shows every part, the reason and the evidence (as described above), with **Apply** and **Reject**.
   When Apply is refused, the reason shows in the row and the row stays, so you can still reject it.
+  A rule the Brain learned from your Not for me decisions is marked **New rule** and shows the rule, what it would have kept out and the decisions it was learned from instead (see [Learned rules](#learned-rules)).
 
 A row you decide stays as one line in its place, such as "Applied · Email vendor", until your next visit, so nothing below it moves.
 A Draft that is being sent shows under *In progress*; it is not counted, since nothing waits for you there.
@@ -668,6 +692,129 @@ To confirm a fact is still true, save the same value with a later Review date.
 The old value keeps its Review date in History, and reverting a correction brings back the previous value with its Review date.
 A Proposal whose Review date passes before you apply it is still applied: the fact is written without that date, and the note's History says which date was dropped and why.
 Give the fact a new Review date with a later save if it still needs one.
+
+## Noise and Signal rules
+
+A Noise rule keeps things you already know are useless out of Attache entirely: what it matches is not stored, not indexed, not in your briefings and not in the Inbox.
+The quickest way to make one is **Not for me** on an Inbox row.
+A Signal rule names what matters to you, such as "Slack: everything in #bolia-releases".
+Rules are notes in the Rules area of your Brain, `memory/rules/`, so they replicate to every Machine and you can read them like any note:
+
+```markdown
+# Gmail: anything from shop.example is noise
+
+## Current State
+- **Rule** (2026-12-01): noise
+- **Source** (2026-12-01): Gmail
+- **Conditions** (2026-12-01): sender domain ends with `shop.example`
+- **Reason** (2026-12-01): Newsletters I never read
+```
+
+The title says in plain words what the rule does.
+**Source** is Gmail, Slack, GitHub, Jira, Confluence or Google Calendar.
+**Conditions** name what that source reports, each with `is`, `is one of` or `ends with` (for domains) and its values in backticks, or `has` and a flag, joined by `and`; a rule matches when every condition holds:
+
+| Source | Fields | Flags |
+| --- | --- | --- |
+| Gmail | thread, sender, sender domain, category, kind | |
+| Slack | thread, person, channel, kind | bot author, direct message flag |
+| GitHub | item, author, repository, label, kind | bot author |
+| Jira | item, reporter, project, issue type, label, kind | |
+| Confluence | item, space, author, kind | |
+| Google Calendar | series, organiser, kind | |
+
+A Gmail **category** is the inbox tab Gmail filed the thread under: `Primary`, `Promotions`, `Updates`, `Social` or `Forums`.
+"Gmail: marketing emails" is the condition ``category is `Promotions` ``; a rule for several tabs uses ``category is one of `Promotions`, `Social` ``.
+Attache reads the category from the thread's labels, still without reading any message body.
+Gmail's unsubscribe and bulk-mail headers are not among the fields: the claude.ai Gmail connector returns message headers only with the whole message, and Attache never reads message bodies.
+A flag is written `has` and its name, as in ``channel is `#deploys` and has bot author``.
+Attache does not take in Slack messages from bots today, so a Slack bot author rule matches nothing yet.
+A Jira **reporter** is matched by display name or account id; a Google Calendar **series** is the recurring event's id, the same for every meeting in the series.
+
+When several rules match, the narrowest decides: a thread or item, then a person, sender or reporter, then a place (channel, repository, project, space, domain, series, organiser), then a category, label, issue type, flag or kind; Signal wins a tie.
+A rule note Attache cannot read is ignored, never guessed at, and the Brain's Audit says why.
+Things stored before a rule existed stay as they are; the Inbox item of something a Noise rule now matches closes at the next complete Source refresh.
+
+### Followed items
+
+What a Signal rule matches is stored as usual and always has an Inbox item.
+When its Connection raised one (a pending reply, a review request), that item keeps its type; otherwise the rule raises a **Followed** item.
+A Followed item's type reads as what its source holds: Email, Slack message, Pull request, Jira issue or Confluence page.
+Group by type lists them together under **Followed**, and the type filter offers each source's type on its own.
+In the Priority view every item a Signal rule matched sorts first in Everything else; Newest first, Group by type and a type filter keep their usual order.
+The Daily Briefing leans the same way: its picks put what your Signal rules matched first, and with a model connected the model is told your Signal rules in their own words.
+For you now does not: an item it lists as picked in today's Daily Briefing is one the briefing would have picked without your Signal rules.
+A Followed item closes at the next complete Source refresh once no Signal rule matches it, for example after you remove the rule.
+A Signal rule acts only on what your Connections already read: a channel or repository you have not chosen in Connections matches nothing.
+
+Rules run on the Reader, the Machine that reads your Connections.
+For 7 days the Reader keeps a caught list of what each rule matched (source, sender or channel, subject, link and time, never the message itself): what a Noise rule kept out, so you can spot a rule that keeps out too much and open the one message that mattered in its source, and what a Signal rule brought forward.
+The caught list never leaves that Machine and never enters your Brain; the Brain's Audit shows it.
+You can add, narrow or remove a rule in the Audit, and Revert in Recent saves undoes each; you can also write a rule note by hand in your editor.
+
+### Typed rules
+
+**Add a rule** in the Brain's Audit makes a rule from your own words.
+Choose **Noise: keep it out** or **Signal: bring it forward**, say the rule with its source, such as "Gmail: marketing emails" or "Slack: everything in #bolia-releases", and press **Draft**.
+Your model turns the words into conditions from the fields above; it is sent your words and the list of fields, never what your sources hold.
+Words it cannot say with those fields, or conditions on a field Attache does not read, are refused with the reason, and nothing is saved.
+The draft shows the rule in plain words ("Gmail: category is Promotions"), how many things this Machine read in the last 7 days it would have kept out or brought forward, and the newest five of them.
+A Signal rule that names a place no Connection reads is warned, as in "Attache doesn't read #bolia-releases", with the way to add it in Connections.
+Attache does not start reading a channel or repository because a rule names it.
+Changing the words drops the draft; **Save** writes the rule note with origin Typed, and Revert in Recent saves undoes it.
+Typing a rule needs a model; without one the Audit says so and links to Connections, and rule notes you write by hand keep working.
+
+### Not for me
+
+**Not for me** is for an Inbox item that should never have been there: a marketing email, a bot's message, a thread you have nothing to do with.
+**Dismiss** says "not this one"; Not for me says "never things like this".
+Every row from a Connection offers it, collapsed and opened; Facts to check, Replication notices and other System items do not, and it has no key, so a slip of the finger never stops Attache taking in a source.
+
+It opens a small panel with the scopes the item offers, the narrowest chosen:
+
+| Source | Scopes |
+| --- | --- |
+| Gmail | this thread, this sender, this sender's domain, everything of this type |
+| Slack | this thread, this person, this channel (not for a direct message), everything of this type |
+| GitHub | this pull request or issue, this author, this repository, everything of this type |
+| Jira | this work item, this project, everything of this type |
+| Confluence | this page, this space, everything of this type |
+| Google Calendar | this series (for a recurring meeting), this organiser |
+
+With a model connected, the panel also offers **Or say it in your own words**, for a rule wider than its scopes, such as "Gmail: marketing emails" or "Pull requests in acme/web or acme/api".
+Press **Draft** and the panel shows the rule and what it would have matched, as a typed rule does; it must be about the item's source, and **Not for me** stays unavailable until a draft is shown.
+Without a model the panel does not offer it.
+
+Add a reason under **Why?** if you like, then press **Not for me**.
+Attache writes a Noise rule note in the Rules area at that scope, or with your words and the drafted conditions, with origin Not for me and your reason, closes the item and every other open item the rule matches, and takes them off the Decision count.
+An open item one of your Signal rules keeps, because that rule is narrower than the new one, stays open.
+The row stays where it was as one line, such as "Not for me: Autumn sale · rule: sender news@shop.example", with **Undo**.
+Undo, or **Reopen** on any item the decision closed in the **Hidden** view, removes the rule note (the Change log records it) and reopens every item that decision closed; what the rule kept out in the meantime comes in again at the next Source refresh.
+If you changed the rule's conditions in the Audit since, the rule is yours now: Undo keeps it and reopens only that item.
+An item you reopen stays open until you decide it again, even while another of your Noise rules keeps its source's report of it out.
+The Hidden view keeps an item closed as Not for me, Followed items included, marked **Not for me**, while its source still reports it.
+The decision and the rule note replicate like any other, so the item is closed on every Machine and the Reader applies the rule.
+Not for me waits until every Machine heard from in the last 30 days runs a release that reads rules; until then the Dashboard does not offer it (see [Replication](#replication)).
+With Replication off, rules can be made on this Machine at any time; when you switch Replication on again while another Machine still runs a release that cannot read them, Replication sends nothing and says it is blocked, naming that Machine, until it is updated.
+
+### Learned rules
+
+When several of your Not for me decisions point the same way, the Brain proposes a wider Noise rule.
+Three decisions in the last 30 days, each with a rule of its own, whose items share something wider than themselves are enough: Promotions emails from three senders you said Not for me to point to "Gmail: category is Promotions", and three pull requests in one repository to that repository.
+When the same decisions point to several such rules, only the narrowest is proposed: three threads from one sender propose that sender, not their domain.
+It never proposes everything of a type from a source, which **Not for me** offers you directly, and never a rule you already have.
+
+The rule learner runs on the Reader after each Not for me and every half minute, and only with a model connected and **Saving to memory** on in Features, since what it proposes waits in Approvals with the other Proposals.
+For each rule it asks your model for the rule's plain words and whether your reasons under **Why?** agree with it; the model is sent the rules your decisions made and your reasons, never what your sources hold.
+When your reasons contradict it, such as "only this sender, the other updates matter", nothing is proposed.
+
+The rule waits in Approvals under *Changes to the Brain*, marked **New rule**, and counts in the Decision count like any Proposal.
+Opening it shows the rule in plain words, what it would have kept out of what the Reader read in the last 7 days with the newest five, and the Not for me decisions it was learned from (source, sender or channel, subject and time, never a message body).
+**Apply** writes the rule note with origin **Learned and accepted** and those decisions in its notes, and it keeps matching things out from the next Source refresh; Revert in Recent saves undoes it.
+**Reject** keeps the rule out: the same rule is not proposed again until three Not for me decisions newer than your rejection point to it.
+The same holds for a learned rule you accepted and later removed in the Audit: it comes back only once three Not for me decisions newer than your acceptance point to it.
+If you **Undo** a Not for me decision a waiting rule was learned from, and fewer than three decisions are left behind it, the rule leaves Approvals; it was never your decision, so it is proposed again as soon as three decisions point to it.
+The rule learner learns only from Not for me, never from Dismiss, Snooze, Done or what you open, and never proposes a Signal rule.
 
 ## Editing notes in Obsidian
 

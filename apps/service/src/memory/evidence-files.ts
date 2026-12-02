@@ -3,6 +3,7 @@ import { stringify as stringifyYaml } from "yaml";
 import { nowIso } from "../core/db.ts";
 import type { MachineIdentity } from "../core/machine.ts";
 import type { SourceRef } from "./store.ts";
+import { oneLine } from "../core/text.ts";
 
 /**
  * What each evidence and deliverable file in the Brain looks like: frontmatter
@@ -15,10 +16,6 @@ export function withFrontmatter(fm: Record<string, unknown>, body: string): stri
   return `---\n${stringifyYaml(fm, { lineWidth: 0 }).trimEnd()}\n---\n${body}`;
 }
 
-/** Text that must stay on one line of Markdown, so it can never open a heading or a section of its own. */
-export function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
-}
 
 export function formatSource(s: SourceRef): string {
   const lines = s.lines ? `#L${s.lines[0]}-L${s.lines[1]}` : "";

@@ -74,7 +74,7 @@ test("Prepare a briefing with none today writes today's Daily Briefing, so the a
   expect((await api<{ daily: { kind: string } | null; requested: unknown }>(page, "GET", "/briefings")).daily?.kind).toBe("daily");
 });
 
-test("daily: own all-day card, Got it fold, and briefing page", async () => {
+test("daily: own card, Got it folds it to its headline and Read briefing, and the briefing page", async () => {
   const page = await journeys.open("/");
   await writeBriefing(page, "daily");
   const card = area(page).locator(".daily-briefing-card");
@@ -94,24 +94,18 @@ test("daily: own all-day card, Got it fold, and briefing page", async () => {
   }
   await page.emulateMedia({ colorScheme: null });
   await page.goto(stack.url);
+  const headline = await card.locator(".briefing-lead h3").textContent();
   await card.getByRole("button", { name: "Got it" }).click();
-  await expect(area(page).locator(".briefing-folded")).toBeVisible();
+  const folded = area(page).locator(".briefing-folded");
+  await expect(folded).toBeVisible();
+  // One line: the headline and Read briefing, remembered across a reload.
+  await expect(folded.locator(".briefing-folded-headline")).toHaveText(headline!);
   await page.reload();
-  await expect(area(page).locator(".briefing-folded")).toBeVisible();
+  await expect(folded).toBeVisible();
   await expect(area(page).locator(".daily-briefing-card")).toHaveCount(0);
-  // The folded line opens it again, and that is remembered too.
-  await area(page).locator(".briefing-folded").getByRole("button").click();
-  await expect(area(page).locator(".daily-briefing-card")).toBeVisible();
-  await page.reload();
-  await expect(area(page).locator(".daily-briefing-card")).toBeVisible();
-  await expect(area(page).locator(".briefing-folded")).toHaveCount(0);
-});
-
-test("the Daily Briefing stays after noon", async () => {
-  const page = await journeys.open("/");
-  await writeBriefing(page, "daily");
-  await expect(area(page).locator(".daily-briefing-card")).toBeVisible();
-  await expect(area(page).locator(".briefing-painting")).toBeVisible();
+  await folded.getByRole("link", { name: "Read briefing" }).click();
+  await expect(page).toHaveURL(/\/briefing\/[^/]+$/);
+  await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toHaveText("Home/The Daily Briefing");
 });
 
 test("options and requested briefings live above the daily card", async () => {

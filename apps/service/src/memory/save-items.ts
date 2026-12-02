@@ -1,12 +1,12 @@
-import type { MemorySaveItem } from "@attache/contracts";
+import type { ProposalItem } from "@attache/contracts";
 import { HttpError } from "../http/router.ts";
 import { slugify } from "./markdown.ts";
 import { brainRel, type CONSOLIDATION_ACTOR, isProtected } from "./policy.ts";
 import { isRepositorySubject, parseRepositoryList } from "./repositories.ts";
 import type { ChangeMeta, MemoryStore, SourceRef } from "./store.ts";
 
-type CreateItem = Extract<MemorySaveItem, { action: "create" }>;
-type UpdateItem = Extract<MemorySaveItem, { action: "update" }>;
+type CreateItem = Extract<ProposalItem, { action: "create" }>;
+type UpdateItem = Extract<ProposalItem, { action: "update" }>;
 
 /** A save item that passed validation, with the note it targets resolved. */
 export type CheckedItem = { action: "create"; item: CreateItem } | { action: "update"; item: UpdateItem; relPath: string; title: string };
@@ -27,7 +27,7 @@ export interface WrittenItem {
  * a duplicate note or the identity record rejects the whole set. Saves,
  * Proposals and Consolidation's writes all pass through here, so they follow the same rules.
  */
-export function checkItems(memory: MemoryStore, items: readonly MemorySaveItem[]): CheckedItem[] {
+export function checkItems(memory: MemoryStore, items: readonly ProposalItem[]): CheckedItem[] {
   const plan = items.map((item) => {
     const step = checkItemAlone(memory, item);
     if (step.action === "create") noTwin(memory, step.item);
@@ -90,7 +90,7 @@ function reviewDatesAfterToday(today: string, facts: ReadonlyArray<{ subject: st
  * exists. A caller that sorts out several changes before writing any, such as
  * Consolidation, checks that last: a change it writes first can make the note.
  */
-export function checkItemAlone(memory: MemoryStore, item: MemorySaveItem): CheckedItem {
+export function checkItemAlone(memory: MemoryStore, item: ProposalItem): CheckedItem {
   return item.action === "create" ? checkCreate(memory, item) : checkUpdate(memory, item);
 }
 

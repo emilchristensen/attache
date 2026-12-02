@@ -102,6 +102,7 @@ const screens = (): ReadonlyArray<readonly [path: string, h1: string | null]> =>
   [`/approvals/${draftId}`, null],
   ["/brain", "Brain"],
   ["/brain/recent", "Brain"],
+  ["/brain/audit", "Brain"],
   ["/connections", "Connections"],
   ["/jobs", "Jobs"],
   [`/jobs?id=${jobId}`, "Jobs"],
@@ -205,31 +206,27 @@ test("screen reader: every screen, opened state, Setup and pairing pass axe's WC
   await page.setViewportSize({ width: 1360, height: 900 });
 });
 
-test("screen reader: Home's five areas are named in order, the navigation names counts in words and Home carries no badge on Home", async () => {
+test("screen reader: Home's four areas are named in order, For you now inside the Inbox, the navigation names counts in words and Home carries no badge on Home", async () => {
   const page = await journeys.open("/");
   const home = page.getByRole("region", { name: "Home" });
   await expect(home.getByRole("search", { name: "Brain" })).toBeVisible();
   await expect(home.getByRole("region", { name: "The Daily Briefing" })).toBeVisible();
-  await expect(home.getByRole("region", { name: "For you now" })).toBeVisible();
   await expect(home.getByRole("region", { name: "Your day" })).toBeVisible();
   await expect(home.getByRole("region", { name: "Inbox" })).toBeVisible();
+  // For you now is the Inbox's top section, and Everything else follows it.
+  await expect(home.getByRole("region", { name: "Inbox" }).getByRole("region", { name: "For you now" })).toBeVisible();
+  await expect(home.getByRole("region", { name: "Inbox" }).getByRole("heading", { name: /^Everything else \d+$/, level: 3 })).toBeVisible();
   const tops = (selectors: readonly string[]) => page.evaluate((all) => all.map((s) => document.querySelector(s)!.getBoundingClientRect().top), selectors);
-  // On a desktop window Your day spans the column above For you now and the Inbox, which share a row; the reading
-  // order follows it, so the keyboard never goes back up the page.
-  const wide = await tops([".home-search", ".daily-briefing-area", ".your-day", ".for-you-now", "#inbox"]);
-  expect(wide.slice(0, 4), "search, The Daily Briefing, Your day, For you now from the top").toEqual([...wide.slice(0, 4)].sort((a, b) => a - b));
-  expect(Math.abs(wide[3]! - wide[4]!), "For you now and the Inbox share a row").toBeLessThanOrEqual(1);
-  // On a phone For you now comes before Your day, once Home has put the areas in the phone's order.
-  await page.setViewportSize(PHONE);
-  const phoneOrder = [".home-search", ".daily-briefing-area", ".for-you-now", ".your-day", "#inbox"];
-  await expect.poll(async () => {
-    const narrow = await tops(phoneOrder);
-    return narrow.every((top, i) => i === 0 || narrow[i - 1]! <= top);
-  }, { message: "search, The Daily Briefing, For you now, Your day, Inbox from the top" }).toBe(true);
+  // One column at every width, read in the order it is drawn, so the keyboard never goes back up the page.
+  const order = [".home-search", ".daily-briefing-area", ".your-day", "#inbox", "#inbox .for-you-now", "#inbox [data-everything-else]"];
+  for (const viewport of [{ width: 1360, height: 900 }, PHONE]) {
+    await page.setViewportSize(viewport);
+    const drawn = await tops(order);
+    expect(drawn, `${viewport.width} px: search, The Daily Briefing, Your day, the Inbox with For you now and Everything else, from the top`).toEqual([...drawn].sort((a, b) => a - b));
+  }
   await page.setViewportSize({ width: 1360, height: 900 });
-  // Five areas and nothing else (the shared row holds Your day, For you now and the Inbox): Recently added closes the
-  // Inbox area rather than standing as a sixth.
-  await expect(home.locator(":scope > :not(.home-areas), :scope > .home-areas > *")).toHaveCount(5);
+  // Four areas and nothing else: Recently added is in the Library.
+  await expect(home.locator(":scope > :not(.home-areas), :scope > .home-areas > *")).toHaveCount(4);
   for (const [viewport, bar] of [[{ width: 1360, height: 900 }, ".masthead-nav"], [PHONE, ".bottom-bar"]] as const) {
     await page.setViewportSize(viewport);
     const nav = page.locator(bar);

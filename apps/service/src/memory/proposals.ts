@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { MemorySaveInput, MemorySaveItem, ProposalInput, ProposalView } from "@attache/contracts";
+import { isRuleProposalItem, RULE_BRAIN_FORMAT_WORDS, type LearnedRule, type MemorySaveInput, type MemorySaveItem, type ProposalInput, type ProposalItem, type ProposalView } from "@attache/contracts";
 import { tx, type Db } from "../core/db.ts";
 import type { Logger } from "../core/log.ts";
 import type { MachineIdentity } from "../core/machine.ts";
@@ -16,6 +16,7 @@ import { parseProposalRecord, proposalItem, proposalPath, PROPOSALS_KIND, propos
 import { undoApproval } from "./proposal-undo.ts";
 import { checkItems, writeItem } from "./save-items.ts";
 import { formatSource, type MemoryStore, type SourceRef } from "./store.ts";
+import type { RulesGate } from "../rules/rules-gate.ts";
 
 /** The Harness session a Proposal came from, when a Harness made it. */
 export type ProposalOrigin = NonNullable<MemorySaveInput["origin"]>;
@@ -33,6 +34,8 @@ export interface ProposalMeta {
    * before they are made, so it can tell its own Proposals after a crash. New ones when absent.
    */
   ids?: readonly string[];
+  /** A rule the rule learner proposes, with the decisions behind it and its preview; its one item makes the rule note. */
+  rule?: LearnedRule;
 }
 
 export interface ProposalsDeps {
@@ -43,6 +46,8 @@ export interface ProposalsDeps {
   machine: () => MachineIdentity;
   /** Told after every Proposal file written, so Replication commits it. */
   onWrite: (relPath: string) => void;
+  /** Whether this Machine may write rule notes now (ADR 0008); a rule Proposal is applied only then. */
+  rules: RulesGate;
 }
 
 /**
@@ -67,7 +72,7 @@ export class Proposals {
   }
 
   /** One Proposal per item. The items are checked together, like one save: one invalid item refuses them all. */
-  proposeItems(items: readonly MemorySaveItem[], meta: ProposalMeta): ProposalView[] {
+  proposeItems(items: readonly ProposalItem[], meta: ProposalMeta): ProposalView[] {
     const root = this.requireBrain();
     const steps = checkItems(this.deps.memory, items);
     if (meta.ids && (meta.ids.length !== items.length || meta.ids.some((id) => this.has(id)))) throw new Error("Each Proposal needs one new id.");
@@ -88,6 +93,7 @@ export class Proposals {
       corrections: correctionsOf(this.deps.memory, steps[i]!),
       item,
       decisions: [],
+      ...(meta.rule ? { rule: meta.rule } : {}),
     }));
     const written: string[] = [];
     try {
@@ -111,7 +117,11 @@ export class Proposals {
 
   /** The changes still waiting, without reading their notes: for Consolidation, which only compares them. */
   pendingItems(limit: number): MemorySaveItem[] {
-    return this.index.list({ statuses: ["proposed"], limit }).flatMap((r) => proposalItem(r) ?? []);
+    // A rule waits for the owner only: Consolidation never writes the Rules area.
+    return this.index.list({ statuses: ["proposed"], limit }).flatMap((r) => {
+      const item = proposalItem(r);
+      return item && !isRuleProposalItem(item) ? [item] : [];
+    });
   }
 
   /** A Proposal as the Dashboard shows it, with the title of the note it changes or wrote, as that note says now. */
@@ -159,6 +169,8 @@ export class Proposals {
     } else {
       const proposed = proposalItem(record);
       if (!proposed) throw new HttpError(409, "unreadable_proposal", "This Proposal can no longer be read, so it cannot be applied. Reject it instead.");
+      if (isRuleProposalItem(proposed) && !this.deps.rules.writable())
+        throw new HttpError(409, "brain_format", RULE_BRAIN_FORMAT_WORDS);
       const item = withoutPassedReviewDates(proposed, this.deps.memory.today());
       const [step] = checkItems(this.deps.memory, [item]);
       if (step!.action === "update") assertStillCurrent(this.deps.memory, step!.relPath, record.corrections);
@@ -166,11 +178,28 @@ export class Proposals {
       const batch = randomUUID();
       const meta = { harness: record.origin?.agent ?? null, sessionId: record.origin?.sessionId || null, batchId: batch };
       const written = writeItem(this.deps.memory, step!, proposalSource(record), { actor: "service", provenance: "user-approved" }, meta);
+      if (isRuleProposalItem(proposed)) this.deps.rules.wrote();
       made = { ...base, decision: "applied", path: written.relPath, batch };
     }
     const next: ProposalRecord = { ...record, decisions: [...record.decisions, made] };
     this.store(root, relPath, next);
     return this.view(next);
+  }
+
+  /**
+   * Withdraw a Proposal nobody has decided yet, when what it was proposed on no longer holds: its file leaves the
+   * Brain (Replication carries the removal), so it neither waits nor counts as a decision the owner made. Answers
+   * whether it was withdrawn; one already decided stays as it is.
+   */
+  withdraw(id: string, why: string): boolean {
+    const root = this.requireBrain();
+    const found = this.current(id);
+    if (!found || proposalStatus(found.record) !== "proposed") return false;
+    removeReviewFile(root, found.relPath);
+    this.index.removePath(found.relPath);
+    this.deps.onWrite(found.relPath);
+    this.deps.log.info("withdrew a Proposal", { proposal: id, why });
+    return true;
   }
 
   /**
@@ -281,12 +310,12 @@ export class Proposals {
 }
 
 /** Where a Proposal lands: the note it changes, or a placeholder naming the note it would create. */
-function targetOf(item: MemorySaveItem): string {
+function targetOf(item: ProposalItem): string {
   return item.action === "create" ? `(new ${item.type}: ${item.title})` : brainRel(item.path);
 }
 
 /** A short line naming what the item changes, for lists that show one line per Proposal. */
-function summarize(item: MemorySaveItem): string {
+function summarize(item: ProposalItem): string {
   const subjects = (item.facts ?? []).map((f) => f.subject);
   const events = item.events?.length ?? 0;
   const parts = [...(subjects.length ? [subjects.join(", ")] : []), ...(events ? [`${events} event${events === 1 ? "" : "s"}`] : [])];

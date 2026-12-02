@@ -235,6 +235,31 @@ export function formerValueLine(date: string, former: Omit<StateEntry, "line">, 
   return `- ${date} — **${former.subject}** was "${former.value}" (dated ${former.date}${former.review ? `, review ${former.review}` : ""}${former.source ? `, source: ${former.source}` : ""}); ${outcome}: ${reason.replace(/\s*\n\s*/g, " ")}`;
 }
 
+/**
+ * The note with `title` as its first-level heading: the first `# ` line outside
+ * a code block is replaced, or one is put at the top of the body when the note
+ * has none. Frontmatter is left to the caller.
+ */
+export function replaceHeading(raw: string, title: string): string {
+  const { body } = splitFrontmatter(raw);
+  const text = toLf(raw);
+  const head = text.slice(0, text.length - body.length);
+  const lines = body.split("\n");
+  let inFence = false;
+  const at = lines.findIndex((line) => {
+    if (CODE_FENCE.test(line)) inFence = !inFence;
+    return !inFence && /^#\s+/.test(line);
+  });
+  const heading = `# ${oneLineTitle(title)}`;
+  const next = at >= 0 ? lines.map((l, i) => (i === at ? heading : l)) : [heading, "", ...lines];
+  return head + next.join("\n");
+}
+
+/** A title as one line: line breaks become spaces, and the ends are trimmed. */
+export function oneLineTitle(title: string): string {
+  return title.replace(/\s*\n\s*/g, " ").trim();
+}
+
 export function appendHistory(raw: string, line: string): string {
   const trimmed = toLf(raw).replace(/\s+$/, "");
   if (/^#{1,6}\s+history\s*$/im.test(trimmed)) {

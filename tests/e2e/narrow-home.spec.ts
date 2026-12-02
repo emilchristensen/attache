@@ -1,5 +1,6 @@
 /**
- * Narrow Home actions (#89): on a phone, row actions and Reconnect are separate 44 x 44 targets that wrap without overlap.
+ * Narrow Home (#89, #161): on a phone, Home is one column (Search, the Daily Briefing, Your day, For you now, the
+ * Inbox) without Recently added, and row actions and Reconnect are separate 44 x 44 targets that wrap without overlap.
  * Every row's actions stay above the bottom bar and the safe area, Tab
  * follows reading order, and each action reaches its own meeting or Connection. Runs against the real bundled service
  * and the TEST-ONLY fixtures, with two overlapping meetings on the fixture calendar and a mixed Connections answer.
@@ -25,7 +26,7 @@ test.describe.configure({ mode: "serial" });
 
 test.beforeAll(async ({ browser }) => {
   buildAll();
-  stack = await startStack();
+  stack = await startStack({ zone: "Europe/Copenhagen" });
   journeys = await JourneyBrowser.start(browser, stack.url, { timezoneId: "Europe/Copenhagen", viewport: PHONE });
   const page = await journeys.newPage();
   await page.goto(stack.pairUrl());
@@ -90,7 +91,7 @@ async function unreadPrep(page: Page): Promise<void> {
   for (const read of items.filter((i) => i.kind === "meeting_prep" && i.startedAt)) await api(page, "POST", `/attention/${read.id}/decision`, { decision: "reopen" });
 }
 
-/** Home on a phone with both meetings' prep open, Recently added open and the mixed Connections rows. */
+/** Home on a phone with both meetings' prep open and the mixed Connections rows. */
 async function phoneHome(): Promise<Page> {
   const page = await journeys.open("/");
   await unreadPrep(page);
@@ -101,8 +102,8 @@ async function phoneHome(): Promise<Page> {
   await expect(meetingHeadsUp(page, "Pilot handover")).toContainText("Meeting started, prep not read");
   await openPrep(meetingHeadsUp(page, "Pilot handover"));
   await expect(meetingHeadsUp(page, "Pilot handover").locator(".inbox-detail")).toBeVisible();
-  // Recently added starts closed: open it, so its note link and Revert are measured with the rest.
-  await openRecentlyAdded(page);
+  // Opening the prep reads it: wait for its row to say Continue, so every test starts from the settled row.
+  await expect(meetingHeadsUp(page, "Pilot handover").locator(".inbox-row-actions").getByRole("button", { name: "Continue: Pilot handover" })).toBeVisible();
   return page;
 }
 
@@ -116,7 +117,7 @@ test("targets: Home row actions and Reconnect are 44 x 44, apart and whole at 37
     const targets = await page.evaluate(measureTargets, '[data-connection-banner], [aria-label="Home"]');
     const names = targets.map((t) => t.name);
     // Every current Home action remains present at the narrow seam.
-    for (const name of ["Pilot handover", "Billing triage", "Actions: Pilot handover", "Reconnect", "Connection issue actions"]) expect(names, `${width} px: ${name} is measured`).toContain(name);
+    for (const name of ["Pilot handover", "Billing triage", "Continue: Pilot handover", "Snooze: Pilot handover", "Done: Pilot handover", "Reconnect", "Connection issue actions"]) expect(names, `${width} px: ${name} is measured`).toContain(name);
     const small = targets.filter((t) => t.width < TARGET - 0.01 || t.height < TARGET - 0.01).map((t) => `${t.name} ${Math.round(t.width)}x${Math.round(t.height)}`);
     expect(small, `${width} px targets under ${TARGET} px`).toEqual([]);
     expect(targets.filter((t) => t.clipped).map((t) => t.name), `${width} px targets with words cut off`).toEqual([]);
@@ -137,13 +138,17 @@ test("destinations: Start working opens each meeting's event", async () => {
   await page.reload();
   for (const m of [HANDOVER, TRIAGE]) {
     const row = meetingHeadsUp(page, m.summary);
-    await row.getByRole("button", { name: "Actions" }).click();
+    await expect(row.getByRole("button", { name: /^Actions/ })).toHaveCount(0);
     await expect(row.getByRole("button", { name: /^Start working:/ })).toBeVisible();
   }
 });
 
 test("keyboard: Tab goes through the visible controls in reading order", async () => {
   const page = await phoneHome();
+  // Leaving For you now lets its hold go, and the prep phoneHome read leaves it: number the controls once it has.
+  await page.mouse.move(1, 1);
+  await page.locator("[data-connection-banner]").getByRole("button", { name: "Reconnect" }).focus();
+  await expect(meetingHeadsUp(page, "Pilot handover")).toHaveCount(0);
   // Number the visible controls of the banner and For you now in document order, and note where each is drawn.
   const count = await page.evaluate(() => {
     const scope = [...document.querySelectorAll("[data-connection-banner], .for-you-now")];
@@ -153,7 +158,9 @@ test("keyboard: Tab goes through the visible controls in reading order", async (
     return controls.length;
   });
   const visited: Array<{ n: number; top: number; left: number }> = [];
-  for (let i = 0; visited.length < count && i < count + 10; i++) {
+  // The search, the Daily Briefing and Your day sit between the banner and For you now: their controls take presses too.
+  const between = await page.evaluate(() => [...document.querySelectorAll(".home-search, .daily-briefing-area, .your-day")].flatMap((s) => [...s.querySelectorAll("a[href], button:not(:disabled), summary, input")]).length);
+  for (let i = 0; visited.length < count && i < count + between + 10; i++) {
     const current = await page.evaluate(() => {
       const el = document.activeElement as HTMLElement;
       const r = el.getBoundingClientRect();
@@ -238,16 +245,74 @@ test("Reconnect from the keyboard opens the Connection its row names", async () 
 test("Done from the keyboard leaves the other meeting's Inbox item untouched", async () => {
   const page = await phoneHome();
   const triage = meetingHeadsUp(page, "Billing triage");
-  await triage.getByRole("button", { name: "Actions" }).click();
-  await triage.getByRole("button", { name: "Done" }).focus();
+  await triage.locator(".inbox-row-actions").getByRole("button", { name: /^Done:/ }).focus();
   await page.keyboard.press("Enter");
   await expect(triage).toHaveCount(0);
-  await expect(page.locator('#inbox [data-inbox-row][data-item-key="gcal:triage"]')).toHaveCount(0);
+  // Its only row is the line with Undo in For you now: Everything else never lists it.
+  await expect(page.locator('#inbox [data-inbox-row][data-item-key="gcal:triage"]')).toHaveAttribute("data-decided", "done");
   // The other meeting's item is untouched: still in the Inbox, open and undecided (its prep, opened above, was read).
   const handover = page.locator('#inbox [data-inbox-row][data-item-key="gcal:handover"]');
   await expect(handover).toBeVisible();
   await expect(handover).not.toHaveAttribute("data-decided");
   await expect(handover.locator(".inbox-source")).toContainText("In progress");
+});
+
+test("arrangement: one column on a phone, the Daily Briefing folds after Got it, and Recently added is in the Library", async () => {
+  const page = await journeys.open("/");
+  const AREAS = [".home-search", ".daily-briefing-area", ".your-day", "#inbox"] as const;
+  await expect(page.locator("#inbox [data-inbox-row]").first()).toBeVisible();
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: PHONE.height });
+    const boxes = await page.evaluate((selectors) => selectors.map((s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect), [...AREAS]);
+    for (const [n, box] of boxes.entries()) {
+      if (n > 0) expect(box.top, `${width} px: ${AREAS[n]} under ${AREAS[n - 1]}`).toBeGreaterThanOrEqual(boxes[n - 1]!.bottom - 1);
+      expect(box.width, `${width} px: ${AREAS[n]} spans the column`).toBeCloseTo(boxes[0]!.width, 0);
+    }
+    const documentOrder = await page.evaluate((selectors) => [...document.querySelectorAll(selectors.join(", "))].map((el) => selectors.find((s) => el.matches(s))), [...AREAS]);
+    expect(documentOrder, `${width} px: read in the order drawn`).toEqual([...AREAS]);
+    // For you now is the Inbox's top section, Everything else under it, both across the column.
+    const sections = await page.evaluate(() => ["#inbox .inbox-head", "#inbox .for-you-now", "#inbox [data-everything-else]"].map((s) => document.querySelector(s)!.getBoundingClientRect().toJSON() as DOMRect));
+    for (const n of [1, 2]) expect(sections[n]!.top, `${width} px: Inbox section ${n} under the one before`).toBeGreaterThanOrEqual(sections[n - 1]!.bottom - 1);
+    expect(sections[1]!.width, `${width} px: For you now spans the column`).toBeCloseTo(boxes[0]!.width, 0);
+  }
+  await page.setViewportSize(PHONE);
+  await expect(page.getByRole("region", { name: "Recently added" })).toHaveCount(0);
+
+  // The briefing asked for in setup keeps its card until Got it, and then it is gone; the Daily Briefing written now
+  // is a card until Got it folds it to its headline and Read briefing, on one line at phone width.
+  const area = page.getByRole("region", { name: "The Daily Briefing" });
+  const requested = area.locator(".requested-briefing");
+  if (await requested.count()) {
+    await requested.getByRole("button", { name: "Got it" }).click();
+    await expect(requested).toHaveCount(0);
+  }
+  const before = (await api<{ daily: { id: string } | null }>(page, "GET", "/briefings")).daily?.id ?? null;
+  await api(page, "POST", "/briefings", { kind: "daily" });
+  await expect.poll(async () => (await api<{ daily: { id: string } | null }>(page, "GET", "/briefings")).daily?.id ?? null, { timeout: 30_000 }).not.toBe(before);
+  const card = area.locator(".daily-briefing-card");
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Got it" }).click();
+  const folded = area.locator(".briefing-folded");
+  await expect(folded).toBeVisible();
+  await expect(folded.getByRole("link", { name: "Read briefing" })).toBeVisible();
+  const [line, link] = [(await folded.locator(".briefing-folded-headline").boundingBox())!, (await folded.getByRole("link", { name: "Read briefing" }).boundingBox())!];
+  expect(Math.abs(line.y + line.height / 2 - (link.y + link.height / 2)), "headline and Read briefing on one line").toBeLessThanOrEqual(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth), "no sideways scroll").toBeLessThanOrEqual(0);
+  for (const scheme of ["light", "dark"] as const) {
+    await page.emulateMedia({ colorScheme: scheme });
+    await settled(page);
+    await page.screenshot({ path: `test-results/screens/narrow-${scheme}-home-briefing-folded.png` });
+  }
+  await page.emulateMedia({ colorScheme: null });
+
+  // In the Library, Recently added opens into its changes, each with its note and Revert as 44 px targets.
+  await page.goto(`${stack.url}/brain`);
+  const recent = page.getByRole("region", { name: "Recently added" });
+  await openRecentlyAdded(page);
+  await expect(recent.getByRole("listitem").first()).toBeVisible();
+  const small = (await page.evaluate(measureTargets, '[aria-label="Recently added"]')).filter((t) => t.width < TARGET - 0.01 || t.height < TARGET - 0.01).map((t) => t.name);
+  expect(small, "Recently added targets under 44 px").toEqual([]);
+  await recent.screenshot({ path: "test-results/screens/narrow-library-recently-added-targets.png" });
 });
 
 test("no console errors during the narrow Home journeys", () => {
