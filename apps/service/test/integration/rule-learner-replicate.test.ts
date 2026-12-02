@@ -1,10 +1,13 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { DECISION_COUNT_PATH, type AttentionItemView, type DecisionTotals, type ProposalView, type RulesAuditView } from "@attache/contracts";
 import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-server.ts";
 import { installFixtureModel } from "../fixtures/fixture-model.ts";
 import { connectModel } from "./consolidation-kit.ts";
 import { startMachines, type TestMachine, type TestWorld } from "./machines.ts";
 import { AFTER_WRITE, CHECK, waitUntilIdle } from "./reader-helpers.ts";
+
+// Two Machines, each a service and a git checkout, start slowly on a Windows runner.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 /** Pull requests waiting for the owner's review in one repository, each by another author, as GitHub's search answers. */
 const PRS: Array<{ repo: string; number: number; title: string; author: string }> = [

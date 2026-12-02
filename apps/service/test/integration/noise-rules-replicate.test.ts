@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { RulesAuditView } from "@attache/contracts";
@@ -6,6 +6,9 @@ import { startFixtureServer, type FixtureServer } from "../fixtures/fixture-serv
 import { startMachines, type TestMachine, type TestWorld } from "./machines.ts";
 import { AFTER_WRITE, CHECK, idOf, waitUntilIdle } from "./reader-helpers.ts";
 import { writeRuleNote } from "../../src/rules/rule-note.ts";
+
+// Two Machines, each a service and a git checkout, start slowly on a Windows runner.
+vi.setConfig({ testTimeout: 120_000, hookTimeout: 120_000 });
 
 /** Pull requests waiting for the owner's review, as GitHub's search answers. */
 const PRS: Array<{ repo: string; number: number; title: string; author: string }> = [
