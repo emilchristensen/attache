@@ -377,7 +377,8 @@ test("screens", async ({ browser }) => {
     await page.getByRole("region", { name: "Recently added" }).screenshot({ path: `test-results/screens/${scheme}-library-recently-added.png` });
     await page.goto(stack.url);
     // Search the Brain on Home: results under the field as the owner types, then Browse open.
-    await page.evaluate(() => document.querySelector(".page")!.scrollTo(0, 0));
+    // The locator waits for the Dashboard to render `.page`; `goto` returns before it does.
+    await page.locator(".page").evaluate((el) => el.scrollTo(0, 0));
     await page.getByRole("combobox", { name: "Search the Brain" }).fill("Priya");
     await expect(page.getByRole("listbox", { name: "Results" }).getByRole("option").first()).toBeVisible();
     await page.screenshot({ path: `test-results/screens/${scheme}-home-search.png` });
