@@ -221,6 +221,23 @@ describe("Harness sessions", () => {
     await until(() => readdirSync(join(dataDir, "evidence/sessions/transcripts/claude-code")).some((f) => f.includes("s3")));
   });
 
+  it("an upgrade marks the MCP server an earlier version registered as one whose Harness gets Attache memory", async () => {
+    const claudeJson = join(HOME, ".claude.json");
+    const config = readJson(claudeJson);
+    const entry = config.mcpServers[registeredName()];
+    // What 0.8.0 and earlier registered: the same command without the flag.
+    entry.args = entry.args.filter((a: string) => a !== "--harness-memory");
+    writeFileSync(claudeJson, JSON.stringify(config, null, 2));
+    const stateDir = svc.stateDir;
+    const dataDir = svc.dataDir;
+    await svc.stop();
+    svc = await startTestService({ stateDir, dataDir });
+    const upgraded = readJson(claudeJson).mcpServers[registeredName()];
+    expect(upgraded.args).toEqual([...entry.args, "--harness-memory"]);
+    const client = await mcp.connectRegistered(upgraded, { name: "claude-code" });
+    expect(client.getInstructions()).not.toContain("Orion migration");
+  });
+
   it("Codex: hooks in ~/.codex/hooks.json, transcript found by session id when the hook input has none", async () => {
     await svc.post("/connections/codex/configure", { method: "hooks", fields: {} });
     const hooks = readJson(join(HOME, ".codex/hooks.json"));

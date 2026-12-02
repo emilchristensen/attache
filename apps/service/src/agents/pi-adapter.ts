@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { HarnessFileChange, HarnessStatusReport } from "@attache/contracts";
+import type { HarnessCapabilities, HarnessFileChange, HarnessStatusReport } from "@attache/contracts";
 import { locationsForHome } from "../platform/locations.ts";
 import { PI_AGENT_DIR, piInstall } from "../platform/harness-locations.ts";
 import { HooksFileError, replaceFile, writeConfigText } from "./hooks-config.ts";
@@ -47,6 +47,7 @@ import type { HarnessAdapter } from "./harness-adapters.ts";
 const OWNER = "// Managed by Attache: ";
 const MARKER = `${OWNER}registers this Attache instance's MCP server, gives its memory to each Pi session and saves Pi sessions in it.`;
 const INSTANCE = "// attache-instance: ";
+const CAPABILITIES: HarnessCapabilities = { mcp: true, memory: "runtime-fresh", capture: "with-final-event" };
 const PURPOSE = "Attache's Pi extension, which registers Attache's MCP server, gives your Attache memory to each Pi session and saves your Pi sessions";
 
 /**
@@ -72,7 +73,7 @@ export function piAgentDir(): string {
  * the MCP registration.
  */
 export function piExtensionText(stateDir: string, server: string, hook: string): string {
-  const config = { ...mcpServerEntry(stateDir), description: "Attache: search, read and save to your Brain", exposure: "direct" };
+  const config = { ...mcpServerEntry(stateDir, CAPABILITIES.memory), description: "Attache: search, read and save to your Brain", exposure: "direct" };
   return [
     MARKER,
     "// Attache rewrites this file when you connect Pi again and removes it when you disconnect; edits here are lost.",
@@ -222,7 +223,7 @@ export function piAdapter(hooks: AgentHooks): HarnessAdapter {
   const adapter: RootedHarnessAdapter = {
     kind: "pi",
     label: "Pi",
-    capabilities: { mcp: true, memory: "runtime-fresh", capture: "with-final-event" },
+    capabilities: CAPABILITIES,
     restartRequired,
     manualSetup: true,
     setupNote:

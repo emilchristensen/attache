@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 import { join } from "node:path";
-import type { HarnessApplyResult, HarnessFileChange, HarnessStatusReport } from "@attache/contracts";
+import type { HarnessCapabilities, HarnessApplyResult, HarnessFileChange, HarnessStatusReport } from "@attache/contracts";
 import { copilotCliInstall, copilotHomeFor } from "../platform/harness-locations.ts";
 import { currentOs } from "../platform/os.ts";
 import { locationsForHome } from "../platform/locations.ts";
@@ -41,6 +41,7 @@ import { isPlainObject } from "./mcp-config-format.ts";
  * turned this server, or all hooks, off.
  */
 
+const CAPABILITIES: HarnessCapabilities = { mcp: true, memory: "runtime-fresh", capture: "with-final-event" };
 const PURPOSE = "Attache's MCP server in Copilot CLI's personal MCP configuration";
 const HOOKS_PURPOSE = "Attache's personal Copilot CLI hooks that give each new, cleared or resumed session your current Attache memory and save the conversation after each turn, before compaction and when the session ends";
 /** Copilot CLI waits 30 seconds for a hook by default; Attache's read or copy a file, waiting at most 3 seconds for Copilot CLI to write it. */
@@ -95,7 +96,7 @@ export function copilotCliAdapter(hooks: AgentHooks): HarnessAdapter {
   const name = () => hooks.ownerKey();
   const configPath = (root = copilotHome()) => join(root, "mcp-config.json");
   const settingsPath = () => join(copilotHome(), "settings.json");
-  const entry = () => ({ type: "local", ...mcpServerEntry(hooks.stateDir), tools: ["*"] });
+  const entry = () => ({ type: "local", ...mcpServerEntry(hooks.stateDir, CAPABILITIES.memory), tools: ["*"] });
   const isOurs = hooks.mcp.isOurs;
   const hooksPath = (root = copilotHome(), owner = name()) => join(root, "hooks", `${owner}.json`);
   const expectedHooks = () => copilotHooksText(hooks.stateDir, stablePath(hookScript()), stablePath(process.execPath));
@@ -147,7 +148,7 @@ export function copilotCliAdapter(hooks: AgentHooks): HarnessAdapter {
   const isCurrent = (json: string) => {
     const mine = ours(json);
     // Fields Copilot CLI adds on its own (its `type`, an empty `env` or `headers`) do not count; the command and the tools Attache offers do.
-    return mine.length === 1 && mine[0]![0] === name() && hooks.mcp.sameCommand(mine[0]![1]) && isDeepStrictEqual((mine[0]![1] as { tools?: unknown }).tools, entry().tools);
+    return mine.length === 1 && mine[0]![0] === name() && hooks.mcp.sameCommand(mine[0]![1], entry()) && isDeepStrictEqual((mine[0]![1] as { tools?: unknown }).tools, entry().tools);
   };
 
   /** The changes connecting makes, each with the text it writes, worked out before anything is written. */
@@ -182,7 +183,7 @@ export function copilotCliAdapter(hooks: AgentHooks): HarnessAdapter {
   const adapter: RootedHarnessAdapter = {
     kind: "copilot-cli",
     label: "Copilot CLI",
-    capabilities: { mcp: true, memory: "runtime-fresh", capture: "with-final-event" },
+    capabilities: CAPABILITIES,
     restartRequired,
     manualSetup: true,
     setupNote:

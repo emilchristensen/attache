@@ -4,7 +4,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import type { ServicePaths } from "../core/paths.ts";
 import { MeaningState } from "@attache/contracts";
 import { serviceBrain, type BrainAccess, type BrainOverview, type NoteText, type Passage, type SearchAnswer } from "./brain.ts";
-import { buildInstructions } from "./instructions.ts";
+import { buildInstructions, type InstructionOptions } from "./instructions.ts";
 import { registerAuditTool } from "./audit-tool.ts";
 import { failure } from "./failure.ts";
 import { registerPrompts } from "./prompts.ts";
@@ -131,10 +131,12 @@ async function fetchOverview(brain: BrainAccess): Promise<{ overview: BrainOverv
  * stdio. It pairs with the running service the way the CLI does, so a
  * Harness's configuration names only the command, never a token. It starts
  * even while the service is stopped, so the Harness can say how to start it.
+ * `harnessMemory` is set for a Harness that gets Attache memory, whose session
+ * context already holds the note index.
  */
-export async function runMcpServer(paths: ServicePaths, version: string): Promise<void> {
+export async function runMcpServer(paths: ServicePaths, version: string, opts: Pick<InstructionOptions, "harnessMemory">): Promise<void> {
   const brain = serviceBrain(paths);
   const found = await fetchOverview(brain);
-  const instructions = "overview" in found ? buildInstructions(found.overview) : buildInstructions(null, found.error);
+  const instructions = "overview" in found ? buildInstructions(found.overview, opts) : buildInstructions(null, { ...opts, unavailable: found.error });
   await createMcpServer(brain, { version, instructions, context: { env: process.env, cwd: process.cwd() } }).connect(new StdioServerTransport());
 }

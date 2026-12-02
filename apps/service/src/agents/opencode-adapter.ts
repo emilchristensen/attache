@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, rmSync } from "node:fs";
 import { isAbsolute, join } from "node:path";
 import { pathToFileURL } from "node:url";
-import type { HarnessApplyResult, HarnessFileChange, HarnessStatusReport } from "@attache/contracts";
+import type { HarnessCapabilities, HarnessApplyResult, HarnessFileChange, HarnessStatusReport } from "@attache/contracts";
 import { OPENCODE_CONFIG_DIR } from "../platform/harness-locations.ts";
 import { HooksFileError, replaceFile, writeConfigText } from "./hooks-config.ts";
 import { withHarnessSessionState, type RootedHarnessAdapter } from "./harness-session-state.ts";
@@ -54,6 +54,7 @@ import { ATTACHE_MEMORY_TAG } from "./pi-adapter.ts";
 const OWNER = "// Managed by Attache: ";
 const MARKER = `${OWNER}registers this Attache instance's MCP server, gives its memory to each OpenCode session and saves OpenCode sessions in it.`;
 const INSTANCE = "// attache-instance: ";
+const CAPABILITIES: HarnessCapabilities = { mcp: true, memory: "runtime-fresh", capture: "without-final-event" };
 const PURPOSE = "Attache's OpenCode plugin, which registers Attache's MCP server, gives your Attache memory to each OpenCode session and saves your OpenCode sessions";
 
 /**
@@ -76,7 +77,7 @@ export function openCodeConfigDir(): string {
  * memory and never the MCP registration.
  */
 export function openCodePluginText(stateDir: string, id: string, hook: string): string {
-  const entry = mcpServerEntry(stateDir);
+  const entry = mcpServerEntry(stateDir, CAPABILITIES.memory);
   const command = [entry.command, ...entry.args];
   return [
     MARKER,
@@ -295,7 +296,7 @@ export function openCodeAdapter(hooks: AgentHooks): HarnessAdapter {
   const adapter: RootedHarnessAdapter = {
     kind: "opencode",
     label: "OpenCode",
-    capabilities: { mcp: true, memory: "runtime-fresh", capture: "without-final-event" },
+    capabilities: CAPABILITIES,
     restartRequired,
     manualSetup: true,
     setupNote:

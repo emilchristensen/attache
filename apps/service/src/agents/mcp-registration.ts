@@ -19,17 +19,17 @@ export interface McpPlan {
 /**
  * Attache's MCP server in each Harness's configuration: one entry per Attache
  * install, named after the install, whose command starts `attache mcp` pinned
- * to this install's state folder. Only that entry is ever added, replaced or
- * removed.
+ * to this install's state folder, with the arguments `entry` gives for that
+ * Harness. Only that entry is ever added, replaced or removed.
  */
 export class McpRegistration {
   private readonly stateDir: string;
   private readonly backupDir: string;
   private readonly home: () => string;
   private readonly name: () => string;
-  private readonly entry: () => McpServerEntry;
+  private readonly entry: (a: AgentIntegration) => McpServerEntry;
 
-  constructor(opts: { stateDir: string; backupDir: string; home: () => string; name: () => string; entry: () => McpServerEntry }) {
+  constructor(opts: { stateDir: string; backupDir: string; home: () => string; name: () => string; entry: (a: AgentIntegration) => McpServerEntry }) {
     this.stateDir = opts.stateDir;
     this.backupDir = opts.backupDir;
     this.home = opts.home;
@@ -50,9 +50,8 @@ export class McpRegistration {
     return i >= 0 && args[i + 1] === this.stateDir;
   };
 
-  /** Same command and arguments; fields a Harness adds on its own (such as `type` or an empty `env`) do not count. */
-  sameCommand(e: unknown): boolean {
-    const want = this.entry();
+  /** Same command and arguments as `want`; fields a Harness adds on its own (such as `type` or an empty `env`) do not count. */
+  sameCommand(e: unknown, want: McpServerEntry): boolean {
     const { command, args } = (e ?? {}) as Partial<McpServerEntry>;
     return command === want.command && Array.isArray(args) && isDeepStrictEqual([...args], want.args);
   }
@@ -70,7 +69,7 @@ export class McpRegistration {
     const path = this.path(a);
     const servers = this.format(a).servers(this.read(path), path);
     const ours = Object.entries(servers).filter(([, e]) => this.isOurs(e));
-    const current = ours.length === 1 && ours[0]![0] === this.name() && this.sameCommand(ours[0]![1]);
+    const current = ours.length === 1 && ours[0]![0] === this.name() && this.sameCommand(ours[0]![1], this.entry(a));
     return { path, registered: ours.length > 0, current };
   }
 
@@ -79,7 +78,7 @@ export class McpRegistration {
     const path = this.path(a);
     const before = this.read(path);
     if (this.status(a).current) return { path, before, after: before };
-    return { path, before, after: this.format(a).withServer(before, path, this.name(), this.entry(), this.isOurs) };
+    return { path, before, after: this.format(a).withServer(before, path, this.name(), this.entry(a), this.isOurs) };
   }
 
   /** The change that takes this install's server out. */

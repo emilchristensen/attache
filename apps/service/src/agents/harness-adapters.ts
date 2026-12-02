@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs";
 import type { HarnessApplyResult, HarnessCapabilities, HarnessFileChange, HarnessPreview, HarnessState, HarnessStatusReport, HarnessUninstallResult } from "@attache/contracts";
-import { AGENT_INTEGRATIONS, type AgentIntegration } from "./integrations.ts";
+import { AGENT_INTEGRATIONS, legacyCapabilities, type AgentIntegration } from "./integrations.ts";
 import type { AgentHooks, HarnessStatus } from "./install.ts";
 import { copilotCliAdapter } from "./copilot-cli-adapter.ts";
 import { openCodeAdapter } from "./opencode-adapter.ts";
@@ -41,17 +41,6 @@ export interface HarnessAdapter {
   refresh(): HarnessApplyResult;
   /** Disconnect: remove this instance's files and entries only, trying every part even when one fails. */
   uninstall(): HarnessUninstallResult;
-}
-
-/** What an existing integration can do, from how it is wired today. */
-export function legacyCapabilities(a: AgentIntegration): HarnessCapabilities {
-  if (!a.hooks) return { mcp: true, memory: "none", capture: "none" };
-  const events = a.hooks.specs(() => "").map((s) => s.event);
-  return {
-    mcp: true,
-    memory: a.hooks.rulesDir ? "managed-file" : "runtime-fresh",
-    capture: events.includes("SessionEnd") ? "with-final-event" : "without-final-event",
-  };
 }
 
 /** Harnesses that must be restarted to load a changed MCP configuration. */

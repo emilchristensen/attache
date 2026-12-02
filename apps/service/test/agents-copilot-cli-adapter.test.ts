@@ -35,7 +35,7 @@ const read = (p = CONFIG()) => JSON.parse(readFileSync(p, "utf8")) as { mcpServe
 const copilotFor = (state: string) => harnessAdapters(new AgentHooks(state, backups), () => "").find((a) => a.kind === "copilot-cli")!;
 const copilot = () => copilotFor(stateDir);
 /** The entry Copilot CLI starts this instance's MCP server from, as Copilot's docs describe a local server. */
-const expectedEntry = (state = stateDir) => ({ type: "local", ...mcpServerEntry(state), tools: ["*"] });
+const expectedEntry = (state = stateDir) => ({ type: "local", ...mcpServerEntry(state, "runtime-fresh"), tools: ["*"] });
 const nameOf = (state = stateDir) => new AgentHooks(state, backups).ownerKey();
 const OTHER = { type: "local", command: "npx", args: ["@playwright/mcp@latest"], tools: ["*"] };
 
@@ -71,6 +71,8 @@ describe("connecting Copilot CLI", () => {
     const r = copilot().apply();
     expect(r.backups).toEqual([]);
     expect(read()).toEqual({ mcpServers: { [nameOf()]: expectedEntry() } });
+    // Copilot CLI gets Attache memory from its hooks, so the server leaves the note index out of its instructions.
+    expect(read().mcpServers[nameOf()].args).toContain("--harness-memory");
     expect(copilot().status().state).toBe("current");
     const again = copilot().apply();
     expect(again.changes).toEqual([]);

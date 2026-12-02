@@ -28,6 +28,7 @@ import { currentOs } from "./platform/os.ts";
 import { openUrl } from "./platform/open-url.ts";
 import { writeFileWhole } from "./platform/replace-file.ts";
 import { runMcpServer } from "./mcp/server.ts";
+import { HARNESS_MEMORY_FLAG } from "./mcp/instructions.ts";
 import { evaluateRecallCommand } from "./cli/recall-evaluation-command.ts";
 import { replicationCommand } from "./cli/replication-commands.ts";
 import { gitCredentialCommand } from "./cli/git-credential-command.ts";
@@ -225,7 +226,7 @@ async function main() {
     case "audit":
       return auditCommand(argv, resolvePaths(arg("state-dir", argv)), cliIo());
     case "mcp":
-      return runMcpServer(resolvePaths(arg("state-dir", argv)), VERSION);
+      return runMcpServer(resolvePaths(arg("state-dir", argv)), VERSION, { harnessMemory: argv.includes(HARNESS_MEMORY_FLAG) });
     case "replication":
       return replicationCommand(argv, resolvePaths(arg("state-dir", argv)), cliIo());
     case "git-credential":
