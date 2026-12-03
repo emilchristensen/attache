@@ -113,6 +113,14 @@ describe("connecting a Harness", () => {
     expect(r.data.passages[0]!.title).toBe("Orion migration");
   });
 
+  it("the registered server leaves the note index to the session context Claude Code's hooks give, so a session sees it once", async () => {
+    const client = await mcp.connectRegistered(registered(at(".claude.json")), { name: "claude-code" });
+    const instructions = client.getInstructions() ?? "";
+    expect(instructions).toContain("Ada Lovelace <ada@example.com>");
+    expect(instructions).not.toContain("Orion migration");
+    expect(instructions).toContain("session context");
+  });
+
   it("connecting again changes nothing", async () => {
     const before = readFileSync(at(".claude.json"), "utf8");
     const backups = readdirSync(svc.app.paths.backupsDir).length;
@@ -152,6 +160,8 @@ describe("connecting a Harness", () => {
     const entry = registered(at(MCP["claude-desktop"].file));
     const client = await mcp.connectRegistered(entry, { name: "claude-ai" });
     expect((await callTool<{ passages: unknown[] }>(client, "search", { query: "Orion" })).data.passages.length).toBeGreaterThan(0);
+    // Claude Desktop runs no Attache hooks, so the server's instructions are where it learns which notes the Brain holds.
+    expect(client.getInstructions()).toMatch(/Projects: .*Orion migration/);
   });
 
   it("refuses a file it cannot parse, and changes nothing", async () => {

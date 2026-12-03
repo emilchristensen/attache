@@ -331,7 +331,7 @@ async function main() {
   // --- the MCP server Attache registered runs the installed CLI, with no attache on PATH, and saves what the owner confirms ---
   const mcpEntry = JSON.parse(readFileSync(CLAUDE_JSON, "utf8")).mcpServers?.attache;
   const viaCurrent = (p, expected) => p === expected && !/[\\/]app[\\/]/.test(p);
-  check("install", "connecting Claude Code registers Attache's MCP server in ~/.claude.json through the stable `current` path", viaCurrent(mcpEntry?.command, NODE) && viaCurrent(mcpEntry.args[0], SERVICE) && mcpEntry.args.slice(1).join(" ") === `mcp --state-dir ${STATE}`, JSON.stringify(mcpEntry));
+  check("install", "connecting Claude Code registers Attache's MCP server in ~/.claude.json through the stable `current` path", viaCurrent(mcpEntry?.command, NODE) && viaCurrent(mcpEntry.args[0], SERVICE) && mcpEntry.args.slice(1).join(" ") === `mcp --state-dir ${STATE} --harness-memory`, JSON.stringify(mcpEntry));
   const mcpItems = [{ action: "create", type: "decision", title: "The MCP server runs the installed CLI", facts: [{ subject: "Decision", value: "Harnesses start the bundled node and service, so the server needs nothing on PATH" }] }];
   let mcpOutcome = "";
   try {

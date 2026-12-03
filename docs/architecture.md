@@ -825,6 +825,8 @@ The smoke test runs a session that reads a secret-bearing file with the `view` t
 Connecting a Harness also registers Attache's MCP server in that Harness's MCP configuration (`agents/mcp-registration.ts`), in one step with the hooks: `~/.claude.json` (Claude Code's user-level servers), `~/.codex/config.toml`, `~/.gemini/config/mcp_config.json`, and Claude Desktop's `claude_desktop_config.json`, whose folder differs per operating system (`platform/harness-locations.ts`).
 Claude Desktop is a Harness with the MCP server only; its Code tab runs Claude Code, whose hooks already save those sessions.
 The entry is named `attache` for the default install (`attache-<hash>` for another instance) and runs `attache mcp --state-dir <state>` through the bundled runtime and the `current` path; an entry is Attache's when its arguments run `mcp` for this state folder, whatever its name.
+A Harness whose memory capability is not `none` (every one but Claude Desktop, and the Pi, OpenCode and Copilot CLI adapters too) gets `--harness-memory` after it (`agents/install.ts:mcpServerEntry`), so the server's instructions leave out the note index that its session context already holds.
+An entry from an earlier version without the flag is out of date, so the next start rewrites it.
 JSON files are edited as JSON (`agents/mcp-config-json.ts`); Codex's TOML is edited as text, taking out Attache's `[mcp_servers.<name>]` tables and appending a fresh one, and a TOML parser checks before and after that nothing but Attache's entry changed, so comments and layout survive and any other outcome is refused (`agents/mcp-config-toml.ts`).
 An entry under Attache's name that Attache did not add is refused, as is a file that does not parse.
 Every change across the hooks file, the MCP file and the rule file is worked out before the first write, so a refused file leaves the Harness untouched.
@@ -912,6 +914,8 @@ The server starts even when the service is down, because a Harness launches its 
   The store redacts the title before it names the file and the whole document as it writes it, like all evidence.
   A call with no points stores nothing and answers that the conversation held nothing durable.
 - The server's instructions, sent once when the Harness connects, carry the owner's identity from the configuration and the titles of the curated notes per type (at most 40 per type), fetched from `/config` and `/memory/documents` with a 5-second limit.
+  Started with `--harness-memory`, which a Harness Connection writes for a Harness with Attache memory, they leave the titles out and say the index is in the session context, so a session sees it once (`mcp/instructions.ts`).
+  Without the flag, as in Claude Desktop or a server the owner added by hand, the titles stay, since nothing else tells that Harness what the Brain holds.
 
 ## Capability registry
 

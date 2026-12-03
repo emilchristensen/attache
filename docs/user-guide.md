@@ -670,7 +670,9 @@ When Attache starts after that release is installed, it removes the skill folder
     The agent stores the points with the `wrap_up` tool as one evidence document in `evidence/wrap-ups/`, with the Harness and the date, and with secrets redacted.
     The points are evidence, not curated memory: search finds them, labelled `evidence`, but none becomes a current fact unless it is saved to a note.
     When the conversation held nothing durable, nothing is stored and the agent tells you so.
-- When the Harness connects, the server tells it who you are and lists the titles of your notes, so a Harness without Attache's hooks knows when to search.
+- When the Harness connects, the server tells it who you are.
+  A Harness without Attache memory, such as Claude Desktop or a server you added by hand, also gets the titles of your notes, so it knows when to search.
+  A Harness with Attache memory already has those titles in its session context, so the server leaves them out and each session sees them once.
 - If Attache is not running, the server still starts, and each tool answers that Attache is not running and how to start it (`attache start`).
   The tools work as soon as Attache runs, without restarting the Harness.
 

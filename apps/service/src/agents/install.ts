@@ -6,10 +6,11 @@ import { defaultStateDir } from "../core/paths.ts";
 import { platformLocations } from "../platform/locations.ts";
 import { shellPath } from "../platform/shell-command.ts";
 import { HooksFileError, ourHooks, replaceFile, ourNamedHooks, readSettings, sameHooks, withNamedHooks, withOurHooks, withoutNamedHooks, withoutOurHooks, writeSettings, type HookSpec } from "./hooks-config.ts";
-import type { AgentIntegration } from "./integrations.ts";
+import { legacyCapabilities, type AgentIntegration } from "./integrations.ts";
 import { McpRegistration } from "./mcp-registration.ts";
 import type { McpServerEntry } from "./mcp-config.ts";
-import type { HarnessFileChange } from "@attache/contracts";
+import type { HarnessCapabilities, HarnessFileChange } from "@attache/contracts";
+import { HARNESS_MEMORY_FLAG } from "../mcp/instructions.ts";
 
 /** Home directory whose Harness settings Attache edits. Tests point this at a temporary folder. */
 export function agentHome(): string {
@@ -50,10 +51,13 @@ export function cliScript(): string {
  * How a Harness starts Attache's MCP server for this install: `attache mcp`
  * pinned to its state folder, through the bundled runtime and the installer's
  * stable `current` path when there is one, so it needs nothing on PATH.
+ * A Harness that gets Attache memory (`memory` other than `none`) also gets
+ * `HARNESS_MEMORY_FLAG`, so the server does not repeat the note index that
+ * memory already holds.
  */
-export function mcpServerEntry(stateDir: string): McpServerEntry {
+export function mcpServerEntry(stateDir: string, memory: HarnessCapabilities["memory"]): McpServerEntry {
   const script = cliScript();
-  const args = ["mcp", "--state-dir", stateDir];
+  const args = ["mcp", "--state-dir", stateDir, ...(memory === "none" ? [] : [HARNESS_MEMORY_FLAG])];
   return script ? { command: stablePath(process.execPath), args: [stablePath(script), ...args] } : { command: "attache", args };
 }
 
@@ -95,7 +99,7 @@ export class AgentHooks {
   constructor(stateDir: string, backupDir: string) {
     this.stateDir = stateDir;
     this.backupDir = backupDir;
-    this.mcp = new McpRegistration({ stateDir, backupDir, home: agentHome, name: () => this.ownerKey(), entry: () => mcpServerEntry(stateDir) });
+    this.mcp = new McpRegistration({ stateDir, backupDir, home: agentHome, name: () => this.ownerKey(), entry: (a) => mcpServerEntry(stateDir, legacyCapabilities(a).memory) });
   }
 
   configPath(a: AgentIntegration): string | null {

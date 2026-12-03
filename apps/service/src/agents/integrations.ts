@@ -1,4 +1,5 @@
 import { existsSync } from "node:fs";
+import type { HarnessCapabilities } from "@attache/contracts";
 import type { HookSpec } from "./hooks-config.ts";
 import type { HookEvent } from "./spool.ts";
 import { parseAntigravity, parseClaudeCode, parseCodex, type ParsedSession } from "./transcripts.ts";
@@ -104,6 +105,17 @@ export const claudeDesktop: AgentIntegration = {
   detect: installed("claude-desktop"),
   setupNote: `Adds Attache's MCP server to Claude Desktop's claude_desktop_config.json. ${MCP_NOTE} Use the wrap-up prompt to keep what a chat decided. Your other settings and servers are kept, and the file is backed up first. Restart Claude Desktop to load the server.`,
 };
+
+/** What an existing integration can do, from how it is wired today. */
+export function legacyCapabilities(a: AgentIntegration): HarnessCapabilities {
+  if (!a.hooks) return { mcp: true, memory: "none", capture: "none" };
+  const events = a.hooks.specs(() => "").map((s) => s.event);
+  return {
+    mcp: true,
+    memory: a.hooks.rulesDir ? "managed-file" : "runtime-fresh",
+    capture: events.includes("SessionEnd") ? "with-final-event" : "without-final-event",
+  };
+}
 
 export const AGENT_INTEGRATIONS: AgentIntegration[] = [claudeCode, codex, antigravity, claudeDesktop];
 export type AgentKind = AgentIntegration["kind"];

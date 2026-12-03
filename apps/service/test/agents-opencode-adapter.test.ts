@@ -119,7 +119,8 @@ describe("connecting OpenCode", () => {
     const v1 = await loadV1(ours(), { mcp: { files: { type: "local", command: ["npx", "fs"] } } });
     expect(Object.keys(v1.mcp!)).toEqual(["files", name]);
     expect(v1.mcp![name]).toMatchObject({ type: "local", enabled: true });
-    expect(v1.mcp![name]!.command.slice(-3)).toEqual(["mcp", "--state-dir", stateDir]);
+    // OpenCode gets Attache memory from the plugin, so the server leaves the note index out of its instructions.
+    expect(v1.mcp![name]!.command.slice(-4)).toEqual(["mcp", "--state-dir", stateDir, "--harness-memory"]);
 
     const v2 = await loadV2(ours(), { files: { type: "local", command: ["npx", "fs"] } });
     expect(v2.id).toBe(name);

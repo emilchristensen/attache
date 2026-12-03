@@ -98,7 +98,8 @@ describe("connecting Pi", () => {
     const registered = await load(ours());
     expect(registered).toHaveLength(1);
     expect(registered[0]!.name).toMatch(/^attache-[0-9a-f]{8}$/);
-    expect(registered[0]!.config.args.slice(-3)).toEqual(["mcp", "--state-dir", stateDir]);
+    // Pi gets Attache memory from the extension, so the server leaves the note index out of its instructions.
+    expect(registered[0]!.config.args.slice(-4)).toEqual(["mcp", "--state-dir", stateDir, "--harness-memory"]);
     expect(registered[0]!.config.exposure).toBe("direct");
     expect(await load(ours())).toEqual(registered);
     expect(pi().status()).toMatchObject({ state: "current", files: [ours()] });

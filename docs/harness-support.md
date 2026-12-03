@@ -17,6 +17,8 @@ The user guide explains setup and recovery per Harness; this page is the record 
 | OpenCode | yes | before every model call | after each turn and before compaction, no session end: a turn still running when OpenCode quits can be missed | yes, and `opencode service restart` for OpenCode 2 |
 | Copilot CLI | yes | at session start, `/clear` and resume; none after `/compact` | after each turn, before compaction and at session end | yes: a new `copilot` process |
 
+Every Harness with memory here gets `--harness-memory` in its MCP command, so the MCP server's instructions leave out the note index its memory already holds; Claude Desktop, with none, gets the index in the instructions.
+
 Known in-flight-turn limits:
 
 - **Pi:** Pi reports closing on Ctrl+C, Ctrl+D and when it is stopped, so only a Pi that is killed or crashes can lose its newest turn.
