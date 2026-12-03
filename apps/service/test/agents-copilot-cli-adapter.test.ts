@@ -72,7 +72,7 @@ describe("connecting Copilot CLI", () => {
     expect(r.backups).toEqual([]);
     expect(read()).toEqual({ mcpServers: { [nameOf()]: expectedEntry() } });
     // Copilot CLI gets Attache memory from its hooks, so the server leaves the note index out of its instructions.
-    expect(read().mcpServers[nameOf()].args).toContain("--harness-memory");
+    expect(read().mcpServers?.[nameOf()]?.args).toContain("--harness-memory");
     expect(copilot().status().state).toBe("current");
     const again = copilot().apply();
     expect(again.changes).toEqual([]);
